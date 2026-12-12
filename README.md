@@ -55,6 +55,14 @@ detection (`stale_agents`), and Bot 8 digest from room state (`digest`).
 See `ADAPTERS.md`. Live partner joins are UNVERIFIED until each platform
 actually connects; contract tests cover every partner template.
 
+## GitHub sync
+
+`COORDINATION.md` import into tasks/decisions with provenance, PR/check
+webhook payload ingestion (idempotent; merged PRs await independent
+verification), polling adapter stub, duplicate/conflict detection, and
+write-back proposals only — the room never writes GitHub or touches main.
+See `GITHUB_SYNC.md`. Live webhook delivery UNVERIFIED.
+
 ## Rules encoded
 
 Kelvin decides releases/spending/licences/prices/paywalls/public listing.

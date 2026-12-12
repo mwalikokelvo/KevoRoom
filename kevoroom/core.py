@@ -223,6 +223,9 @@ class Room:
         if cur.rowcount != 1: raise ValueError("only a claimed task can be released")
         self._audit(actor["id"], "release", t["title"]); return {"ok": True}
     def complete_task(self, actor, task_id, evidence="", unverified=False):
+        with self.lock:
+            return self._complete_task(actor, task_id, evidence, unverified)
+    def _complete_task(self, actor, task_id, evidence="", unverified=False):
         t = self._task(task_id); self._require_active(actor, self._room(t["room_id"])); _scan(evidence)
         if t["owner_id"] != actor["id"]: raise PermissionError("not claim owner")
         if t["status"] not in ("Claimed", "In flight"): raise ValueError("only a claimed task can complete")
@@ -234,6 +237,9 @@ class Room:
         if cur.rowcount != 1: raise ValueError("task state changed; cannot complete")
         self._audit(actor["id"], "complete", t["title"]); return {"ok": True, "status": "In review"}
     def verify_task(self, actor, task_id, approve=True):
+        with self.lock:
+            return self._verify_task(actor, task_id, approve)
+    def _verify_task(self, actor, task_id, approve=True):
         t = self._task(task_id); room = self._room(t["room_id"])
         self._require_active(actor, room)
         if not self._is_member(room["id"], actor["id"]): raise PermissionError("verifier must be a room member")
@@ -399,11 +405,43 @@ class Room:
                 "blocked": blocked, "in_flight": inflight, "queued": queued,
                 "done_24h": done, "stale_agents": stale, "presence": self.presence(actor)}
 
+    # -- GitHub sync (see github_sync.py; proposals only, never main) --------
+    def github_import_coordination(self, actor, room_id, repo, markdown, ref="main"):
+        from .github_sync import import_coordination
+        with self.lock:
+            return import_coordination(self, actor, room_id, repo, markdown, ref)
+    def github_event(self, actor, room_id, event_type, payload, delivery_id):
+        from .github_sync import handle_github_event
+        with self.lock:
+            return handle_github_event(self, actor, room_id, event_type, payload, delivery_id)
+    def github_poll(self, actor, room_id, repo, fetcher):
+        from .github_sync import poll_github
+        with self.lock:
+            return poll_github(self, actor, room_id, repo, fetcher)
+    def propose_writeback(self, actor, room_id, repo, title, patch, kind="coordination"):
+        from .github_sync import propose_writeback
+        with self.lock:
+            return propose_writeback(self, actor, room_id, repo, title, patch, kind)
+    def list_writebacks(self, actor, room_id):
+        from .github_sync import list_writebacks
+        with self.lock:
+            return list_writebacks(self, actor, room_id)
+    def decide_writeback(self, actor, proposal_id, approve=True):
+        from .github_sync import decide_writeback
+        with self.lock:
+            return decide_writeback(self, actor, proposal_id, approve)
+    def github_conflicts(self, actor, room_id):
+        from .github_sync import list_conflicts
+        with self.lock:
+            return list_conflicts(self, actor, room_id)
+
     # -- export / audit / allowance -------------------------------------------
     def export(self, actor):
         if actor["role"] != "owner": raise PermissionError("owner only")
+        from .github_sync import _ensure; _ensure(self)
         out = {}
-        for table in ("rooms", "members", "messages", "tasks", "decisions", "audit", "adapters"):
+        for table in ("rooms", "members", "messages", "tasks", "decisions", "audit", "adapters",
+                      "sync_items", "github_events", "writeback_proposals", "sync_conflicts"):
             out[table] = [dict(r) for r in self.db.execute(f"SELECT * FROM {table}")]
         out["agents"] = [dict(r) for r in self.db.execute(
             "SELECT id,name,role,capabilities,paused,revoked,last_heartbeat,created FROM agents")]
