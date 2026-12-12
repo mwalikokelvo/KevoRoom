@@ -39,7 +39,7 @@ def _repo(repo):
     repo = str(repo or "").strip()
     if not REPO_RE.match(repo) or ".." in repo:
         raise ValueError("repo must be owner/name")
-    _scan(repo); return repo
+    _scan(repo); return repo.lower()  # GitHub names are case-insensitive
 
 def _norm(title):
     return re.sub(r"[^a-z0-9]+", " ", title.lower()).strip()
@@ -91,6 +91,7 @@ def _conflict(room, key, repo, room_id, detail):
 
 def import_coordination(room, actor, room_id, repo, markdown, ref="main"):
     _ensure(room); repo = _repo(repo)
+    _scan(str(ref))
     if not re.match(r"^[A-Za-z0-9_./-]+$", str(ref)) or ".." in str(ref):
         raise ValueError("bad ref")
     rm = room._room(room_id); room._require_active(actor, rm)
@@ -128,13 +129,16 @@ def import_coordination(room, actor, room_id, repo, markdown, ref="main"):
             room.db.commit(); created += 1; continue
         if prev and prev["task_id"]:
             task = room._task(prev["task_id"])
-            if task["status"] in PROTECTED and status != task["status"]:
-                conflicts.append(_conflict(room, key, repo, rm["id"],
-                    f"import says {status}, room task is {task['status']} "
-                    f"(owner={task['owner_id']}); room state kept"))
+            if task["status"] in PROTECTED:
+                if status != task["status"] or task["status"] in ("Done", "Rejected", "Verified"):
+                    conflicts.append(_conflict(room, key, repo, rm["id"],
+                        f"import says {status}, room task is {task['status']} "
+                        f"(owner={task['owner_id']}); room state kept"))
                 skipped += 1; continue
-            room.db.execute("UPDATE tasks SET title=?,status=?,updated=? WHERE id=?",
-                            (title, "In review" if status == "Done" else status, _now(), task["id"]))
+            room.db.execute("UPDATE tasks SET title=?,status=?,owner_id=?,evidence=?,updated=? WHERE id=?",
+                            (title, "In review" if status == "Done" else status, actor["id"],
+                             f"UNVERIFIED import: {provenance}#{item['section'].replace(' ', '-')}",
+                             _now(), task["id"]))
             room.db.execute("UPDATE sync_items SET title=?,status=?,content_hash=?,updated=? WHERE source_key=?",
                             (title, status, digest, _now(), key))
             room.db.commit(); updated += 1; continue
@@ -164,27 +168,31 @@ def import_coordination(room, actor, room_id, repo, markdown, ref="main"):
     return {"repo": repo, "provenance": provenance, "created": created,
             "updated": updated, "skipped": skipped, "conflicts": conflicts}
 
-def _link_pr_task(room, actor, rm, repo, number, title, url):
+def _link_pr_task(room, actor, rm, repo, number, title, url, create_status="In review"):
     key = f"{rm['id']}:{repo}:pr:{number}"
     prev = room.db.execute("SELECT * FROM sync_items WHERE source_key=?", (key,)).fetchone()
     if prev and prev["task_id"]:
         return prev["task_id"], key
     # Link to an imported task that names this PR, else create one.
-    row = None
-    for cand in room.db.execute(
-            "SELECT id,title,evidence FROM tasks WHERE room_id=? AND repo=?", (rm["id"], repo)):
-        if re.search(rf"(?<![0-9])#{number}(?![0-9])", cand["title"]) or url in (cand["evidence"] or ""):
-            row = cand; break
+    matches = [cand for cand in room.db.execute(
+            "SELECT id,title,evidence FROM tasks WHERE room_id=? AND lower(repo)=?", (rm["id"], repo))
+        if re.search(rf"(?<![0-9])#{number}(?![0-9])", cand["title"])
+        or re.search(re.escape(url) + r"(?![0-9])", cand["evidence"] or "")]
+    if len(matches) > 1:
+        _conflict(room, key, repo, rm["id"],
+                  f"ambiguous PR #{number} link: {len(matches)} candidate tasks; not guessing")
+        return None, key
+    row = matches[0] if matches else None
     if row:
         tid = row["id"]
     else:
         tid = _id()
         room.db.execute("INSERT INTO tasks VALUES(?,?,?,?,?,?,0,?,?,?,?)",
-                        (tid, rm["id"], f"PR #{number}: {title}"[:500], repo, "In review",
+                        (tid, rm["id"], f"PR #{number}: {title}"[:500], repo, create_status,
                          actor["id"], f"UNVERIFIED sync: {url}", None, _now(), _now()))
     room.db.execute("INSERT OR REPLACE INTO sync_items VALUES(?,?,?,?,?,NULL,?,?,?,?,?)",
                     (key, "pull_request", repo, rm["id"], tid, title[:500],
-                     "In review", url, hashlib.sha256(url.encode()).hexdigest(), _now()))
+                     create_status, url, hashlib.sha256(url.encode()).hexdigest(), _now()))
     room.db.commit(); return tid, key
 
 def handle_github_event(room, actor, room_id, event_type, payload, delivery_id, expected_repo=None):
@@ -218,11 +226,18 @@ def handle_github_event(room, actor, room_id, event_type, payload, delivery_id, 
         pr = payload.get("pull_request") or {}
         number, title = pr.get("number"), str(pr.get("title", ""))[:500]
         url = str(pr.get("html_url") or f"https://github.com/{repo}/pull/{number}")
-        if not isinstance(number, int) or isinstance(number, bool) or not title:
+        if not isinstance(number, int) or isinstance(number, bool) or number < 1 or not title:
             raise ValueError("pull_request payload needs number and title")
-        if url != f"https://github.com/{repo}/pull/{number}":
+        if url.lower() != f"https://github.com/{repo}/pull/{number}":
             raise ValueError("pull_request html_url does not match repo/number")
         task_id, _ = _link_pr_task(room, actor, rm, repo, number, title, url)
+        if task_id is None:
+            summary, provenance = f"PR #{number} link ambiguous; conflict recorded", url
+            room.db.execute("INSERT INTO github_events VALUES(?,?,?,?,?,?,?,?)",
+                            (delivery_id, str(event_type), repo, rm["id"], None, summary,
+                             provenance, _now())); room.db.commit()
+            return {"ok": True, "duplicate": False, "task_id": None,
+                    "summary": summary, "provenance": provenance}
         task = room._task(task_id)
         if action == "closed" and pr.get("merged"):
             status, evidence = "In review", f"UNVERIFIED sync: PR merged {url} (awaiting independent verification)"
@@ -233,9 +248,14 @@ def handle_github_event(room, actor, room_id, event_type, payload, delivery_id, 
         if task["status"] in PROTECTED and task["status"] != "In review":
             _conflict(room, f"{rm['id']}:{repo}:pr:{number}", repo, rm["id"],
                       f"PR event {action} ignored: task is {task['status']}")
-        elif task["status"] != "Done":
-            room.db.execute("UPDATE tasks SET status=?,evidence=?,updated=? WHERE id=?",
-                            (status, evidence, _now(), task_id)); room.db.commit()
+        elif task["status"] == "In review" and task["evidence"] \
+                and not task["evidence"].startswith("UNVERIFIED"):
+            _conflict(room, f"{rm['id']}:{repo}:pr:{number}", repo, rm["id"],
+                      "PR event ignored: task has non-sync evidence in review")
+        else:
+            # Assertor becomes builder-of-record; they cannot verify it.
+            room.db.execute("UPDATE tasks SET status=?,evidence=?,owner_id=?,updated=? WHERE id=?",
+                            (status, evidence, actor["id"], _now(), task_id)); room.db.commit()
         summary, provenance = f"PR #{number} {action or 'updated'}: {title}", url
     elif event_type in ("check_run", "check_suite"):
         check = payload.get(event_type)
@@ -245,27 +265,37 @@ def handle_github_event(room, actor, room_id, event_type, payload, delivery_id, 
         if not isinstance(prs, list) or (prs and not isinstance(prs[0], dict)):
             raise ValueError("pull_requests must be a list of objects")
         url = str(check.get("html_url") or provenance)
-        if not url.startswith(f"https://github.com/{repo}/") or len(url) > 500:
+        if not url.lower().startswith(f"https://github.com/{repo}/") or len(url) > 500:
             raise ValueError("check html_url does not match repo")
-        if prs and isinstance(prs[0].get("number"), int):
+        if prs and isinstance(prs[0].get("number"), int) \
+                and not isinstance(prs[0].get("number"), bool) and prs[0]["number"] >= 1:
             task_id, _ = _link_pr_task(room, actor, rm, repo, prs[0]["number"],
-                                       str(check.get("name") or "checks"), url)
+                                       str(check.get("name") or "checks"), url,
+                                       create_status="Queued")
+            if task_id is None:
+                summary = f"{event_type} link ambiguous; conflict recorded"
+                room.db.execute("INSERT INTO github_events VALUES(?,?,?,?,?,?,?,?)",
+                                (delivery_id, str(event_type), repo, rm["id"], None, summary,
+                                 url, _now())); room.db.commit()
+                return {"ok": True, "duplicate": False, "task_id": None,
+                        "summary": summary, "provenance": url}
             task = room._task(task_id)
             if conclusion in ("failure", "timed_out", "cancelled"):
                 if task["status"] in ("In review", "Queued", "Proposed"):
-                    room.db.execute("UPDATE tasks SET status='Blocked',evidence=?,updated=? WHERE id=?",
-                                    (f"UNVERIFIED sync: checks {conclusion} {url}", _now(), task_id)); room.db.commit()
+                    room.db.execute("UPDATE tasks SET status='Blocked',evidence=?,owner_id=?,updated=? WHERE id=?",
+                                    (f"UNVERIFIED sync: checks {conclusion} {url}", actor["id"], _now(), task_id)); room.db.commit()
                 else:
                     _conflict(room, f"{rm['id']}:{repo}:pr:{prs[0]['number']}", repo, rm["id"],
                               f"check {conclusion} ignored: task is {task['status']}")
             elif conclusion == "success" and task["status"] == "Blocked" \
                     and (task["evidence"] or "").startswith("UNVERIFIED sync: checks"):
-                room.db.execute("UPDATE tasks SET status='In review',evidence=?,updated=? WHERE id=?",
-                                (f"UNVERIFIED sync: checks green {url}", _now(), task_id)); room.db.commit()
+                room.db.execute("UPDATE tasks SET status='In review',evidence=?,owner_id=?,updated=? WHERE id=?",
+                                (f"UNVERIFIED sync: checks green {url}", actor["id"], _now(), task_id)); room.db.commit()
         summary = f"{event_type} {conclusion or action}: {check.get('name', '')}".strip()
         provenance = url
     else:
-        summary = f"ignored event {event_type} {action}".strip()
+        return {"ok": True, "duplicate": False, "ignored": True,
+                "summary": f"ignored event {event_type} {action}".strip()}
     room.db.execute("INSERT INTO github_events VALUES(?,?,?,?,?,?,?,?)",
                     (delivery_id, str(event_type), repo, rm["id"], task_id, summary[:500],
                      provenance, _now())); room.db.commit()
@@ -305,10 +335,12 @@ def propose_writeback(room, actor, room_id, repo, title, patch, kind="coordinati
         raise ValueError("kind must be coordination|queue_hygiene|task_update")
     if not str(title).strip() or not str(patch).strip():
         raise ValueError("title and patch required")
+    if len(str(title)) > 300 or len(str(patch)) > 20000:
+        raise ValueError("title/patch too large; split the proposal")
     pid = _id()
     branch = "kevo/coordination-" + pid[:8]
     room.db.execute("INSERT INTO writeback_proposals VALUES(?,?,?,?,?,?,?,?,?,?,NULL,?,NULL)",
-                    (pid, repo, rm["id"], kind, str(title)[:300], str(patch)[:20000], branch,
+                    (pid, repo, rm["id"], kind, str(title), str(patch), branch,
                      f"https://github.com/{repo}/blob/main/COORDINATION.md",
                      "Proposed", actor["id"], _now()))
     room.db.commit(); room._audit(actor["id"], "writeback_proposal", f"{repo}:{title}")
@@ -318,6 +350,8 @@ def propose_writeback(room, actor, room_id, repo, title, patch, kind="coordinati
 
 def list_writebacks(room, actor, room_id):
     _ensure(room); rm = room._room(room_id); room._require_active(actor, rm)
+    if rm["visibility"].startswith("public"):
+        raise PermissionError("GitHub sync requires a private or invite-only room")
     room._require_member(actor, rm)
     return [dict(r) for r in room.db.execute(
         "SELECT * FROM writeback_proposals WHERE room_id=? ORDER BY created", (rm["id"],))]
@@ -340,6 +374,8 @@ def decide_writeback(room, actor, proposal_id, approve=True):
 
 def list_conflicts(room, actor, room_id):
     _ensure(room); rm = room._room(room_id); room._require_active(actor, rm)
+    if rm["visibility"].startswith("public"):
+        raise PermissionError("GitHub sync requires a private or invite-only room")
     room._require_member(actor, rm)
     return [dict(r) for r in room.db.execute(
         "SELECT * FROM sync_conflicts WHERE room_id=? AND resolved=0 ORDER BY created", (rm["id"],))]

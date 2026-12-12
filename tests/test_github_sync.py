@@ -41,7 +41,7 @@ class GitHubSyncTest(unittest.TestCase):
         self.assertEqual((r["created"], r["conflicts"]), (5, []))
         tasks = {t["title"]: t for t in self.room.list_tasks(self.owner, self.rm)}
         self.assertEqual(tasks["Kelvin PWA."]["status"], "Queued")
-        self.assertIn("github.com/mwalikokelvo/KevoRoom/blob/main/COORDINATION.md",
+        self.assertIn("github.com/mwalikokelvo/kevoroom/blob/main/COORDINATION.md",
                       tasks["Kelvin PWA."]["evidence"])
         self.assertEqual(len(self.room.inbox(self.owner)["decisions"]), 1)
         again = self.room.github_import_coordination(self.owner, self.rm, "mwalikokelvo/KevoRoom", MD)
@@ -126,8 +126,6 @@ class GitHubSyncTest(unittest.TestCase):
         exp = self.room.export(self.owner)
         self.assertEqual(len(exp["sync_items"]), 5)
 
-if __name__ == "__main__":
-    unittest.main()
 
 class ReviewRegressionTest(unittest.TestCase):
     def setUp(self):
@@ -189,3 +187,61 @@ class ReviewRegressionTest(unittest.TestCase):
         self.room.github_event(self.codex, self.rm, "pull_request", pr_payload(), "c1")
         self.assertEqual(self.room._task(t["task_id"])["status"], "Claimed")
         self.assertTrue(self.room.github_conflicts(self.owner, self.rm))
+
+class Round2RegressionTest(unittest.TestCase):
+    def setUp(self):
+        self.room = Room(":memory:")
+        self.owner = self.room.auth(self.room.register_agent("kelvin", "owner", [])["token"])
+        self.codex = self.room.auth(self.room.register_agent("codex", "builder", [])["token"])
+        self.grok = self.room.auth(self.room.register_agent("grok", "builder", [])["token"])
+        self.rm = self.room.create_room(self.owner, "ops")["room_id"]
+        for a in (self.codex, self.grok):
+            self.room.add_member(self.owner, self.rm, a["id"])
+
+    def test_assertor_cannot_verify_import_update_or_pr_event(self):
+        self.room.github_import_coordination(self.codex, self.rm, "o/r", "## Queued\n- Thing\n")
+        self.room.github_import_coordination(self.grok, self.rm, "o/r", "## Done recently\n- Thing\n")
+        t = self.room.list_tasks(self.owner, self.rm)[0]
+        self.assertEqual(t["owner_id"], self.grok["id"])
+        with self.assertRaises(PermissionError):
+            self.room.verify_task(self.grok, t["id"])
+        # PR-event path
+        self.room.github_import_coordination(self.codex, self.rm, "mwalikokelvo/KevoRoom",
+                                             "## Queued\n- Work #7\n")
+        r = self.room.github_event(self.grok, self.rm, "pull_request",
+                                   pr_payload("closed", merged=True), "r2a")
+        with self.assertRaises(PermissionError):
+            self.room.verify_task(self.grok, r["task_id"])
+        self.assertEqual(self.room.verify_task(self.owner, r["task_id"])["status"], "Done")
+
+    def test_null_owner_link_and_done_alias_and_ref_scan(self):
+        t = self.room.create_task(self.codex, self.rm, "Work #7", repo="mwalikokelvo/KevoRoom")
+        r = self.room.github_event(self.codex, self.rm, "pull_request",
+                                   pr_payload("closed", merged=True), "r2b")
+        self.assertEqual(self.room._task(r["task_id"])["owner_id"], self.codex["id"])
+        self.assertEqual(self.room.verify_task(self.owner, r["task_id"])["status"], "Done")
+        self.room.github_import_coordination(self.codex, self.rm, "o/r", "## Done recently\n- Shipped it\n")
+        shipped = [x for x in self.room.list_tasks(self.owner, self.rm)
+                   if x["title"] == "Shipped it"][0]
+        self.room.verify_task(self.owner, shipped["id"])
+        self.room.github_import_coordination(self.codex, self.rm, "o/r", "## Done\n- Shipped it!\n")
+        self.assertEqual(self.room._task(shipped["id"])["status"], "Done")
+        with self.assertRaises(ValueError):
+            self.room.github_import_coordination(self.owner, self.rm, "o/r",
+                                                 "## Queued\n- X\n", ref="ghp_" + "A" * 30)
+
+    def test_ambiguous_and_evidence_boundary_and_check_create(self):
+        self.room.create_task(self.codex, self.rm, "A #7", repo="mwalikokelvo/KevoRoom")
+        self.room.create_task(self.codex, self.rm, "B #7", repo="mwalikokelvo/KevoRoom")
+        r = self.room.github_event(self.codex, self.rm, "pull_request", pr_payload(), "r2c")
+        self.assertIsNone(r["task_id"])
+        self.assertTrue(self.room.github_conflicts(self.owner, self.rm))
+        check = {"action": "completed", "repository": {"full_name": "o/r"},
+                 "check_run": {"name": "test", "conclusion": "success",
+                               "html_url": "https://github.com/o/r/actions/1",
+                               "pull_requests": [{"number": 99}]}}
+        r = self.room.github_event(self.codex, self.rm, "check_run", check, "r2d")
+        self.assertEqual(self.room._task(r["task_id"])["status"], "Queued")
+
+if __name__ == "__main__":
+    unittest.main()
