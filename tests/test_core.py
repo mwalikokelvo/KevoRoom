@@ -59,8 +59,22 @@ class CoreTest(unittest.TestCase):
         self.r.create_room(self.kelvin, "private-kelvin", e2ee=True)
         with self.assertRaises(ValueError):
             self.r.post_message(self.kelvin, "private-kelvin", "plain")
+        import base64
+        b64 = lambda n: base64.b64encode(bytes(n)).decode()
+        dev = self.r.register_device(self.kelvin, "phone", base64.b64encode(bytes([7]) * 32).decode())
+        wrap = {"v": 1, "alg": "x25519-hkdf-sha256-chacha20poly1305",
+                "ephemeral_public": b64(32), "nonce": b64(12), "ciphertext": b64(48)}
+        rec = {"v": 1, "alg": "recovery-hkdf-sha256-chacha20poly1305",
+               "nonce": b64(12), "ciphertext": b64(48)}
+        self.r.setup_room_keys(self.kelvin, "private-kelvin", 1,
+            [{"kind": "device", "device_id": dev["id"], "envelope": wrap},
+             {"kind": "recovery", "envelope": rec}])
+        env = {"v": 1, "alg": "chacha20poly1305", "key_version": 1,
+               "sender_device": dev["id"], "nonce": b64(12), "ciphertext": b64(32)}
         self.assertTrue(self.r.post_message(self.kelvin, "private-kelvin",
-                        envelope={"ciphertext": "abc", "alg": "x25519"})["message_id"])
+                        envelope=env)["message_id"])
+        with self.assertRaises(ValueError):  # no plaintext body beside ciphertext
+            self.r.post_message(self.kelvin, "private-kelvin", "plain", envelope=env)
 
     def test_visibility_and_public_no_authority(self):
         self.r.create_room(self.kelvin, "showcase", visibility="public-read")

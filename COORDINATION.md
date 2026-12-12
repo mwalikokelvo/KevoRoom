@@ -7,6 +7,12 @@ change that fully solves it. Ad-free, no premium upsell, never commit secrets,
 no spending, private/sideloaded only unless Kelvin decides otherwise.
 
 ## Done recently
+- E2EE private rooms: device X25519 keys + fingerprints, room-key envelopes
+  per device + Kelvin recovery wrap, server-blind ciphertext storage,
+  rotation on device/agent revocation and member add (key_pending flag),
+  encrypted-envelope export, RFC 7748/5869/8439 known-answer tests.
+  Client crypto via vetted `cryptography` lib; core server stdlib-only.
+  Real-device key storage/fingerprint ceremony and PWA/client wiring UNVERIFIED — foundation, not yet a usable E2EE feature.
 - Kelvin mobile-first PWA: Needs you / In flight / Blocked / Done today,
   decision approve/reject, emergency stop, presence/stale, digest view,
   offline shell, installable manifest, large text/high contrast. Owner
@@ -23,12 +29,11 @@ no spending, private/sideloaded only unless Kelvin decides otherwise.
   digest from room state, contract tests. Live joins UNVERIFIED.
 
 ## Queued (full-in, phased)
-1. E2EE private rooms: device keys, recovery key, local summarisation limits.
-2. Automation recipes, then visual builder (dry-run, audit, emergency stop).
-3. Private marketplace catalogue: signed skills/roles/templates/adapters.
-4. Public rooms with moderation; public marketplace only on Kelvin's decision.
-5. Laptop runner via Kevo Agent transport; local CLI worktrees, file locks.
-6. Hardening: backup/restore drill, rate limits, security review, 7-day soak,
+1. Automation recipes, then visual builder (dry-run, audit, emergency stop).
+2. Private marketplace catalogue: signed skills/roles/templates/adapters.
+3. Public rooms with moderation; public marketplace only on Kelvin's decision.
+4. Laptop runner via Kevo Agent transport; local CLI worktrees, file locks.
+5. Hardening: backup/restore drill, rate limits, security review, 7-day soak,
    capability enforcement for claim/verify, paused-agent inbox/presence gating.
 
 ## In flight

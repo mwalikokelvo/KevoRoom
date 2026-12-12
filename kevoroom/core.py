@@ -43,13 +43,38 @@ CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS adapters(agent_id TEXT PRIMARY KEY, partner TEXT,
  adapter_version TEXT, api_versions TEXT, capabilities TEXT, schedule_minutes INTEGER,
  status TEXT, last_checkin INTEGER DEFAULT 0, updated INTEGER);
+CREATE TABLE IF NOT EXISTS devices(id TEXT PRIMARY KEY, agent_id TEXT, name TEXT,
+ public_key TEXT, fingerprint TEXT, revoked INTEGER DEFAULT 0,
+ created INTEGER, last_seen INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS room_key_wraps(room_id TEXT, key_version INTEGER,
+ kind TEXT, device_id TEXT, envelope TEXT, created INTEGER,
+ PRIMARY KEY(room_id, key_version, kind, device_id));
 """
 
 class Room:
     def __init__(self, db_path="kevoroom.db"):
         self.db = sqlite3.connect(db_path, check_same_thread=False)
         self.db.row_factory = sqlite3.Row; self.lock = threading.RLock()
-        self.db.executescript(SCHEMA); self.db.commit()
+        self.db.executescript(SCHEMA)
+        cols = {r[1] for r in self.db.execute("PRAGMA table_info(rooms)")}
+        if "key_version" not in cols:
+            self.db.execute("ALTER TABLE rooms ADD COLUMN key_version INTEGER DEFAULT 0")
+        if "key_pending" not in cols:
+            self.db.execute("ALTER TABLE rooms ADD COLUMN key_pending INTEGER DEFAULT 0")
+        # Legacy rooms could be public+E2EE; E2EE is never public, and a
+        # room with no key version still needs client key setup.
+        self.db.execute("UPDATE rooms SET visibility='private' WHERE e2ee=1 "
+                        "AND visibility LIKE 'public%'")
+        self.db.execute("UPDATE rooms SET key_pending=1 WHERE e2ee=1 AND key_version=0")
+        try:
+            self.db.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS idx_msg_nonce ON messages"
+                "(room_id, json_extract(envelope,'$.sender_device'),"
+                " json_extract(envelope,'$.nonce'),"
+                " json_extract(envelope,'$.key_version')) WHERE envelope IS NOT NULL")
+        except Exception:
+            pass  # legacy duplicate nonces: app-level check still applies
+        self.db.commit()
 
     # -- helpers ---------------------------------------------------------
     def _audit(self, agent_id, action, detail=""):
@@ -107,14 +132,24 @@ class Room:
             d["current_claim"] = t[0] if visible else None; out.append(d)
         return out
     def revoke_agent(self, actor, agent_id):
+        with self.lock:
+            return self._revoke_agent(actor, agent_id)
+    def _revoke_agent(self, actor, agent_id):
         if actor["role"] != "owner": raise PermissionError("owner only")
         if agent_id == actor["id"]: raise PermissionError("owner cannot revoke themselves")
         self._agent(agent_id)
-        self.db.execute("UPDATE agents SET revoked=1 WHERE id=?", (agent_id,)); self.db.commit()
+        self.db.execute("UPDATE agents SET revoked=1 WHERE id=?", (agent_id,))
+        self.db.execute("UPDATE devices SET revoked=1 WHERE agent_id=?", (agent_id,))
+        self.db.execute("UPDATE rooms SET key_pending=1 WHERE e2ee=1 AND id IN "
+                        "(SELECT room_id FROM members WHERE agent_id=?)", (agent_id,))
+        self.db.commit()
         self._audit(actor["id"], "revoke", agent_id); return {"ok": True}
 
     # -- emergency stop ----------------------------------------------------
     def set_pause(self, actor, scope, target_id=None, paused=True):
+        with self.lock:
+            return self._set_pause(actor, scope, target_id, paused)
+    def _set_pause(self, actor, scope, target_id=None, paused=True):
         if actor["role"] != "owner": raise PermissionError("owner only")
         v = 1 if paused else 0
         if scope == "global":
@@ -132,26 +167,39 @@ class Room:
         self._require_active(actor); _scan(name)
         if visibility not in VISIBILITIES: raise ValueError("bad visibility")
         rid = _id()
-        self.db.execute("INSERT INTO rooms VALUES(?,?,?,?,0,?,?)",
-                        (rid, name, visibility, 1 if e2ee else 0, actor["id"], _now()))
+        if e2ee and visibility.startswith("public"):
+            raise ValueError("E2EE rooms are private/invite-only, never public")
+        self.db.execute("INSERT INTO rooms(id,name,visibility,e2ee,paused,created_by,created,key_pending)"
+                        " VALUES(?,?,?,?,0,?,?,?)",
+                        (rid, name, visibility, 1 if e2ee else 0, actor["id"], _now(),
+                         1 if e2ee else 0))
         self.db.execute("INSERT INTO members VALUES(?,?)", (rid, actor["id"])); self.db.commit()
         self._audit(actor["id"], "create_room", name)
         return {"room_id": rid, "name": name, "visibility": visibility, "e2ee": bool(e2ee)}
     def add_member(self, actor, room_id, agent_id):
+        with self.lock:
+            return self._add_member(actor, room_id, agent_id)
+    def _add_member(self, actor, room_id, agent_id):
         room = self._room(room_id); self._require_active(actor, room); self._agent(agent_id)
         if actor["role"] != "owner" and room["created_by"] != actor["id"]:
             raise PermissionError("owner or room creator only")
-        self.db.execute("INSERT OR IGNORE INTO members VALUES(?,?)", (room["id"], agent_id))
+        cur = self.db.execute("INSERT OR IGNORE INTO members VALUES(?,?)", (room["id"], agent_id))
+        if room["e2ee"] and cur.rowcount == 1:  # new member: client must wrap/rotate
+            self.db.execute("UPDATE rooms SET key_pending=1 WHERE id=?", (room["id"],))
         self.db.commit(); self._audit(actor["id"], "add_member", f"{room['name']}:{agent_id}")
         return {"ok": True}
     def post_message(self, actor, room_id, body="", kind="note", envelope=None):
+        with self.lock:
+            return self._post_message(actor, room_id, body, kind, envelope)
+    def _post_message(self, actor, room_id, body="", kind="note", envelope=None):
         room = self._room(room_id); self._require_active(actor, room)
         self._require_member(actor, room, write=True)
         _scan(kind)
+        if room["e2ee"] and kind not in ("note", "status", "handoff", "blocker", "result", "digest"):
+            raise ValueError("E2EE message kind must be a fixed label, never free text")
         if room["e2ee"]:
-            if not envelope or "ciphertext" not in envelope:
-                raise ValueError("E2EE room requires envelope with ciphertext")
-            _scan(json.dumps({k: v for k, v in envelope.items() if k != "ciphertext"}))
+            self._validate_message_envelope(actor, room, envelope)
+            if body: raise ValueError("E2EE room stores ciphertext only, no plaintext body")
             body = ""
         else:
             if envelope: raise ValueError("envelope only allowed in E2EE rooms")
@@ -180,6 +228,199 @@ class Room:
             "SELECT t.* FROM tasks t JOIN members mb ON mb.room_id=t.room_id "
             "WHERE mb.agent_id=? AND t.status='Queued'", (actor["id"],))]
         return {"mentions": mentions, "decisions": decisions, "queued_tasks": tasks}
+
+
+    # -- E2EE private rooms (server-blind; crypto is client-side, e2ee.py) --
+    @staticmethod
+    def _b64_len(text, lo, hi, field):
+        import base64 as _b64
+        if not isinstance(text, str): raise ValueError(f"envelope {field} must be base64")
+        try: raw = _b64.b64decode(text.encode(), validate=True)
+        except Exception: raise ValueError(f"envelope {field} must be base64")
+        if not lo <= len(raw) <= hi: raise ValueError(f"envelope {field} bad length")
+        return raw
+    def _validate_message_envelope(self, actor, room, envelope):
+        if not isinstance(envelope, dict): raise ValueError("E2EE room requires an envelope")
+        if set(envelope) != {"v", "alg", "key_version", "sender_device", "nonce", "ciphertext"}:
+            raise ValueError("envelope fields must be exactly v/alg/key_version/sender_device/nonce/ciphertext")
+        if room["key_pending"]:
+            raise PermissionError("room key rotation pending; rotate before posting")
+        if type(envelope.get("v")) is not int or envelope.get("v") != 1 or envelope.get("alg") != "chacha20poly1305":
+            raise ValueError("unsupported E2EE envelope version/alg")
+        if type(envelope.get("key_version")) is not int or envelope.get("key_version") != room["key_version"] or not room["key_version"]:
+            raise ValueError("envelope key_version must match the room's current key version; set up/rotate keys first")
+        self._b64_len(envelope.get("nonce"), 12, 12, "nonce")
+        self._b64_len(envelope.get("ciphertext"), 17, 65536, "ciphertext")
+        dev = self.db.execute("SELECT * FROM devices WHERE id=? AND agent_id=? AND revoked=0",
+                              (envelope.get("sender_device"), actor["id"])).fetchone()
+        if not dev: raise PermissionError("sender_device must be an active device of the sender")
+        _scan(json.dumps({k: v for k, v in envelope.items() if k != "ciphertext"}))
+        dup = self.db.execute(
+            "SELECT 1 FROM messages WHERE room_id=? AND json_extract(envelope,'$.sender_device')=? "
+            "AND json_extract(envelope,'$.nonce')=? AND json_extract(envelope,'$.key_version')=?",
+            (room["id"], envelope["sender_device"], envelope["nonce"],
+             envelope["key_version"])).fetchone()
+        if dup: raise ValueError("envelope nonce already used (replay rejected)")
+    def _validate_wrap_envelope(self, kind, envelope):
+        if not isinstance(envelope, dict) or type(envelope.get("v")) is not int or envelope.get("v") != 1:
+            raise ValueError("unsupported room-key envelope")
+        want_fields = ({"v", "alg", "ephemeral_public", "nonce", "ciphertext"}
+                       if kind == "device" else {"v", "alg", "nonce", "ciphertext"})
+        if set(envelope) != want_fields:
+            raise ValueError("wrap envelope has unexpected fields")
+        want = ("x25519-hkdf-sha256-chacha20poly1305" if kind == "device"
+                else "recovery-hkdf-sha256-chacha20poly1305")
+        if envelope.get("alg") != want: raise ValueError("unsupported room-key envelope alg")
+        if kind == "device":
+            self._b64_len(envelope.get("ephemeral_public"), 32, 32, "ephemeral_public")
+        self._b64_len(envelope.get("nonce"), 12, 12, "nonce")
+        self._b64_len(envelope.get("ciphertext"), 48, 48, "ciphertext")  # 32B key + 16B tag
+        _scan(json.dumps({k: v for k, v in envelope.items() if k != "ciphertext"}))
+    def register_device(self, actor, name, public_key):
+        with self.lock:
+            return self._register_device(actor, name, public_key)
+    def _register_device(self, actor, name, public_key):
+        """Register a device public key. Private keys never reach the server."""
+        agent = self._agent(actor["id"]); self._require_active(agent); _scan(name)
+        raw = self._b64_len(public_key, 32, 32, "public_key")
+        if raw[31] & 0x80 or int.from_bytes(raw, "little") >= 2**255 - 19:
+            raise ValueError("non-canonical device public key rejected")
+        if raw in {bytes(32), bytes([1]) + bytes(31),
+                   bytes.fromhex("e0eb7a7c3b41b8ae1656e3faf19fc46ada098de29e46d5ebf5f1e43b7e5e9e31"),
+                   bytes.fromhex("5f9c95bca3508c24b1d0b1559c83ef5b04445cc4581c8e86d8224eddd09f1157"),
+                   bytes.fromhex("ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f"),
+                   bytes.fromhex("edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f"),
+                   bytes.fromhex("eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f")}:
+            raise ValueError("small-order device public key rejected")
+        fp = hashlib.sha256(raw).hexdigest()
+        fp = " ".join(fp[i:i + 4] for i in range(0, len(fp), 4))
+        existing = self.db.execute(
+            "SELECT * FROM devices WHERE agent_id=? AND public_key=?",
+            (actor["id"], public_key)).fetchone()
+        if existing:
+            if existing["revoked"]: raise PermissionError("device key was revoked; generate a new one")
+            return dict(existing)
+        did = _id()
+        self.db.execute("INSERT INTO devices VALUES(?,?,?,?,?,0,?,?)",
+                        (did, actor["id"], name, public_key, fp, _now(), _now()))
+        # New device has no wraps yet: flag member E2EE rooms for rotation.
+        self.db.execute("UPDATE rooms SET key_pending=1 WHERE e2ee=1 AND id IN "
+                        "(SELECT room_id FROM members WHERE agent_id=?)", (actor["id"],))
+        self.db.commit(); self._audit(actor["id"], "register_device", fp[:19])
+        return {"id": did, "agent_id": actor["id"], "name": name,
+                "public_key": public_key, "fingerprint": fp, "revoked": 0}
+    def list_devices(self, actor, agent_id=None, room_id=None):
+        agent = self._agent(actor["id"])
+        target = agent_id or actor["id"]
+        if target != actor["id"] and agent["role"] != "owner":
+            room = self._room(room_id) if room_id else None
+            if not room or not (self._is_member(room["id"], actor["id"])
+                                and self._is_member(room["id"], target)):
+                raise PermissionError("own devices, owner, or shared-room member devices only")
+        return [dict(r) for r in self.db.execute(
+            "SELECT * FROM devices WHERE agent_id=? ORDER BY created", (target,))]
+    def revoke_device(self, actor, device_id):
+        with self.lock:
+            return self._revoke_device(actor, device_id)
+    def _revoke_device(self, actor, device_id):
+        agent = self._agent(actor["id"])
+        dev = self.db.execute("SELECT * FROM devices WHERE id=?", (device_id,)).fetchone()
+        if not dev: raise ValueError("unknown device")
+        if dev["agent_id"] != actor["id"] and agent["role"] != "owner":
+            raise PermissionError("own device or owner only")
+        self.db.execute("UPDATE devices SET revoked=1 WHERE id=?", (device_id,))
+        # Server cannot rotate (it holds no keys): flag rooms for client rotation.
+        self.db.execute("UPDATE rooms SET key_pending=1 WHERE e2ee=1 AND id IN "
+                        "(SELECT room_id FROM members WHERE agent_id=?)", (dev["agent_id"],))
+        self.db.commit(); self._audit(actor["id"], "revoke_device", device_id)
+        pending = [r[0] for r in self.db.execute(
+            "SELECT name FROM rooms WHERE e2ee=1 AND key_pending=1 AND id IN "
+            "(SELECT room_id FROM members WHERE agent_id=?)", (dev["agent_id"],))]
+        return {"ok": True, "rotation_pending_rooms": pending}
+    def setup_room_keys(self, actor, room_id, key_version, wraps):
+        with self.lock:
+            return self._setup_room_keys(actor, room_id, key_version, wraps)
+    def _setup_room_keys(self, actor, room_id, key_version, wraps):
+        """Store client-wrapped room keys (setup or rotation). Server-blind:
+        wraps are ciphertext; rotation = higher key_version, active devices
+        of current members plus a recovery wrap. Old versions stay stored so
+        history remains decryptable by members who held those keys."""
+        room = self._room(room_id); self._require_active(actor, room)
+        if not room["e2ee"]: raise ValueError("room is not E2EE")
+        if actor["role"] != "owner" and room["created_by"] != actor["id"]:
+            raise PermissionError("owner or room creator manages room keys")
+        if isinstance(key_version, bool) or not isinstance(key_version, int):
+            raise ValueError("key_version must be an integer")
+        if not isinstance(wraps, list) or not wraps: raise ValueError("wraps required")
+        with self.lock:
+            room = self._room(room["id"])  # fresh state under lock
+            if key_version != room["key_version"] + 1:
+                raise ValueError(f"next key_version must be {room['key_version'] + 1}")
+            expected = {r[0] for r in self.db.execute(
+                "SELECT d.id FROM devices d JOIN members m ON m.agent_id=d.agent_id "
+                "JOIN agents a ON a.id=d.agent_id WHERE m.room_id=? AND d.revoked=0 "
+                "AND a.revoked=0", (room["id"],))}
+            if not expected:
+                raise ValueError("no active member devices to wrap to")
+            seen, recovery = set(), 0
+            for w in wraps:
+                if not isinstance(w, dict): raise ValueError("each wrap must be an object")
+                if set(w) - {"kind", "device_id", "envelope"}:
+                    raise ValueError("wrap has unexpected fields")
+                kind = w.get("kind")
+                if kind not in ("device", "recovery"): raise ValueError("wrap kind device|recovery")
+                self._validate_wrap_envelope(kind, w.get("envelope"))
+                if kind == "recovery":
+                    if w.get("device_id"):
+                        raise ValueError("recovery wrap must not carry a device_id")
+                    recovery += 1; device_id = ""
+                else:
+                    device_id = w.get("device_id")
+                    if not isinstance(device_id, str) or not device_id:
+                        raise ValueError("device wrap requires device_id")
+                    if device_id not in expected:
+                        raise PermissionError("wrap target must be an active device of a room member")
+                if (kind, device_id) in seen: raise ValueError("duplicate wrap target")
+                seen.add((kind, device_id))
+            if recovery != 1: raise ValueError("exactly one recovery wrap required")
+            if {d for k, d in seen if k == "device"} != expected:
+                raise ValueError("wraps must cover exactly the active devices of all members")
+            try:
+                for w in wraps:
+                    self.db.execute("INSERT INTO room_key_wraps VALUES(?,?,?,?,?,?)",
+                                    (room["id"], key_version, w["kind"],
+                                     w.get("device_id") or "", json.dumps(w["envelope"]), _now()))
+                self.db.execute("UPDATE rooms SET key_version=?,key_pending=0 WHERE id=?",
+                                (key_version, room["id"]))
+                self.db.commit()
+            except Exception:
+                self.db.rollback(); raise
+        self._audit(actor["id"], "setup_room_keys", f"{room['name']}:v{key_version}")
+        return {"ok": True, "room": room["name"], "key_version": key_version,
+                "wraps": len(wraps)}
+    def room_key_wraps(self, actor, room_id):
+        """Wraps the caller may fetch: own devices; recovery wrap owner-only."""
+        room = self._room(room_id); self._require_member(actor, room)
+        rows = self.db.execute(
+            "SELECT w.* FROM room_key_wraps w LEFT JOIN devices d ON d.id=w.device_id "
+            "WHERE w.room_id=? AND ((w.kind='device' AND d.agent_id=? AND d.revoked=0) "
+            "OR (w.kind='recovery' AND ?)) ORDER BY w.key_version",
+            (room["id"], actor["id"], 1 if actor["role"] == "owner" else 0))
+        out = []
+        for r in rows:
+            d = dict(r); d["envelope"] = json.loads(d["envelope"]); out.append(d)
+        return {"room": room["name"], "key_version": room["key_version"],
+                "key_pending": bool(room["key_pending"]), "wraps": out}
+    def e2ee_status(self, actor, room_id):
+        room = self._room(room_id); self._require_member(actor, room)
+        return {"room": room["name"], "e2ee": bool(room["e2ee"]),
+                "key_version": room["key_version"],
+                "key_pending": bool(room["key_pending"]),
+                "server_blind": bool(room["e2ee"]),
+                "limits": ("Server cannot search, summarise, or digest E2EE "
+                           "message bodies; only a client holding room keys "
+                           "can summarise locally. Metadata (room, sender, "
+                           "time, size) remains visible to the server.")}
 
     # -- tasks / claims ------------------------------------------------------
     def create_task(self, actor, room_id, title, repo="", status="Queued"):
@@ -500,6 +741,7 @@ class Room:
         from .github_sync import _ensure; _ensure(self)
         out = {}
         for table in ("rooms", "members", "messages", "tasks", "decisions", "audit", "adapters",
+                      "devices", "room_key_wraps",
                       "sync_items", "github_events", "writeback_proposals", "sync_conflicts"):
             out[table] = [dict(r) for r in self.db.execute(f"SELECT * FROM {table}")]
         out["agents"] = [dict(r) for r in self.db.execute(

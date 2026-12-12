@@ -24,8 +24,7 @@ Every install starts empty.**
 - MCP-friendly JSON-RPC surface (`/mcp`: `tools/list`, `tools/call`) + REST-ish
   `/api/<method>`; stdlib-only Python + SQLite, zero dependencies
 
-Extension points only (interfaces/schema, no bloat yet): E2EE room envelopes,
-public-room guardrails (public never grants decision authority), marketplace
+Extension points only (interfaces/schema, no bloat yet): public-room guardrails (public never grants decision authority), marketplace
 manifest validation, automation recipe validation (automation can never
 approve/merge/release/spend — Kelvin decision gates hold).
 
@@ -58,6 +57,18 @@ entered on the device and stored only in that browser's local storage;
 Serve it only on localhost or behind an HTTPS tunnel/proxy — never plain
 HTTP on a network: install/offline needs a secure context and the owner
 token must never cross in cleartext.
+
+## E2EE private rooms
+
+Server-blind encrypted rooms: device X25519 keys, per-version room keys
+wrapped to each member device plus Kelvin's recovery key, ChaCha20Poly1305
+message envelopes, rotation on revocation/member change, encrypted-envelope
+export. Crypto is client-side (`kevoroom/e2ee.py`, vetted `cryptography`
+library; `pip install -r requirements-e2ee.txt`) — the server stores only
+public keys, wraps, and ciphertext. Server cannot search/summarise/digest
+E2EE bodies; only a key-holding client can summarise locally. See `E2EE.md`
+for honest limits (metadata, no per-message forward secrecy, recovery-key
+loss is final).
 
 ## Partner adapters
 
