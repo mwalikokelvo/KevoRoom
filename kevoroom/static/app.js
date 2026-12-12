@@ -1,0 +1,142 @@
+"use strict";
+const $ = (id) => document.getElementById(id);
+const tokenKey = "kevoroom-owner-token";
+let paused = null;
+let generation = 0;
+
+function setStatus(text) { $("status").textContent = text; }
+function el(tag, text, cls) {
+  const n = document.createElement(tag);
+  if (text) n.textContent = text;
+  if (cls) n.className = cls;
+  return n;
+}
+async function api(method, args = {}) {
+  const token = localStorage.getItem(tokenKey) || "";
+  if (!token) throw new Error("Enter your owner token first.");
+  const r = await fetch("/api/" + method, {
+    method: "POST",
+    headers: {"Content-Type": "application/json", "Authorization": "Bearer " + token},
+    body: JSON.stringify({args})
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || ("Request failed: " + r.status));
+  return data;
+}
+function taskCard(t) {
+  const c = el("article", "", "card");
+  c.append(el("h3", t.title));
+  const bits = [t.status, t.room, t.repo, t.owner_name ? "Owner: " + t.owner_name : ""].filter(Boolean);
+  c.append(el("p", bits.join(" · "), "meta"));
+  if (t.evidence) c.append(el("p", "Evidence: " + t.evidence));
+  return c;
+}
+function fill(id, items, empty, total) {
+  const box = $(id); box.replaceChildren();
+  if (!items.length) { box.append(el("p", empty, "empty")); return; }
+  items.forEach((item) => box.append(item));
+  if (total && total > items.length)
+    box.append(el("p", "Showing " + items.length + " of " + total + ".", "meta"));
+}
+function clearDashboard() {
+  generation += 1;
+  ["needs", "flight", "blocked", "done", "presence"].forEach((id) => $(id).replaceChildren());
+  $("summary").textContent = "Sign in to see what needs you.";
+  $("digest").textContent = "No digest loaded yet.";
+  $("pause-state").textContent = "Pause state unknown until loaded.";
+  paused = null;
+  $("stop").textContent = "Pause all agents";
+}
+async function decide(id, outcome) {
+  if (!confirm(outcome + " this decision? This record is permanent.")) return;
+  try {
+    await api("decide", {decision_id: id, outcome});
+    setStatus("Decision recorded: " + outcome + ".");
+    await load();
+  } catch (e) { setStatus(e.message); }
+}
+function decisionCard(d) {
+  const c = el("article", "", "card");
+  c.append(el("h3", d.question));
+  if (d.recommendation) c.append(el("p", "Recommendation: " + d.recommendation));
+  c.append(el("p", d.room, "meta"));
+  const row = el("div", "", "row");
+  const yes = el("button", "Approve"); yes.type = "button";
+  yes.addEventListener("click", () => decide(d.id, "Approved"));
+  const no = el("button", "Reject", "secondary"); no.type = "button";
+  no.addEventListener("click", () => decide(d.id, "Rejected"));
+  row.append(yes, no); c.append(row);
+  return c;
+}
+function presenceCard(p) {
+  const c = el("article", "", "card");
+  const state = p.revoked ? "Revoked" : p.paused ? "Paused" : p.stale ? "Stale" : p.online ? "Online" : "Offline";
+  c.append(el("h3", p.name + " — " + state));
+  const bits = [p.role, p.current_claim ? "Claim: " + p.current_claim : ""].filter(Boolean);
+  c.append(el("p", bits.join(" · "), "meta"));
+  return c;
+}
+async function load() {
+  try {
+    setStatus("Loading…");
+    const midnight = new Date(); midnight.setHours(0, 0, 0, 0);
+    const gen = generation;
+    const d = await api("dashboard", {day_start: Math.floor(midnight.getTime() / 1000)});
+    if (gen !== generation) return;  // forgotten/cleared while loading
+    $("summary").textContent = d.summary;
+    $("digest").textContent = d.summary;
+    fill("needs", [...d.decisions.map(decisionCard), ...d.needs_tasks.map(taskCard)],
+         "Nothing needs you.", d.counts.decisions + d.counts.needs_tasks);
+    fill("flight", d.in_flight.map(taskCard), "Nothing in flight.", d.counts.in_flight);
+    fill("blocked", d.blocked.map(taskCard), "Nothing blocked.", d.counts.blocked);
+    fill("done", d.done_today.map(taskCard), "Nothing done today yet.", d.counts.done_today);
+    fill("presence", d.presence.map(presenceCard), "No partners yet.");
+    paused = d.global_paused;
+    $("pause-state").textContent = paused ? "All agents are paused." : "Agents are active.";
+    $("stop").textContent = paused ? "Resume all agents" : "Pause all agents";
+    setStatus("Loaded " + new Date(d.generated_at * 1000).toLocaleTimeString() + ".");
+  } catch (e) { clearDashboard(); setStatus(e.message); }
+}
+$("save").addEventListener("click", async () => {
+  const token = $("token").value.trim();
+  if (!token) { setStatus("Paste your owner token first."); return; }
+  const previous = localStorage.getItem(tokenKey);
+  localStorage.setItem(tokenKey, token);
+  try {
+    const me = await api("whoami");
+    if (me.role !== "owner") throw new Error("That token is not the owner token.");
+    $("token").value = ""; await load();
+  } catch (e) {
+    if (previous) localStorage.setItem(tokenKey, previous);
+    else localStorage.removeItem(tokenKey);
+    clearDashboard(); setStatus(e.message);
+  }
+});
+$("forget").addEventListener("click", () => {
+  localStorage.removeItem(tokenKey); $("token").value = ""; clearDashboard();
+  setStatus("Owner token forgotten on this device.");
+});
+$("refresh").addEventListener("click", load);
+$("stop").addEventListener("click", async () => {
+  const next = !paused;
+  if (!confirm(next ? "Pause all agents now?" : "Resume all agents?")) return;
+  try {
+    await api("set_pause", {scope: "global", paused: next});
+    setStatus(next ? "Emergency stop on." : "Agents resumed.");
+    await load();
+  } catch (e) { setStatus(e.message); }
+});
+function toggle(id, cls, key) {
+  const on = localStorage.getItem(key) === "1";
+  document.body.classList.toggle(cls, on); $(id).setAttribute("aria-pressed", String(on));
+  $(id).addEventListener("click", () => {
+    const next = !document.body.classList.contains(cls);
+    document.body.classList.toggle(cls, next);
+    $(id).setAttribute("aria-pressed", String(next));
+    localStorage.setItem(key, next ? "1" : "0");
+  });
+}
+toggle("contrast", "contrast", "kevoroom-contrast");
+toggle("text", "large", "kevoroom-large-text");
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");
+if (localStorage.getItem(tokenKey)) load();

@@ -279,7 +279,14 @@ class Room:
         if d["outcome"] is not None: raise ValueError("decision immutable; supersede it instead")
         if actor["id"] != d["approver_id"]: raise PermissionError("not the approver")
         _scan(outcome)
-        room = self._room(d["room_id"]); self._require_active(actor, room)
+        room = self._room(d["room_id"])
+        if actor["role"] == "owner":
+            fresh = self._agent(actor["id"])
+            if fresh["revoked"] or fresh["role"] != "owner":
+                raise PermissionError("agent revoked or not owner")
+            # Emergency stop stops agents, not Kelvin: owner may decide while paused.
+        else:
+            self._require_active(actor, room)
         if room["visibility"].startswith("public") and actor["role"] != "owner":
             raise PermissionError("public rooms never grant decision authority")
         cur = self.db.execute("UPDATE decisions SET outcome=?,decided_by=?,decided=? WHERE id=? AND outcome IS NULL",
@@ -404,6 +411,58 @@ class Room:
                 "needs_kelvin": needs, "needs_kelvin_tasks": needs_tasks,
                 "blocked": blocked, "in_flight": inflight, "queued": queued,
                 "done_24h": done, "stale_agents": stale, "presence": self.presence(actor)}
+
+    def dashboard(self, actor, day_start=None):
+        """Kelvin PWA home. Owner only; works while emergency-stopped so
+        Kelvin can see state and resume. day_start is the client's local
+        midnight epoch (bounded to the last 48h) for Done today."""
+        agent = self._agent(actor["id"])
+        if agent["role"] != "owner": raise PermissionError("owner only")
+        if agent["revoked"]: raise PermissionError("agent revoked")
+        now = _now(); self.heartbeat(agent)
+        if isinstance(day_start, bool): day_start = None
+        try: day_start = int(day_start)
+        except (TypeError, ValueError, OverflowError): day_start = now - 86400
+        day_start = max(now - 172800, min(day_start, now))
+        def tasks(statuses, extra="", params=()):
+            q = ",".join("?" * len(statuses))
+            return [dict(r) for r in self.db.execute(
+                f"SELECT t.*,rm.name AS room,ow.name AS owner_name FROM tasks t "
+                f"JOIN rooms rm ON rm.id=t.room_id LEFT JOIN agents ow ON ow.id=t.owner_id "
+                f"WHERE t.status IN ({q}){extra} ORDER BY t.updated DESC LIMIT 50",
+                (*statuses, *params))]
+        decisions = [dict(r) for r in self.db.execute(
+            "SELECT d.*,rm.name AS room FROM decisions d JOIN rooms rm ON rm.id=d.room_id "
+            "WHERE d.outcome IS NULL ORDER BY d.created LIMIT 50")]
+        stale_ids = {a["id"] for a in self.stale_agents()}
+        presence = self.presence(actor)
+        for p in presence: p["stale"] = p["id"] in stale_ids
+        g = self.db.execute("SELECT value FROM settings WHERE key='global_paused'").fetchone()
+        needs_tasks = tasks(["Needs Kelvin"])
+        blocked = tasks(["Blocked"]); inflight = tasks(["Claimed", "In flight", "In review"])
+        done = tasks(["Done"], " AND t.updated>=?", (day_start,))
+        def count(statuses, extra="", params=()):
+            q = ",".join("?" * len(statuses))
+            return self.db.execute(
+                f"SELECT COUNT(*) FROM tasks WHERE status IN ({q}){extra}",
+                (*statuses, *params)).fetchone()[0]
+        counts = {
+            "decisions": self.db.execute(
+                "SELECT COUNT(*) FROM decisions WHERE outcome IS NULL").fetchone()[0],
+            "needs_tasks": count(["Needs Kelvin"]),
+            "blocked": count(["Blocked"]),
+            "in_flight": count(["Claimed", "In flight", "In review"]),
+            "done_today": count(["Done"], " AND updated>=?", (day_start,)),
+            "stale_agents": len(stale_ids),
+        }
+        summary = (f"Needs you: {counts['decisions'] + counts['needs_tasks']} · "
+                   f"Blocked: {counts['blocked']} · In flight: {counts['in_flight']} · "
+                   f"Done today: {counts['done_today']} · Stale agents: {counts['stale_agents']}")
+        return {"generated_at": now, "summary": summary, "counts": counts,
+                "global_paused": bool(g and g[0] == "1"),
+                "decisions": decisions, "needs_tasks": needs_tasks,
+                "in_flight": inflight, "blocked": blocked, "done_today": done,
+                "presence": presence}
 
     # -- GitHub sync (see github_sync.py; proposals only, never main) --------
     def github_import_coordination(self, actor, room_id, repo, markdown, ref="main"):

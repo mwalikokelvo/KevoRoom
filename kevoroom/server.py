@@ -1,11 +1,28 @@
 """HTTP + MCP-friendly JSON-RPC surface over the thin core. Stdlib only."""
 import json, os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from .core import Room
+
+STATIC = Path(__file__).parent / "static"
+STATIC_FILES = {
+    "/": ("index.html", "text/html; charset=utf-8"),
+    "/index.html": ("index.html", "text/html; charset=utf-8"),
+    "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+    "/styles.css": ("styles.css", "text/css; charset=utf-8"),
+    "/sw.js": ("sw.js", "text/javascript; charset=utf-8"),
+    "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json"),
+    "/icon.svg": ("icon.svg", "image/svg+xml"),
+    "/icon-192.png": ("icon-192.png", "image/png"),
+    "/icon-512.png": ("icon-512.png", "image/png"),
+}
+CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; "
+       "connect-src 'self'; manifest-src 'self'; worker-src 'self'; "
+       "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 
 TOOLS = ["whoami", "inbox", "post", "claim_task", "heartbeat_claim", "release_claim",
          "complete_task", "verify_task", "request_decision", "decide", "presence",
-         "adapter_templates", "register_adapter", "checkin", "stale_agents", "digest",
+         "adapter_templates", "register_adapter", "checkin", "stale_agents", "digest", "dashboard",
          "github_import_coordination", "github_event", "propose_writeback",
          "list_writebacks", "decide_writeback", "github_conflicts"]
 
@@ -51,6 +68,7 @@ def dispatch(room, token, method, args):
         "checkin": lambda: room.checkin(actor),
         "stale_agents": lambda: room.stale_agents(actor),
         "digest": lambda: room.digest(actor),
+        "dashboard": lambda: room.dashboard(actor, args.get("day_start")),
         "github_import_coordination": lambda: room.github_import_coordination(actor, args["room"], args["repo"], args["markdown"], args.get("ref", "main")),
         "github_event": lambda: room.github_event(actor, args["room"], args["event_type"], args["payload"], args["delivery_id"]),
         "propose_writeback": lambda: room.propose_writeback(actor, args["room"], args["repo"], args["title"], args["patch"], args.get("kind", "coordination")),
@@ -64,12 +82,24 @@ def dispatch(room, token, method, args):
 def make_handler(room):
     class H(BaseHTTPRequestHandler):
         def log_message(self, *a): pass
+        def _headers(self, code, ctype, length):
+            self.send_response(code); self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(length))
+            self.send_header("Content-Security-Policy", CSP)
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
         def _send(self, code, obj):
             b = json.dumps(obj).encode()
-            self.send_response(code); self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+            self._headers(code, "application/json", len(b)); self.wfile.write(b)
         def do_GET(self):
-            if self.path == "/health": self._send(200, {"ok": True, "service": "kevo-room"})
+            path = self.path.split("?", 1)[0]
+            if path == "/health": self._send(200, {"ok": True, "service": "kevo-room"})
+            elif path in STATIC_FILES:
+                name, ctype = STATIC_FILES[path]
+                b = (STATIC / name).read_bytes()
+                self._headers(200, ctype, len(b)); self.wfile.write(b)
             else: self._send(404, {"error": "not found"})
         def do_POST(self):
             try:
