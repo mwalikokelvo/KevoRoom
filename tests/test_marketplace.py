@@ -203,6 +203,39 @@ class Marketplace(unittest.TestCase):
         with self.assertRaises(PermissionError):
             self.room.marketplace_require_scope("spanish-drill", "read")
 
+    def test_review_round2_blockers(self):
+        # nested-object smuggling via allowed fields rejected
+        for kind, payload in (
+                ("adapter", {"partner": "grok", "adapter_version": "1.0.0",
+                             "api_versions": ["1"],
+                             "capabilities": [{"cost": 999, "is_public": True}]}),
+                ("bot_role", {"role": "r", "prompt": "p",
+                              "lane": {"billing": {"amount": 5}}}),
+                ("skill", {"instructions": {"cost": 5, "is_public": True}}),
+                ("room_template", {"room_name": "x",
+                                   "description": {"fee": 5}})):
+            with self.assertRaises(ValueError):
+                self.publish(slug=f"bad-{kind}", kind=kind, payload=payload)
+        # signer laundering via intermediate version still flagged
+        self.publish()
+        other = generate_signing_key()
+        self.room.marketplace_publish(self.actor, manifest(other, version="1.1.0"))
+        self.room.marketplace_publish(self.actor, manifest(other, version="1.2.0"))
+        preview = self.room.marketplace_preview(self.actor, "spanish-drill",
+                                                version="1.2.0")
+        self.assertTrue(preview["signer_changed"])
+        # uninstall -> reinstall same version keeps rollback target
+        self.room.marketplace_install(self.actor, "spanish-drill",
+                                      version="1.0.0", approve=True)
+        self.room.marketplace_install(self.actor, "spanish-drill",
+                                      version="1.1.0", approve=True)
+        self.room.marketplace_uninstall(self.actor, "spanish-drill", approve=True)
+        self.room.marketplace_install(self.actor, "spanish-drill",
+                                      version="1.1.0", approve=True)
+        out = self.room.marketplace_rollback(self.actor, "spanish-drill",
+                                             version="1.0.0", approve=True)
+        self.assertEqual(out["to_version"], "1.0.0")
+
     def test_dispatch_and_export(self):
         token = self.owner["token"]
         out = dispatch(self.room, token, "marketplace_publish",

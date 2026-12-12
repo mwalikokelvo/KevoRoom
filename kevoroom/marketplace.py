@@ -111,7 +111,9 @@ def _verify_signature(manifest):
 
 # -- manifest validation ------------------------------------------------------
 def _text(value, field, limit):
-    value = str(value or "").strip()
+    if not isinstance(value, str):
+        raise ValueError(f"{field} must be a string")
+    value = value.strip()
     if not value or len(value) > limit:
         raise ValueError(f"{field} required (max {limit})")
     return value
@@ -154,18 +156,27 @@ def _validate_payload(kind, payload):
     elif kind == "bot_role":
         _text(payload.get("role"), "payload.role", 120)
         _text(payload.get("prompt"), "payload.prompt", 8000)
+        if "lane" in payload:
+            _text(payload["lane"], "payload.lane", 120)
     elif kind == "room_template":
         _text(payload.get("room_name"), "payload.room_name", 120)
         if payload.get("visibility", "private") not in ("private", "invite-only"):
             raise ValueError("room templates are private/invite-only, never public")
+        if "description" in payload:
+            _text(payload["description"], "payload.description", 500)
     elif kind == "adapter":
         _text(payload.get("partner"), "payload.partner", 120)
-        if not SEMVER_RE.match(str(payload.get("adapter_version") or "")):
+        if not isinstance(payload.get("adapter_version"), str) or \
+                not SEMVER_RE.match(payload["adapter_version"]):
             raise ValueError("payload.adapter_version must be semver x.y.z")
-        versions = payload.get("api_versions")
-        if not isinstance(versions, list) or not versions or \
-                not all(isinstance(v, str) and v for v in versions):
-            raise ValueError("payload.api_versions must be a non-empty list")
+        for field in ("api_versions", "capabilities"):
+            values = payload.get(field)
+            if field == "capabilities" and values is None:
+                continue
+            if not isinstance(values, list) or not values or \
+                    not all(isinstance(v, str) and 0 < len(v) <= 64
+                            for v in values):
+                raise ValueError(f"payload.{field} must be a non-empty list of strings")
     elif kind == "automation_recipe":
         from .automation import TRIGGERS, ACTIONS
         if payload.get("trigger") not in TRIGGERS:
@@ -173,6 +184,8 @@ def _validate_payload(kind, payload):
         if payload.get("action") not in ACTIONS:
             raise ValueError("payload.action not allowlisted; automation can "
                              "never approve/merge/release/spend")
+        if "title" in payload:
+            _text(payload["title"], "payload.title", 500)
 
 def validate_manifest(manifest):
     """Strict manifest check incl. signature. Returns normalised summary."""
@@ -324,11 +337,9 @@ def preview_install(room, actor, slug, version=None):
             "scopes": sorted(new_scopes),
             "signer_fingerprint": target["signer_fingerprint"],
             "signer_changed": bool(
-                (old_signer and old_signer != target["signer_fingerprint"]) or
-                (versions[0]["version"] != target["version"] and
-                 target["signer_fingerprint"] not in
-                 {v["signer_fingerprint"] for v in versions
-                  if _semver(v["version"]) < _semver(target["version"])} )),
+                target["signer_fingerprint"] != versions[0]["signer_fingerprint"]
+                or (old_signer and
+                    old_signer != target["signer_fingerprint"])),
             "requires_owner_approval": True}
 
 def _record(room, actor, slug, action, from_version, to_version, scopes):
@@ -352,6 +363,8 @@ def install(room, actor, slug, version=None, approve=False):
     inst = _installed(room, slug)
     from_version = preview["from_version"]
     previous = from_version or (inst["previous_version"] if inst else None)
+    if previous == preview["to_version"]:
+        previous = None
     room.db.execute(
         "INSERT OR REPLACE INTO catalogue_installs VALUES(?,?,?,?,?,?,?,?)",
         (slug, preview["to_version"], previous,
@@ -401,8 +414,7 @@ def uninstall(room, actor, slug, approve=False):
         raise ValueError("slug is not installed")
     room.db.execute(
         "UPDATE catalogue_installs SET status='uninstalled',"
-        " previous_version=version, version=NULL, scopes='[]', updated=?"
-        " WHERE slug=?", (_now(), slug))
+        " version=NULL, scopes='[]', updated=? WHERE slug=?", (_now(), slug))
     _record(room, actor, slug, "uninstall", inst["version"], None, [])
     room.db.commit()
     room._audit(actor["id"], "catalogue_uninstall", slug)

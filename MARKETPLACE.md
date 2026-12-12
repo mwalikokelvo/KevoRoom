@@ -39,7 +39,7 @@ Signed, versioned units of five kinds: `skill`, `bot_role`,
    sandbox scope gate. Payload fields are allowlisted per kind.
 3. Installed items act only inside their scopes
    (`marketplace_require_scope` sandbox gate).
-4. `marketplace_rollback` (previous or named version) and
+4. `marketplace_rollback` (explicit previewed version) and
    `marketplace_uninstall`, both owner-approved and audited with history.
 
 ## Surface
