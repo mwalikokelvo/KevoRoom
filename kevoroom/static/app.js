@@ -40,7 +40,7 @@ function fill(id, items, empty, total) {
 }
 function clearDashboard() {
   generation += 1;
-  ["needs", "flight", "blocked", "done", "presence"].forEach((id) => $(id).replaceChildren());
+  ["needs", "flight", "blocked", "done", "presence", "recipes"].forEach((id) => $(id).replaceChildren());
   $("summary").textContent = "Sign in to see what needs you.";
   $("digest").textContent = "No digest loaded yet.";
   $("pause-state").textContent = "Pause state unknown until loaded.";
@@ -94,6 +94,7 @@ async function load() {
     paused = d.global_paused;
     $("pause-state").textContent = paused ? "All agents are paused." : "Agents are active.";
     $("stop").textContent = paused ? "Resume all agents" : "Pause all agents";
+    await loadRecipes(gen);
     setStatus("Loaded " + new Date(d.generated_at * 1000).toLocaleTimeString() + ".");
   } catch (e) { clearDashboard(); setStatus(e.message); }
 }
@@ -140,3 +141,60 @@ toggle("contrast", "contrast", "kevoroom-contrast");
 toggle("text", "large", "kevoroom-large-text");
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");
 if (localStorage.getItem(tokenKey)) load();
+
+function recipeCard(r) {
+  const c = el("article", "", "card");
+  c.append(el("h3", r.name + " — " + (r.enabled ? "enabled" : "disabled")));
+  c.append(el("p", "When " + r.trigger + " then " + r.action + " · v" + r.version +
+              " · max " + r.rate_limit + "/hour", "meta"));
+  const last = (r.recent_runs || [])[0];
+  if (last) c.append(el("p", "Last run: " + last.status + " (" + last.event_key + ")", "meta"));
+  const row = el("div", "", "row");
+  const dry = el("button", "Dry-run", "secondary"); dry.type = "button";
+  dry.addEventListener("click", async () => {
+    try {
+      const out = await api("automation_dry_run", {recipe_id: r.id});
+      setStatus("Dry-run " + r.name + ": " +
+        (out.runs.length ? out.runs.map((x) => x.status).join(", ") : "nothing would fire") + ".");
+    } catch (e) { setStatus(e.message); }
+  });
+  const toggleBtn = el("button", r.enabled ? "Disable" : "Enable"); toggleBtn.type = "button";
+  toggleBtn.addEventListener("click", async () => {
+    if (!confirm((r.enabled ? "Disable" : "Enable") + " recipe " + r.name + "?")) return;
+    try {
+      await api("automation_set_enabled", {recipe_id: r.id, enabled: !r.enabled});
+      setStatus("Recipe " + r.name + " " + (r.enabled ? "disabled." : "enabled."));
+      await load();
+    } catch (e) { setStatus(e.message); }
+  });
+  row.append(dry, toggleBtn); c.append(row);
+  return c;
+}
+async function loadRecipes(gen) {
+  const recipes = await api("automation_list");
+  if (gen !== undefined && gen !== generation) return;
+  fill("recipes", recipes.map(recipeCard), "No automation recipes yet.");
+}
+$("recipe-create").addEventListener("click", async () => {
+  const recipe = {
+    name: $("recipe-name").value.trim(),
+    room: $("recipe-room").value.trim(),
+    trigger: $("recipe-trigger").value,
+    action: $("recipe-action").value,
+    action_config: {title: $("recipe-title").value.trim()},
+    enabled: false
+  };
+  try {
+    const made = await api("automation_create", {recipe});
+    setStatus("Recipe created disabled: " + made.name + ". Dry-run it, then enable.");
+    await load();
+  } catch (e) { setStatus(e.message); }
+});
+$("automation-tick").addEventListener("click", async () => {
+  try {
+    const out = await api("automation_tick");
+    setStatus(out.paused ? "Emergency stop on: no automation ran."
+                         : "Automation tick done: " + out.results.length + " enabled recipe(s).");
+    await load();
+  } catch (e) { setStatus(e.message); }
+});

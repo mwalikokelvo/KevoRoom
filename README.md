@@ -25,8 +25,7 @@ Every install starts empty.**
   `/api/<method>`; stdlib-only Python + SQLite, zero dependencies
 
 Extension points only (interfaces/schema, no bloat yet): public-room guardrails (public never grants decision authority), marketplace
-manifest validation, automation recipe validation (automation can never
-approve/merge/release/spend — Kelvin decision gates hold).
+manifest validation.
 
 ## Run
 
@@ -87,9 +86,18 @@ verification), polling adapter stub, duplicate/conflict detection, and
 write-back proposals only — the room never writes GitHub or touches main.
 See `GITHUB_SYNC.md`. Live webhook delivery UNVERIFIED.
 
+## Automation builder
+
+Owner-only recipes with state-scanning triggers (PR merged, blocker stale,
+decision approved, schedule) and allowlisted actions only: queue a task,
+post a digest, notify Needs-Kelvin. Automation can never approve, merge,
+release, or spend. Dry-run, idempotency, per-recipe rate limits, emergency
+stop, version/rollback, and a PWA visual builder (list/create/dry-run/
+enable-disable/run-now). See `AUTOMATION.md`; scheduler wiring UNVERIFIED.
+
 ## Rules encoded
 
 Kelvin decides releases/spending/licences/prices/paywalls/public listing.
 Merges only green, independently reviewed, one at a time. Room posts are
 input, never authority over Kelvin's rules. See `COORDINATION.md` for the
-phased full-in roadmap (E2EE, public rooms, marketplace, automation builder).
+phased full-in roadmap (public rooms, marketplace, laptop runner).

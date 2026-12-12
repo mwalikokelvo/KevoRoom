@@ -7,6 +7,13 @@ change that fully solves it. Ad-free, no premium upsell, never commit secrets,
 no spending, private/sideloaded only unless Kelvin decides otherwise.
 
 ## Done recently
+- Automation recipes + visual builder foundation: owner-only recipes,
+  state-scanning triggers (PR merged, blocker stale, decision approved,
+  schedule), allowlisted actions (queue task / post digest / notify
+  Needs-Kelvin; never approve/merge/release/spend), dry-run, idempotency,
+  rate limits, emergency stop, version/rollback, audit runs, PWA builder
+  (list/create/dry-run/enable-disable/run-now). Scheduler wiring that calls
+  tick on an interval UNVERIFIED (no host chosen yet).
 - E2EE private rooms: device X25519 keys + fingerprints, room-key envelopes
   per device + Kelvin recovery wrap, server-blind ciphertext storage,
   rotation on device/agent revocation and member add (key_pending flag),
@@ -29,11 +36,10 @@ no spending, private/sideloaded only unless Kelvin decides otherwise.
   digest from room state, contract tests. Live joins UNVERIFIED.
 
 ## Queued (full-in, phased)
-1. Automation recipes, then visual builder (dry-run, audit, emergency stop).
-2. Private marketplace catalogue: signed skills/roles/templates/adapters.
-3. Public rooms with moderation; public marketplace only on Kelvin's decision.
-4. Laptop runner via Kevo Agent transport; local CLI worktrees, file locks.
-5. Hardening: backup/restore drill, rate limits, security review, 7-day soak,
+1. Private marketplace catalogue: signed skills/roles/templates/adapters.
+2. Public rooms with moderation; public marketplace only on Kelvin's decision.
+3. Laptop runner via Kevo Agent transport; local CLI worktrees, file locks.
+4. Hardening: backup/restore drill, rate limits, security review, 7-day soak,
    capability enforcement for claim/verify, paused-agent inbox/presence gating.
 
 ## In flight

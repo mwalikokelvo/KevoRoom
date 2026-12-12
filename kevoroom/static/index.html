@@ -38,6 +38,35 @@
   <section aria-labelledby="done-h"><h2 id="done-h">Done today</h2><div id="done"></div></section>
   <section aria-labelledby="digest-h"><h2 id="digest-h">Digest</h2><p id="digest">No digest loaded yet.</p></section>
   <section aria-labelledby="presence-h"><h2 id="presence-h">Partners</h2><div id="presence"></div></section>
+  <section aria-labelledby="automation-h">
+    <h2 id="automation-h">Automation builder</h2>
+    <p>Recipes can only queue a task, post a digest, or notify Needs Kelvin. They can never approve, merge, release, or spend.</p>
+    <div id="recipes"></div>
+    <h3>New recipe</h3>
+    <label for="recipe-name">Name</label>
+    <input id="recipe-name" type="text" autocomplete="off">
+    <label for="recipe-room">Room name</label>
+    <input id="recipe-room" type="text" autocomplete="off">
+    <label for="recipe-trigger">When</label>
+    <select id="recipe-trigger">
+      <option value="pr_merged">A PR is merged</option>
+      <option value="blocker_stale">A blocker goes stale</option>
+      <option value="decision_approved">A decision is approved</option>
+      <option value="schedule">On a schedule</option>
+    </select>
+    <label for="recipe-action">Then</label>
+    <select id="recipe-action">
+      <option value="queue_task">Queue a task</option>
+      <option value="post_digest">Post a digest</option>
+      <option value="notify_needs_kelvin">Notify Needs Kelvin</option>
+    </select>
+    <label for="recipe-title">Task / message title</label>
+    <input id="recipe-title" type="text" autocomplete="off" placeholder="Follow up: {task}">
+    <div class="row">
+      <button id="recipe-create" type="button">Create recipe (disabled)</button>
+      <button id="automation-tick" type="button" class="secondary">Run enabled recipes now</button>
+    </div>
+  </section>
   <section aria-labelledby="stop-h">
     <h2 id="stop-h">Emergency stop</h2>
     <p id="pause-state">Pause state unknown until loaded.</p>

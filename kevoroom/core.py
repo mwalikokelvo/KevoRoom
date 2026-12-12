@@ -735,14 +735,39 @@ class Room:
         with self.lock:
             return list_conflicts(self, actor, room_id)
 
+    # -- automation recipes / visual builder (see automation.py) -------------
+    def automation_create(self, actor, recipe):
+        from .automation import create_recipe
+        with self.lock: return create_recipe(self, actor, recipe)
+    def automation_update(self, actor, recipe_id, recipe):
+        from .automation import update_recipe
+        with self.lock: return update_recipe(self, actor, recipe_id, recipe)
+    def automation_rollback(self, actor, recipe_id, version):
+        from .automation import rollback_recipe
+        with self.lock: return rollback_recipe(self, actor, recipe_id, version)
+    def automation_set_enabled(self, actor, recipe_id, enabled=True):
+        from .automation import set_recipe_enabled
+        with self.lock: return set_recipe_enabled(self, actor, recipe_id, enabled)
+    def automation_list(self, actor):
+        from .automation import list_recipes
+        with self.lock: return list_recipes(self, actor)
+    def automation_dry_run(self, actor, recipe_id):
+        from .automation import dry_run_recipe
+        with self.lock: return dry_run_recipe(self, actor, recipe_id)
+    def automation_tick(self, actor):
+        from .automation import automation_tick
+        with self.lock: return automation_tick(self, actor)
+
     # -- export / audit / allowance -------------------------------------------
     def export(self, actor):
         if actor["role"] != "owner": raise PermissionError("owner only")
         from .github_sync import _ensure; _ensure(self)
+        from .automation import _ensure as _ensure_automation; _ensure_automation(self)
         out = {}
         for table in ("rooms", "members", "messages", "tasks", "decisions", "audit", "adapters",
                       "devices", "room_key_wraps",
-                      "sync_items", "github_events", "writeback_proposals", "sync_conflicts"):
+                      "sync_items", "github_events", "writeback_proposals", "sync_conflicts",
+                      "automation_recipes", "automation_versions", "automation_runs"):
             out[table] = [dict(r) for r in self.db.execute(f"SELECT * FROM {table}")]
         out["agents"] = [dict(r) for r in self.db.execute(
             "SELECT id,name,role,capabilities,paused,revoked,last_heartbeat,created FROM agents")]

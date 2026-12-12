@@ -26,7 +26,10 @@ TOOLS = ["whoami", "inbox", "post", "claim_task", "heartbeat_claim", "release_cl
          "github_import_coordination", "github_event", "propose_writeback",
          "list_writebacks", "decide_writeback", "github_conflicts",
          "register_device", "list_devices", "revoke_device", "setup_room_keys",
-         "room_key_wraps", "e2ee_status"]
+         "room_key_wraps", "e2ee_status",
+         "automation_create", "automation_update", "automation_rollback",
+         "automation_set_enabled", "automation_list", "automation_dry_run",
+         "automation_tick"]
 
 def dispatch(room, token, method, args):
     args = args or {}
@@ -83,6 +86,13 @@ def dispatch(room, token, method, args):
         "setup_room_keys": lambda: room.setup_room_keys(actor, args["room"], args["key_version"], args["wraps"]),
         "room_key_wraps": lambda: room.room_key_wraps(actor, args["room"]),
         "e2ee_status": lambda: room.e2ee_status(actor, args["room"]),
+        "automation_create": lambda: room.automation_create(actor, args["recipe"]),
+        "automation_update": lambda: room.automation_update(actor, args["recipe_id"], args["recipe"]),
+        "automation_rollback": lambda: room.automation_rollback(actor, args["recipe_id"], args["version"]),
+        "automation_set_enabled": lambda: room.automation_set_enabled(actor, args["recipe_id"], args.get("enabled", True)),
+        "automation_list": lambda: room.automation_list(actor),
+        "automation_dry_run": lambda: room.automation_dry_run(actor, args["recipe_id"]),
+        "automation_tick": lambda: room.automation_tick(actor),
     }
     if method not in fn: raise ValueError(f"unknown method {method}")
     return fn[method]()
