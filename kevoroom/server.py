@@ -29,7 +29,7 @@ def dispatch(room, token, method, args):
         "create_task": lambda: room.create_task(actor, args["room"], args["title"], args.get("repo", ""), args.get("status", "Queued")),
         "tasks": lambda: room.list_tasks(actor, args.get("room")),
         "claim_task": lambda: room.claim_task(actor, args["task_id"], args.get("lease_minutes", 60)),
-        "heartbeat_claim": lambda: room.heartbeat_claim(actor, args["task_id"]),
+        "heartbeat_claim": lambda: room.heartbeat_claim(actor, args["task_id"], args.get("lease_minutes", 60)),
         "release_claim": lambda: room.release_claim(actor, args["task_id"]),
         "complete_task": lambda: room.complete_task(actor, args["task_id"], args.get("evidence", ""), args.get("unverified", False)),
         "verify_task": lambda: room.verify_task(actor, args["task_id"], args.get("approve", True)),

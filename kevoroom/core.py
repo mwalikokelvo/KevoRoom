@@ -10,7 +10,7 @@ import hashlib, json, re, secrets, sqlite3, threading, time, uuid
 VISIBILITIES = {"private", "invite-only", "public-read", "public-join"}
 TASK_STATUSES = {"Proposed","Queued","Claimed","In flight","Blocked","Needs Kelvin",
                  "In review","Verified","Done","Rejected"}
-SECRET_RE = re.compile(r"(ghp_|gho_|github_pat_|glpat-|xox[baprs]-|sk-[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}|(?:password|passwd|api[_-]?key|secret|token)\s*[:=]\s*\S{8,})", re.I)
+SECRET_RE = re.compile(r"(ghp_|gho_|github_pat_|glpat-|xox[baprs]-|sk[-_][A-Za-z0-9_-]{16,}|whsec_[A-Za-z0-9]{16,}|AIza[0-9A-Za-z_-]{20,}|npm_[A-Za-z0-9]{20,}|hf_[A-Za-z0-9]{20,}|AGE-SECRET-KEY-|Bearer\s+[A-Za-z0-9._-]{16,}|https?://[^/\s:@]+:[^/\s:@]+@|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}|(?:password|passwd|api[_-]?key|secret|token)\s*(?:[:=]|is)\s*\S{8,})", re.I)
 ALLOWED_AUTOMATION = {"create_verify_task", "create_task", "post_digest", "request_decision", "notify", "heartbeat_check"}
 ALLOWED_SCOPES = {"read", "post", "claim", "verify", "create_task"}
 def _scan(*texts):
@@ -208,15 +208,15 @@ class Room:
         t = self._task(task_id); self._require_active(actor, self._room(t["room_id"]))
         if t["owner_id"] != actor["id"]: raise PermissionError("not claim owner")
         lease_minutes = max(1, min(int(lease_minutes), 1440))
-        cur = self.db.execute("UPDATE tasks SET lease_expires=?,updated=? WHERE id=? AND status IN ('Claimed','In flight')",
-                        (_now() + lease_minutes * 60, _now(), task_id)); self.db.commit()
+        cur = self.db.execute("UPDATE tasks SET lease_expires=?,updated=? WHERE id=? AND owner_id=? AND status IN ('Claimed','In flight')",
+                        (_now() + lease_minutes * 60, _now(), task_id, actor["id"])); self.db.commit()
         if cur.rowcount != 1: raise ValueError("only a claimed task can heartbeat")
         return {"ok": True}
     def release_claim(self, actor, task_id):
         t = self._task(task_id); self._require_active(actor, self._room(t["room_id"]))
         if t["owner_id"] != actor["id"] and actor["role"] != "owner": raise PermissionError("not claim owner")
-        cur = self.db.execute("UPDATE tasks SET owner_id=NULL,status='Queued',lease_expires=0,updated=? WHERE id=? AND status IN ('Claimed','In flight')",
-                        (_now(), task_id)); self.db.commit()
+        cur = self.db.execute("UPDATE tasks SET owner_id=NULL,status='Queued',lease_expires=0,updated=? WHERE id=? AND owner_id=? AND status IN ('Claimed','In flight')",
+                        (_now(), task_id, t["owner_id"])); self.db.commit()
         if cur.rowcount != 1: raise ValueError("only a claimed task can be released")
         self._audit(actor["id"], "release", t["title"]); return {"ok": True}
     def complete_task(self, actor, task_id, evidence="", unverified=False):
@@ -238,8 +238,8 @@ class Room:
         if t["status"] != "In review" or not t["evidence"]:
             raise ValueError("only an in-review task with evidence (or UNVERIFIED) can be verified")
         status = "Done" if approve else "Blocked"
-        cur = self.db.execute("UPDATE tasks SET status=?,verifier_id=?,updated=? WHERE id=? AND status='In review'",
-                        (status, actor["id"], _now(), task_id)); self.db.commit()
+        cur = self.db.execute("UPDATE tasks SET status=?,verifier_id=?,updated=? WHERE id=? AND status='In review' AND owner_id=? AND evidence=?",
+                        (status, actor["id"], _now(), task_id, t["owner_id"], t["evidence"])); self.db.commit()
         if cur.rowcount != 1: raise ValueError("task state changed; cannot verify")
         self._audit(actor["id"], "verify", f"{t['title']}:{status}"); return {"ok": True, "status": status}
     def list_tasks(self, actor, room_id=None):
