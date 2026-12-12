@@ -19,8 +19,9 @@ self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET" || url.pathname.startsWith("/api/") || url.pathname === "/mcp") return;
   if (!SHELL.includes(url.pathname)) return;
   e.respondWith(fetch(e.request).then((fresh) => {
+    if (!fresh.ok) return caches.match(url.pathname).then((hit) => hit || fresh);
     const copy = fresh.clone();
-    caches.open(CACHE).then((c) => c.put(url.pathname, copy));
+    caches.open(CACHE).then((c) => c.put(url.pathname, copy)).catch(() => {});
     return fresh;
   }).catch(() => caches.match(url.pathname)));
 });

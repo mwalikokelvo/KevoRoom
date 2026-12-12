@@ -281,7 +281,9 @@ class Room:
         _scan(outcome)
         room = self._room(d["room_id"])
         if actor["role"] == "owner":
-            if self._agent(actor["id"])["revoked"]: raise PermissionError("agent revoked")
+            fresh = self._agent(actor["id"])
+            if fresh["revoked"] or fresh["role"] != "owner":
+                raise PermissionError("agent revoked or not owner")
             # Emergency stop stops agents, not Kelvin: owner may decide while paused.
         else:
             self._require_active(actor, room)

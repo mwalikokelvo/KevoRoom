@@ -2,6 +2,7 @@
 const $ = (id) => document.getElementById(id);
 const tokenKey = "kevoroom-owner-token";
 let paused = null;
+let generation = 0;
 
 function setStatus(text) { $("status").textContent = text; }
 function el(tag, text, cls) {
@@ -38,11 +39,13 @@ function fill(id, items, empty, total) {
     box.append(el("p", "Showing " + items.length + " of " + total + ".", "meta"));
 }
 function clearDashboard() {
+  generation += 1;
   ["needs", "flight", "blocked", "done", "presence"].forEach((id) => $(id).replaceChildren());
   $("summary").textContent = "Sign in to see what needs you.";
   $("digest").textContent = "No digest loaded yet.";
   $("pause-state").textContent = "Pause state unknown until loaded.";
   paused = null;
+  $("stop").textContent = "Pause all agents";
 }
 async function decide(id, outcome) {
   if (!confirm(outcome + " this decision? This record is permanent.")) return;
@@ -77,7 +80,9 @@ async function load() {
   try {
     setStatus("Loading…");
     const midnight = new Date(); midnight.setHours(0, 0, 0, 0);
+    const gen = generation;
     const d = await api("dashboard", {day_start: Math.floor(midnight.getTime() / 1000)});
+    if (gen !== generation) return;  // forgotten/cleared while loading
     $("summary").textContent = d.summary;
     $("digest").textContent = d.summary;
     fill("needs", [...d.decisions.map(decisionCard), ...d.needs_tasks.map(taskCard)],
