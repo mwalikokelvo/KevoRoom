@@ -243,5 +243,33 @@ class Round2RegressionTest(unittest.TestCase):
         r = self.room.github_event(self.codex, self.rm, "check_run", check, "r2d")
         self.assertEqual(self.room._task(r["task_id"])["status"], "Queued")
 
+
+class Round3RegressionTest(unittest.TestCase):
+    def test_check_failure_cannot_launder_real_evidence(self):
+        room = Room(":memory:")
+        owner = room.auth(room.register_agent("kelvin", "owner", [])["token"])
+        codex = room.auth(room.register_agent("codex", "builder", [])["token"])
+        grok = room.auth(room.register_agent("grok", "builder", [])["token"])
+        rm = room.create_room(owner, "ops")["room_id"]
+        for a in (codex, grok): room.add_member(owner, rm, a["id"])
+        t = room.create_task(codex, rm, "Work #7", repo="mwalikokelvo/KevoRoom")
+        room.claim_task(codex, t["task_id"])
+        room.complete_task(codex, t["task_id"], evidence="real proof")
+        fail = {"action": "completed", "repository": {"full_name": "mwalikokelvo/KevoRoom"},
+                "check_run": {"name": "test", "conclusion": "failure",
+                              "html_url": "https://github.com/mwalikokelvo/KevoRoom/actions/1",
+                              "pull_requests": [{"number": 7}]}}
+        room.github_event(grok, rm, "check_run", fail, "r3a")
+        task = room._task(t["task_id"])
+        self.assertEqual((task["status"], task["evidence"]), ("In review", "real proof"))
+        self.assertTrue(room.github_conflicts(owner, rm))
+        # Alphanumeric boundary: #7abc is not PR #7.
+        room.create_task(codex, rm, "Other #7abc", repo="o/r")
+        r = room.github_event(codex, rm, "pull_request",
+                              {"action": "opened", "repository": {"full_name": "o/r"},
+                               "pull_request": {"number": 7, "title": "x",
+                                                "html_url": "https://github.com/o/r/pull/7"}}, "r3b")
+        self.assertNotEqual(room._task(r["task_id"])["title"], "Other #7abc")
+
 if __name__ == "__main__":
     unittest.main()

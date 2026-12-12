@@ -223,6 +223,9 @@ class Room:
         if cur.rowcount != 1: raise ValueError("only a claimed task can be released")
         self._audit(actor["id"], "release", t["title"]); return {"ok": True}
     def complete_task(self, actor, task_id, evidence="", unverified=False):
+        with self.lock:
+            return self._complete_task(actor, task_id, evidence, unverified)
+    def _complete_task(self, actor, task_id, evidence="", unverified=False):
         t = self._task(task_id); self._require_active(actor, self._room(t["room_id"])); _scan(evidence)
         if t["owner_id"] != actor["id"]: raise PermissionError("not claim owner")
         if t["status"] not in ("Claimed", "In flight"): raise ValueError("only a claimed task can complete")
@@ -234,6 +237,9 @@ class Room:
         if cur.rowcount != 1: raise ValueError("task state changed; cannot complete")
         self._audit(actor["id"], "complete", t["title"]); return {"ok": True, "status": "In review"}
     def verify_task(self, actor, task_id, approve=True):
+        with self.lock:
+            return self._verify_task(actor, task_id, approve)
+    def _verify_task(self, actor, task_id, approve=True):
         t = self._task(task_id); room = self._room(t["room_id"])
         self._require_active(actor, room)
         if not self._is_member(room["id"], actor["id"]): raise PermissionError("verifier must be a room member")
