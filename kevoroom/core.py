@@ -78,13 +78,19 @@ class Room:
             cols = {r[1] for r in self.db.execute(f"PRAGMA table_info({table})")}
             if col not in cols:
                 self.db.execute(ddl)
+                if (table, col) == ("agents", "kind"):
+                    self.db.execute(
+                        "UPDATE agents SET kind='human' WHERE role IN ('owner','human')")
+                if (table, col) == ("messages", "ai_generated"):
+                    self.db.execute(
+                        "UPDATE messages SET ai_generated=1 WHERE agent_id IN "
+                        "(SELECT id FROM agents WHERE kind='ai')")
                 if (table, col) == ("messages", "moderation_status"):
                     # One-time: legacy public history is never silently
                     # published; it waits for moderation approval.
                     self.db.execute(
                         "UPDATE messages SET moderation_status='pending' WHERE "
                         "room_id IN (SELECT id FROM rooms WHERE visibility LIKE 'public%')")
-        self.db.execute("UPDATE agents SET kind='human' WHERE role IN ('owner','human','member','public')")
         try:
             self.db.execute(
                 "CREATE UNIQUE INDEX IF NOT EXISTS idx_msg_nonce ON messages"
@@ -137,7 +143,7 @@ class Room:
     def register_agent(self, name, role="agent", capabilities=None, kind=None):
         _scan(name, role, json.dumps(capabilities or []))
         if kind is None:
-            kind = "human" if role in ("owner", "human", "member", "public") else "ai"
+            kind = "human" if role in ("owner", "human") else "ai"
         if kind not in ("human", "ai"):
             raise ValueError("kind must be human or ai (AI labelling)")
         tok = secrets.token_urlsafe(32); aid = _id()
@@ -158,8 +164,10 @@ class Room:
         out = []
         for r in self.db.execute("SELECT id,name,role,kind,paused,revoked,last_heartbeat FROM agents"):
             d = dict(r); d["online"] = _now() - d["last_heartbeat"] < 300
-            t = self.db.execute("SELECT t.title,t.room_id FROM tasks t WHERE t.owner_id=? AND t.status IN ('Claimed','In flight')",
-                                (d["id"],)).fetchone()
+            t = self.db.execute(
+                "SELECT t.title,t.room_id FROM tasks t JOIN rooms rm ON rm.id=t.room_id "
+                "WHERE t.owner_id=? AND t.status IN ('Claimed','In flight') "
+                "AND rm.visibility NOT LIKE 'public%'", (d["id"],)).fetchone()
             visible = t and actor and (actor["role"] == "owner" or actor["id"] == d["id"] or self._is_member(t[1], actor["id"]))
             d["current_claim"] = t[0] if visible else None; out.append(d)
         return out
@@ -275,23 +283,38 @@ class Room:
             from .public_rooms import visible_messages
             return visible_messages(self, actor, room, limit)
         self._require_member(actor, room)
-        rows = self.db.execute("SELECT m.*,a.name AS author FROM messages m JOIN agents a ON a.id=m.agent_id "
-                               "WHERE room_id=? ORDER BY created DESC LIMIT ?", (room["id"], limit))
+        owner = actor["role"] == "owner"
+        rows = self.db.execute(
+            "SELECT m.*,a.name AS author FROM messages m JOIN agents a ON a.id=m.agent_id "
+            "WHERE room_id=? AND (? OR COALESCE(m.moderation_status,'visible')='visible' "
+            "OR m.agent_id=?) ORDER BY created DESC LIMIT ?",
+            (room["id"], 1 if owner else 0, actor["id"], limit))
         out = []
         for r in rows:
-            d = dict(r); d["ai_generated"] = bool(d.get("ai_generated"))
+            d = dict(r)
+            if (d.get("moderation_status") or "visible") == "removed" and not owner:
+                d["body"] = "[removed by moderation]"
+            d["ai_generated"] = bool(d.get("ai_generated"))
             d["author_label"] = "AI" if d["ai_generated"] else "Human"; out.append(d)
         return out[::-1]
     def inbox(self, actor):
         self.heartbeat(actor)
+        from .public_rooms import public_paused as _pp
         mentions = [dict(r) for r in self.db.execute(
             "SELECT m.*,a.name AS author FROM messages m JOIN agents a ON a.id=m.agent_id "
             "JOIN members mb ON mb.room_id=m.room_id AND mb.agent_id=? "
+            "JOIN rooms rm ON rm.id=m.room_id "
             "WHERE m.body LIKE ? ESCAPE '\\' AND m.agent_id!=? "
-            "AND COALESCE(m.moderation_status,'visible')='visible' ORDER BY m.created DESC LIMIT 50",
-            (actor["id"], "%@" + actor["name"].replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%", actor["id"]))]
+            "AND COALESCE(m.moderation_status,'visible')='visible' "
+            "AND mb.status!='banned' "
+            "AND (rm.visibility NOT LIKE 'public%' OR NOT ?) "
+            "ORDER BY m.created DESC LIMIT 50",
+            (actor["id"], "%@" + actor["name"].replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%",
+             actor["id"], 1 if (_pp(self) and actor["role"] != "owner") else 0))]
         decisions = [dict(r) for r in self.db.execute(
-            "SELECT * FROM decisions WHERE approver_id=? AND outcome IS NULL", (actor["id"],))]
+            "SELECT d.* FROM decisions d JOIN rooms rm ON rm.id=d.room_id "
+            "WHERE d.approver_id=? AND d.outcome IS NULL "
+            "AND rm.visibility NOT LIKE 'public%'", (actor["id"],))]
         tasks = [dict(r) for r in self.db.execute(
             "SELECT t.* FROM tasks t JOIN members mb ON mb.room_id=t.room_id "
             "JOIN rooms rm ON rm.id=t.room_id "
@@ -494,6 +517,9 @@ class Room:
 
     # -- tasks / claims ------------------------------------------------------
     def create_task(self, actor, room_id, title, repo="", status="Queued"):
+        with self.lock:
+            return self._create_task(actor, room_id, title, repo, status)
+    def _create_task(self, actor, room_id, title, repo="", status="Queued"):
         room = self._room(room_id); self._require_not_public(room, "tasks")
         self._require_active(actor, room); self._require_member(actor, room, write=True)
         _scan(title, repo)
@@ -582,6 +608,10 @@ class Room:
 
     # -- decisions -----------------------------------------------------------
     def request_decision(self, actor, room_id, question, recommendation="", options=None, approver_id=None):
+        with self.lock:
+            return self._request_decision(actor, room_id, question, recommendation,
+                                          options, approver_id)
+    def _request_decision(self, actor, room_id, question, recommendation="", options=None, approver_id=None):
         room = self._room(room_id); self._require_not_public(room, "decisions")
         self._require_active(actor, room); self._require_member(actor, room, write=True)
         _scan(question, recommendation, json.dumps(options or []))
@@ -594,6 +624,9 @@ class Room:
         self.db.commit(); self._audit(actor["id"], "request_decision", question)
         return {"decision_id": did, "approver_id": approver_id}
     def decide(self, actor, decision_id, outcome):
+        with self.lock:
+            return self._decide(actor, decision_id, outcome)
+    def _decide(self, actor, decision_id, outcome):
         r = self.db.execute("SELECT * FROM decisions WHERE id=?", (decision_id,)).fetchone()
         if not r: raise ValueError("unknown decision")
         d = dict(r)

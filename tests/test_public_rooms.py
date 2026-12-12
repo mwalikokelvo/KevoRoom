@@ -165,7 +165,7 @@ class PublicRoomsTest(unittest.TestCase):
         with self.assertRaises(PermissionError):
             self.r.post_message(self.guest, "community", "muted")
         appeal = self.r.moderation_appeal(self.guest, mute["action_id"], "sorry")
-        self.r.moderation_review_appeal(self.mod, appeal["appeal_id"], uphold=False)
+        self.r.moderation_review_appeal(self.kelvin, appeal["appeal_id"], uphold=False)
         self.assertTrue(self.r.post_message(self.guest, "community", "back")["message_id"])
         self.r.moderation_member(self.mod, "community", self.guest_id, "ban",
                                  reason="spam")
@@ -257,3 +257,102 @@ class PublicRoomsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class PublicRoomsReviewFixesTest(unittest.TestCase):
+    def setUp(self):
+        self.r = Room(":memory:")
+        k = self.r.register_agent("kelvin", "owner")
+        self.kelvin = self.r.auth(k["token"])
+        def agent(name, role="member", kind="human"):
+            a = self.r.register_agent(name, role, kind=kind)
+            return self.r.auth(a["token"]), a["agent_id"]
+        self.guest, self.guest_id = agent("guest")
+        self.guest2, self.guest2_id = agent("guest2")
+        self.mod, self.mod_id = agent("mod")
+        self.r.create_room(self.kelvin, "community", visibility="public-join")
+        self.r.public_configure(self.kelvin, "community", slowmode_seconds=0)
+
+    def join(self, who):
+        req = self.r.public_join_request(who, "community")
+        self.r.public_review_join(self.kelvin, req["request_id"], True)
+
+    def test_creator_not_auto_promoted_and_demotion_sticks(self):
+        self.r.create_room(self.guest, "club")  # private, guest creator
+        self.r.public_set_visibility(self.kelvin, "club", "public-join")
+        self.r.public_list(self.guest)  # triggers _ensure
+        with self.assertRaises(PermissionError):
+            self.r.moderation_queue(self.guest, "club")
+        self.join(self.mod)
+        self.r.moderation_member(self.kelvin, "community", self.mod_id, "moderator")
+        self.r.moderation_member(self.kelvin, "community", self.mod_id, "member")
+        self.r.public_list(self.mod)
+        with self.assertRaises(PermissionError):  # demotion not reversed
+            self.r.moderation_queue(self.mod, "community")
+
+    def test_stale_join_approval_cannot_unban(self):
+        req = self.r.public_join_request(self.guest, "community")
+        self.join(self.guest2)
+        # Ban via membership row created by a prior join in another flow:
+        self.r.add_member(self.kelvin, "community", self.guest_id)
+        self.r.moderation_member(self.kelvin, "community", self.guest_id, "ban")
+        with self.assertRaises(PermissionError):
+            self.r.public_review_join(self.kelvin, req["request_id"], True)
+        with self.assertRaises(ValueError):  # bool type confusion
+            self.r.public_review_join(self.kelvin, req["request_id"], "false")
+
+    def test_appeal_once_and_stale_and_owner_scope(self):
+        self.join(self.guest); self.join(self.mod)
+        self.r.moderation_member(self.kelvin, "community", self.mod_id, "moderator")
+        posted = self.r.post_message(self.guest, "community", "spammy")
+        self.r.moderation_message(self.kelvin, posted["message_id"], "approve")
+        removed = self.r.moderation_message(self.kelvin, posted["message_id"],
+                                            "remove", "spam")
+        appeal = self.r.moderation_appeal(self.guest, removed["action_id"], "please")
+        with self.assertRaises(PermissionError):  # mod cannot undo owner
+            self.r.moderation_review_appeal(self.mod, appeal["appeal_id"], uphold=False)
+        self.r.moderation_review_appeal(self.kelvin, appeal["appeal_id"], uphold=True)
+        with self.assertRaises(ValueError):  # once per action, ever
+            self.r.moderation_appeal(self.guest, removed["action_id"], "again")
+        # Purge removed content (owner only).
+        with self.assertRaises(PermissionError):
+            self.r.moderation_message(self.mod, posted["message_id"], "purge")
+        self.r.moderation_message(self.kelvin, posted["message_id"], "purge")
+        exp = self.r.export(self.kelvin)
+        self.assertNotIn("spammy", str(exp["messages"]))
+
+    def test_conversion_membership_and_removed_stay_hidden(self):
+        self.join(self.guest)
+        posted = self.r.post_message(self.guest, "community", "bad post")
+        self.r.moderation_message(self.kelvin, posted["message_id"], "approve")
+        self.r.moderation_message(self.kelvin, posted["message_id"], "remove")
+        self.r.public_set_visibility(self.kelvin, "community", "private")
+        with self.assertRaises(PermissionError):  # public member not carried over
+            self.r.list_messages(self.guest, "community")
+        self.r.add_member(self.kelvin, "community", self.guest_id)
+        msgs = self.r.list_messages(self.guest, "community")
+        self.assertEqual(msgs[0]["body"], "[removed by moderation]")
+
+    def test_emergency_stop_stops_moderators(self):
+        self.join(self.guest); self.join(self.mod)
+        self.r.moderation_member(self.kelvin, "community", self.mod_id, "moderator")
+        posted = self.r.post_message(self.guest, "community", "pending one")
+        self.r.set_pause(self.kelvin, "global", None, True)
+        with self.assertRaises(PermissionError):
+            self.r.moderation_message(self.mod, posted["message_id"], "approve")
+        with self.assertRaises(PermissionError):
+            self.r.list_messages(self.guest, "community")
+        # Owner can still moderate during the stop.
+        self.r.moderation_message(self.kelvin, posted["message_id"], "approve")
+        self.r.set_pause(self.kelvin, "global", None, False)
+
+    def test_moderator_hierarchy(self):
+        self.join(self.mod)
+        self.r.moderation_member(self.kelvin, "community", self.mod_id, "moderator")
+        own = self.r.post_message(self.kelvin, "community", "owner announcement")
+        with self.assertRaises(PermissionError):
+            self.r.moderation_message(self.mod, own["message_id"], "remove")
+        self.r.public_configure(self.kelvin, "community", post_policy="members")
+        mine = self.r.post_message(self.mod, "community", "mod post")
+        self.r.moderation_message(self.kelvin, mine["message_id"], "remove")
+        with self.assertRaises(PermissionError):  # cannot restore own
+            self.r.moderation_message(self.mod, mine["message_id"], "restore")

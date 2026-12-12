@@ -27,7 +27,7 @@ DEFAULT_RULES = ("Be respectful. No spam, harassment, impersonation, "
                  "Moderators may remove content; appeals are reviewed.")
 EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
 PHONE_RE = re.compile(r"(?:\+\d[\d\s().-]{7,}\d|\b\d{3}[-. ]\d{3}[-. ]\d{4}\b)")
-LINK_RE = re.compile(r"https?://|www\.", re.I)
+LINK_RE = re.compile(r"https?://|www\.|\b[a-z0-9-]+\.(?:com|net|org|io|co|xyz|top|click|link|site|online|info|biz|me|tv|gg|app|dev)\b", re.I)
 MAX_PUBLIC_BODY = 2000
 
 SCHEMA = """
@@ -44,16 +44,16 @@ CREATE TABLE IF NOT EXISTS moderation_reports(id TEXT PRIMARY KEY,
  room_id TEXT, message_id TEXT, reporter_id TEXT, category TEXT, details TEXT,
  status TEXT DEFAULT 'open', resolution TEXT, resolved_by TEXT,
  created INTEGER, resolved INTEGER);
-CREATE UNIQUE INDEX IF NOT EXISTS idx_report_open
- ON moderation_reports(message_id, reporter_id) WHERE status='open';
+CREATE UNIQUE INDEX IF NOT EXISTS idx_report_once
+ ON moderation_reports(message_id, reporter_id);
 CREATE TABLE IF NOT EXISTS moderation_actions(id TEXT PRIMARY KEY,
  room_id TEXT, message_id TEXT, target_agent_id TEXT, action TEXT,
  category TEXT, reason TEXT, actor_id TEXT, created INTEGER);
 CREATE TABLE IF NOT EXISTS moderation_appeals(id TEXT PRIMARY KEY,
  action_id TEXT, appellant_id TEXT, reason TEXT, status TEXT DEFAULT 'pending',
  reviewed_by TEXT, review_note TEXT, created INTEGER, reviewed INTEGER);
-CREATE UNIQUE INDEX IF NOT EXISTS idx_appeal_pending
- ON moderation_appeals(action_id) WHERE status='pending';
+CREATE UNIQUE INDEX IF NOT EXISTS idx_appeal_once
+ ON moderation_appeals(action_id);
 """
 
 def _ensure(room):
@@ -61,13 +61,12 @@ def _ensure(room):
     # Legacy public rooms get safe defaults; existing history is hidden
     # until a moderator approves it (never silently published).
     for r in room.db.execute(
-            "SELECT id,created_by FROM rooms WHERE visibility LIKE 'public%'"):
+            "SELECT id FROM rooms WHERE visibility LIKE 'public%'"):
+        # Settings only: never auto-promote the creator. Only the owner
+        # promotes moderators, and demotion must stick.
         room.db.execute(
             "INSERT OR IGNORE INTO public_room_settings VALUES(?,?,'moderated',10,30,0,?,?)",
             (r[0], DEFAULT_RULES, _now(), _now()))
-        room.db.execute(
-            "UPDATE members SET role='moderator' WHERE room_id=? AND agent_id=? "
-            "AND role='member'", (r[0], r[1]))
     room.db.commit()
 
 def is_public(rm):
@@ -121,7 +120,14 @@ def _require_moderator(room, actor, rm):
         raise ValueError("not a public room")
     if not is_moderator(room, agent, rm):
         raise PermissionError("moderator or owner only")
+    if agent["role"] != "owner" and room._paused(agent, room._room(rm["id"])):
+        raise PermissionError("paused by emergency stop")
     return agent
+
+def _bool(value, field):
+    if not isinstance(value, bool):
+        raise ValueError(f"{field} must be true or false")
+    return value
 
 def _text(value, field, limit, required=True):
     if not isinstance(value, str):
@@ -132,6 +138,8 @@ def _text(value, field, limit, required=True):
     if len(value) > limit:
         raise ValueError(f"{field} too long (max {limit})")
     _scan(value)
+    if EMAIL_RE.search(value) or PHONE_RE.search(value):
+        raise ValueError(f"personal data (email/phone) is not allowed in {field}")
     return value
 
 def _int(value, lo, hi, field):
@@ -174,7 +182,7 @@ def configure(room, actor, room_id, rules=None, post_policy=None,
     slow = cur["slowmode_seconds"] if slowmode_seconds is None else \
         _int(slowmode_seconds, 0, 3600, "slowmode_seconds")
     links = cur["links_allowed"] if links_allowed is None else \
-        (1 if links_allowed else 0)
+        (1 if _bool(links_allowed, "links_allowed") else 0)
     room.db.execute(
         "UPDATE public_room_settings SET rules=?,post_policy=?,"
         "rate_limit_per_hour=?,slowmode_seconds=?,links_allowed=?,updated=? "
@@ -186,7 +194,7 @@ def configure(room, actor, room_id, rules=None, post_policy=None,
 def set_public_paused(room, actor, paused=True):
     """Owner kill switch: hides/pauses every public room at once.
     Moderators and the owner can still work the queue."""
-    _owner(room, actor); _ensure(room)
+    _owner(room, actor); _ensure(room); _bool(paused, "paused")
     room.db.execute("INSERT OR REPLACE INTO settings VALUES('public_paused',?)",
                     ("1" if paused else "0",))
     room.db.commit()
@@ -205,16 +213,31 @@ def set_visibility(room, actor, room_id, visibility):
     if rm["e2ee"] and visibility.startswith("public"):
         raise ValueError("E2EE rooms are private/invite-only, never public")
     if visibility.startswith("public") and not is_public(rm):
+        from .automation import _ensure as _ensure_auto; _ensure_auto(room)
+        from .github_sync import _ensure as _ensure_gh; _ensure_gh(room)
         ops = room.db.execute(
             "SELECT (SELECT COUNT(*) FROM tasks WHERE room_id=?) + "
-            "(SELECT COUNT(*) FROM decisions WHERE room_id=?)", (rm["id"], rm["id"])).fetchone()[0]
+            "(SELECT COUNT(*) FROM decisions WHERE room_id=?) + "
+            "(SELECT COUNT(*) FROM automation_recipes WHERE room_id=?) + "
+            "(SELECT COUNT(*) FROM writeback_proposals WHERE room_id=?) + "
+            "(SELECT COUNT(*) FROM sync_items WHERE room_id=?)",
+            (rm["id"],) * 5).fetchone()[0]
         if ops:
             raise PermissionError(
-                "room has tasks/decisions (private ops); create a fresh public room instead")
+                "room has tasks/decisions/automation/GitHub sync (private ops); "
+                "create a fresh public room instead")
         room.db.execute(
             "UPDATE messages SET moderation_status='pending' WHERE room_id=? "
             "AND moderation_status='visible'", (rm["id"],))
+    was_public = is_public(rm)
     room.db.execute("UPDATE rooms SET visibility=? WHERE id=?", (visibility, rm["id"]))
+    if was_public and not visibility.startswith("public"):
+        # Public membership never becomes private-ops membership: only the
+        # owner carries over. Pending/removed bodies stay hidden (core
+        # list_messages enforces moderation_status in every room).
+        room.db.execute(
+            "DELETE FROM members WHERE room_id=? AND agent_id NOT IN "
+            "(SELECT id FROM agents WHERE role='owner')", (rm["id"],))
     room.db.commit()
     if visibility.startswith("public"):
         _settings(room, rm["id"])
@@ -280,16 +303,22 @@ def guard_read(room, actor, rm):
         raise PermissionError("banned from this room")
     if public_paused(room) and not is_moderator(room, agent, rm):
         raise PermissionError("public rooms are paused by the owner")
+    if agent["role"] != "owner" and room._paused(agent, room._room(rm["id"])):
+        raise PermissionError("paused by emergency stop")
     return agent
 
 def visible_messages(room, actor, rm, limit):
     agent = guard_read(room, actor, rm)
     mod = is_moderator(room, agent, rm)
+    visible_sql = "" if mod else (
+        " AND (COALESCE(m.moderation_status,'visible')!='pending' "
+        "OR m.agent_id=?)")
+    params = (rm["id"],) if mod else (rm["id"], agent["id"])
     rows = room.db.execute(
         "SELECT m.*,a.name AS author,a.kind AS author_kind_current "
         "FROM messages m JOIN agents a ON a.id=m.agent_id "
-        "WHERE m.room_id=? ORDER BY m.created DESC, m.rowid DESC LIMIT ?",
-        (rm["id"], limit))
+        f"WHERE m.room_id=?{visible_sql} ORDER BY m.created DESC, m.rowid DESC LIMIT ?",
+        (*params, limit))
     out = []
     for r in rows:
         d = dict(r)
@@ -332,28 +361,34 @@ def guard_post(room, actor, rm, body, kind):
             raise PermissionError("muted in this room")
     s = _settings(room, rm["id"])
     role = "moderator" if agent["role"] == "owner" else (m["role"] if m else "member")
-    if role == "member":
-        if not s["links_allowed"] and LINK_RE.search(body):
+    if agent["role"] != "owner":
+        if len(LINK_RE.findall(body)) > 5:
+            raise ValueError("too many links (spam control)")
+        digest = hashlib.sha256(re.sub(r"[^a-z0-9]+", " ", body.strip().lower()).encode()).hexdigest()
+        for (old,) in room.db.execute(
+                "SELECT body FROM messages WHERE agent_id=? AND created>? AND room_id IN "
+                "(SELECT id FROM rooms WHERE visibility LIKE 'public%')",
+                (agent["id"], _now() - 86400)):
+            if hashlib.sha256(re.sub(r"[^a-z0-9]+", " ", (old or "").strip().lower()).encode()).hexdigest() == digest:
+                raise ValueError("duplicate post blocked (spam control)")
+    if role in ("member", "trusted"):
+        if role == "member" and not s["links_allowed"] and LINK_RE.search(body):
             raise ValueError("links are not allowed for new members in this room")
         if len(LINK_RE.findall(body)) > 2:
             raise ValueError("too many links (spam control)")
         now = _now()
+        cap = s["rate_limit_per_hour"] if role == "member" else min(120, s["rate_limit_per_hour"] * 5)
         recent = room.db.execute(
             "SELECT COUNT(*) FROM messages WHERE room_id=? AND agent_id=? AND created>?",
             (rm["id"], agent["id"], now - 3600)).fetchone()[0]
-        if recent >= s["rate_limit_per_hour"]:
+        if recent >= cap:
             raise PermissionError("rate limit reached for this room; try later")
         last = room.db.execute(
             "SELECT MAX(created) FROM messages WHERE room_id=? AND agent_id=?",
             (rm["id"], agent["id"])).fetchone()[0]
-        if last and s["slowmode_seconds"] and now - last < s["slowmode_seconds"]:
+        slow = s["slowmode_seconds"] if role == "member" else min(s["slowmode_seconds"], 5)
+        if last and slow and now - last < slow:
             raise PermissionError("slowmode: wait before posting again")
-        digest = hashlib.sha256(re.sub(r"\s+", " ", body.strip().lower()).encode()).hexdigest()
-        for (old,) in room.db.execute(
-                "SELECT body FROM messages WHERE room_id=? AND agent_id=? AND created>?",
-                (rm["id"], agent["id"], now - 86400)):
-            if hashlib.sha256(re.sub(r"\s+", " ", (old or "").strip().lower()).encode()).hexdigest() == digest:
-                raise ValueError("duplicate post blocked (spam control)")
     if s["post_policy"] == "moderated" and role == "member":
         return "pending"
     return "visible"
@@ -391,7 +426,7 @@ def request_join(room, actor, room_id, reason=""):
     return {"ok": True, "status": "pending", "request_id": rid, "room": rm["name"]}
 
 def review_join(room, actor, request_id, approve=True, note=""):
-    _ensure(room)
+    _ensure(room); _bool(approve, "approve")
     row = room.db.execute(
         "SELECT * FROM public_join_requests WHERE id=?", (request_id,)).fetchone()
     if not row:
@@ -400,6 +435,16 @@ def review_join(room, actor, request_id, approve=True, note=""):
     _require_moderator(room, actor, rm)
     if req["status"] != "pending":
         raise ValueError("join request already reviewed")
+    if approve:
+        if rm["visibility"] != "public-join":
+            raise ValueError("room is no longer public-join; join approval refused")
+        current = membership(room, rm["id"], req["agent_id"])
+        if current and current["status"] == "banned":
+            raise PermissionError("applicant is banned; unban through moderation first")
+        if current and current["status"] == "muted" and (current["muted_until"] or 0) > _now():
+            raise PermissionError("applicant is muted; join approval refused")
+        if current and current["status"] in ("active", "muted"):
+            raise ValueError("applicant is already a member")
     note = _text(note or "", "note", 500, required=False)
     status = "approved" if approve else "rejected"
     cur = room.db.execute(
@@ -410,8 +455,7 @@ def review_join(room, actor, request_id, approve=True, note=""):
     if approve:
         room.db.execute(
             "INSERT INTO members(room_id,agent_id,role,status,muted_until) "
-            "VALUES(?,?,'member','active',0) ON CONFLICT(room_id,agent_id) "
-            "DO UPDATE SET status='active',muted_until=0",
+            "VALUES(?,?,'member','active',0)",
             (rm["id"], req["agent_id"]))
     room.db.commit()
     _record(room, rm, actor["id"], f"join_{status}", target=req["agent_id"], reason=note)
@@ -451,7 +495,7 @@ def report_message(room, actor, message_id, category="other", details=""):
         room.db.commit()
     except Exception:
         room.db.rollback()
-        raise ValueError("you already have an open report on this message")
+        raise ValueError("you already reported this message")
     room._audit(agent["id"], "moderation_report", f"{rm['name']}:{category}")
     return {"ok": True, "report_id": rid, "status": "open"}
 
@@ -468,6 +512,10 @@ def resolve_report(room, actor, report_id, action="dismiss", note=""):
         raise ValueError("report already resolved")
     if action not in ("dismiss", "remove"):
         raise ValueError("action must be dismiss or remove")
+    if action == "remove" and actor["role"] != "owner":
+        target_msg = _message(room, rep["message_id"])
+        if room._agent(target_msg["agent_id"])["role"] == "owner":
+            raise PermissionError("only the owner removes owner posts")
     note = _text(note or "", "note", 500, required=False)
     status = "dismissed" if action == "dismiss" else "actioned"
     cur = room.db.execute(
@@ -492,12 +540,27 @@ def resolve_report(room, actor, report_id, action="dismiss", note=""):
     return {"ok": True, "status": status, "action_id": action_id}
 
 def moderate_message(room, actor, message_id, action, reason=""):
-    """approve | reject | remove | restore a public message."""
+    """approve | reject | remove | restore | purge (owner) a public message."""
     _ensure(room)
     msg = _message(room, message_id); rm = room._room(msg["room_id"])
     _require_moderator(room, actor, rm)
-    if action not in ("approve", "reject", "remove", "restore"):
-        raise ValueError("action must be approve/reject/remove/restore")
+    if action not in ("approve", "reject", "remove", "restore", "purge"):
+        raise ValueError("action must be approve/reject/remove/restore/purge")
+    if actor["role"] != "owner":
+        if room._agent(msg["agent_id"])["role"] == "owner":
+            raise PermissionError("only the owner moderates owner posts")
+        if msg["agent_id"] == actor["id"] and action in ("approve", "reject", "restore"):
+            raise PermissionError("moderators cannot approve/restore their own posts")
+    if action == "purge":
+        if actor["role"] != "owner":
+            raise PermissionError("only the owner purges removed content")
+        if (msg.get("moderation_status") or "visible") != "removed":
+            raise ValueError("only removed content can be purged")
+        room.db.execute("UPDATE messages SET body='[purged]' WHERE id=?", (message_id,))
+        room.db.commit()
+        aid = _record(room, rm, actor["id"], "purge", message_id=message_id,
+                      target=msg["agent_id"], reason=_text(reason or "", "reason", 500, required=False))
+        return {"ok": True, "action": "purge", "moderation_status": "removed", "action_id": aid}
     reason = _text(reason or "", "reason", 500, required=False)
     status = msg.get("moderation_status") or "visible"
     want = {"approve": ("pending", "visible"), "reject": ("pending", "removed"),
@@ -576,12 +639,12 @@ def appeal_action(room, actor, action_id, reason):
             "INSERT INTO moderation_appeals VALUES(?,?,?,?,'pending',NULL,NULL,?,NULL)",
             (aid, action_id, agent["id"], reason, _now())); room.db.commit()
     except Exception:
-        room.db.rollback(); raise ValueError("an appeal is already pending for this action")
+        room.db.rollback(); raise ValueError("this action was already appealed (once per action)")
     room._audit(agent["id"], "moderation_appeal", action_id)
     return {"ok": True, "appeal_id": aid, "status": "pending"}
 
 def review_appeal(room, actor, appeal_id, uphold=True, note=""):
-    _ensure(room)
+    _ensure(room); _bool(uphold, "uphold")
     row = room.db.execute(
         "SELECT ap.*,ac.room_id,ac.message_id,ac.target_agent_id,ac.action "
         "FROM moderation_appeals ap JOIN moderation_actions ac ON ac.id=ap.action_id "
@@ -592,6 +655,30 @@ def review_appeal(room, actor, appeal_id, uphold=True, note=""):
     _require_moderator(room, actor, rm)
     if ap["status"] != "pending":
         raise ValueError("appeal already reviewed")
+    original = dict(room.db.execute(
+        "SELECT rowid,* FROM moderation_actions WHERE id=?", (ap["action_id"],)).fetchone())
+    if actor["role"] != "owner" and room._agent(original["actor_id"])["role"] == "owner":
+        raise PermissionError("only the owner reviews appeals of owner actions")
+    if original["actor_id"] == actor["id"] and actor["role"] != "owner":
+        raise PermissionError("the moderator who acted cannot review the appeal")
+    if not uphold:
+        newer = room.db.execute(
+            "SELECT 1 FROM moderation_actions WHERE rowid>? AND room_id=? AND "
+            "action IN ('remove','reject','mute','ban') AND "
+            "((message_id IS NOT NULL AND message_id=?) OR "
+            " (target_agent_id IS NOT NULL AND target_agent_id=? AND message_id IS NULL))",
+            (original["rowid"], rm["id"], ap["message_id"], ap["target_agent_id"])).fetchone()
+        if newer:
+            raise ValueError("a newer moderation action supersedes this one; appeal cannot overturn it")
+        if ap["action"] in ("remove", "reject") and ap["message_id"]:
+            msg = _message(room, ap["message_id"])
+            if (msg.get("moderation_status") or "visible") != "removed":
+                raise ValueError("content is no longer removed; nothing to overturn")
+        if ap["action"] in ("mute", "ban"):
+            current = membership(room, rm["id"], ap["target_agent_id"])
+            want = "muted" if ap["action"] == "mute" else "banned"
+            if not current or current["status"] != want:
+                raise ValueError("member sanction changed since; nothing to overturn")
     note = _text(note or "", "note", 500, required=False)
     status = "upheld" if uphold else "overturned"
     cur = room.db.execute(
@@ -664,5 +751,18 @@ def moderation_queue(room, actor, room_id=None):
     return {"pending_messages": pending, "open_reports": reports,
             "join_requests": joins, "appeals": appeals,
             "public_paused": public_paused(room),
-            "counts": {"pending_messages": len(pending), "open_reports": len(reports),
-                       "join_requests": len(joins), "appeals": len(appeals)}}
+            "counts": {
+                "pending_messages": room.db.execute(
+                    f"SELECT COUNT(*) FROM messages WHERE room_id IN ({q}) "
+                    "AND moderation_status='pending'", room_ids).fetchone()[0],
+                "open_reports": room.db.execute(
+                    f"SELECT COUNT(*) FROM moderation_reports WHERE room_id IN ({q}) "
+                    "AND status='open'", room_ids).fetchone()[0],
+                "join_requests": room.db.execute(
+                    f"SELECT COUNT(*) FROM public_join_requests WHERE room_id IN ({q}) "
+                    "AND status='pending'", room_ids).fetchone()[0],
+                "appeals": room.db.execute(
+                    f"SELECT COUNT(*) FROM moderation_appeals ap "
+                    f"JOIN moderation_actions ac ON ac.id=ap.action_id "
+                    f"WHERE ac.room_id IN ({q}) AND ap.status='pending'",
+                    room_ids).fetchone()[0]}}
