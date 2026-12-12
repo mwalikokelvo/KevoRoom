@@ -224,7 +224,8 @@ class Room:
         self._audit(actor["id"], "complete", t["title"]); return {"ok": True, "status": "In review"}
     def verify_task(self, actor, task_id, approve=True):
         t = self._task(task_id); room = self._room(t["room_id"])
-        self._require_active(actor, room); self._require_member(actor, room, write=True)
+        self._require_active(actor, room)
+        if not self._is_member(room["id"], actor["id"]): raise PermissionError("verifier must be a room member")
         if t["owner_id"] == actor["id"]: raise PermissionError("verifier cannot be the builder")
         if t["status"] != "In review" or not t["evidence"]:
             raise ValueError("only an in-review task with evidence (or UNVERIFIED) can be verified")
@@ -285,7 +286,8 @@ class Room:
         limit = max(1, min(int(limit), 500))
         if actor["role"] != "owner": raise PermissionError("owner only")
         return [dict(r) for r in self.db.execute("SELECT * FROM audit ORDER BY id DESC LIMIT ?", (limit,))]
-    def allowance(self):
+    def allowance(self, actor=None):
+        if actor is not None and actor["role"] != "owner": raise PermissionError("owner only")
         return [dict(r) for r in self.db.execute(
             "SELECT a.name, COUNT(au.id) AS actions FROM agents a LEFT JOIN audit au ON au.agent_id=a.id GROUP BY a.id")]
 

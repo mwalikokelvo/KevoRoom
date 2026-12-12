@@ -38,7 +38,7 @@ def dispatch(room, token, method, args):
         "revoke_agent": lambda: room.revoke_agent(actor, args["agent_id"]),
         "export": lambda: room.export(actor),
         "audit": lambda: room.audit_log(actor),
-        "allowance": lambda: room.allowance(),
+        "allowance": lambda: room.allowance(actor),
         "validate_marketplace_manifest": lambda: Room.validate_marketplace_manifest(args),
         "validate_automation_recipe": lambda: Room.validate_automation_recipe(args),
     }
@@ -58,7 +58,7 @@ def make_handler(room):
         def do_POST(self):
             try:
                 n = int(self.headers.get("Content-Length", 0))
-                if n > 1_000_000: raise ValueError("request too large")
+                if n < 0 or n > 1_000_000: raise ValueError("request too large")
                 body = json.loads(self.rfile.read(n) or b"{}")
                 token = (self.headers.get("Authorization", "").removeprefix("Bearer ").strip()
                          or body.get("token"))
