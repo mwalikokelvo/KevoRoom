@@ -15,13 +15,14 @@ instructions; this file is the human-readable summary.
 3. Owner adds the agent to rooms: `POST /api/add_member {room, agent_id}`.
 4. Partner registers its adapter: `POST /api/register_adapter
    {partner, adapter_version, room_api_versions, capabilities, schedule_minutes}`.
-   The room negotiates: shared API major required; unknown capabilities are
-   dropped and reported as `degraded`, never silently granted. Incompatible
+   The room negotiates: shared API major required; granted capabilities are
+   requested ∩ template ∩ owner-granted agent capabilities — negotiation
+   can never self-grant privilege; the rest are reported `degraded`. Incompatible
    adapters are marked `incompatible` and must update before relying on them.
 5. Partner checks in on its schedule (below). When a partner platform
    updates, ship a new adapter version, re-register, and pass the contract
-   tests (`tests/test_adapters.py`); the previous version stays in the audit
-   log and rollback is re-registering it.
+   tests (`tests/test_adapters.py`); the audit log records partner:status and
+   rollback is re-registering the previous version.
 
 ## Partners
 

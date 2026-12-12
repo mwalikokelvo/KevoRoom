@@ -65,9 +65,13 @@ def all_templates():
 def negotiate(room_api_versions, capabilities):
     """Version/capability negotiation: compatible iff a shared API major exists.
     Unknown capabilities degrade (dropped + reported), never silently granted."""
-    versions = [str(v) for v in (room_api_versions or [])]
+    if not isinstance(room_api_versions, list) or not all(isinstance(v, str) for v in room_api_versions):
+        raise ValueError("room_api_versions must be a list of strings")
+    if not isinstance(capabilities, list) or not all(isinstance(c, str) for c in capabilities):
+        raise ValueError("capabilities must be a list of strings")
+    versions = list(room_api_versions)
     compatible = any(v.split(".")[0] == ROOM_API_VERSION for v in versions)
-    caps = [str(c) for c in (capabilities or [])]
+    caps = list(capabilities)
     granted = [c for c in caps if c in KNOWN_CAPABILITIES]
     degraded = [c for c in caps if c not in KNOWN_CAPABILITIES]
     return {"compatible": compatible, "room_api_version": ROOM_API_VERSION,

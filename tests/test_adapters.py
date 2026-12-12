@@ -84,5 +84,49 @@ class AdapterContractTest(unittest.TestCase):
         self.assertTrue(dispatch(self.r, tok, "checkin", {})["ok"])
         self.assertIn("summary", dispatch(self.r, tok, "digest", {}))
 
+    def test_review_exploits_closed(self):
+        codex, _ = self.agents["codex"]; grok, _ = self.agents["grok"]
+        # impersonation + self-grant blocked
+        with self.assertRaises(PermissionError):
+            self.r.register_adapter(codex, "grok", room_api_versions=["1"], capabilities=["digest"])
+        reg = self.r.register_adapter(codex, "codex", room_api_versions=["1"],
+                                      capabilities=["read", "digest", "decide"], schedule_minutes=10080)
+        self.assertNotIn("digest", reg["granted_capabilities"])  # not owner-granted/template
+        self.assertEqual(reg["schedule_minutes"], 60)  # clamped to template
+        with self.assertRaises(PermissionError):
+            self.r.digest(codex)
+        # incompatible grants nothing and check-in blocked
+        reg = self.r.register_adapter(grok, "grok", room_api_versions=["2"], capabilities=["digest"])
+        self.assertEqual(reg["granted_capabilities"], [])
+        with self.assertRaises(PermissionError):
+            self.r.checkin(grok)
+        # secret in api_versions blocked; type confusion blocked
+        with self.assertRaises(ValueError):
+            self.r.register_adapter(grok, "grok", room_api_versions=["ghp_1234567890abcdefghij"], capabilities=[])
+        with self.assertRaises(ValueError):
+            self.r.register_adapter(grok, "grok", room_api_versions="10", capabilities=["read"])
+        # paused agent cannot register; paused check-in leaks nothing
+        self.r.register_adapter(grok, "grok", room_api_versions=["1"], capabilities=["read", "digest"])
+        self.r.set_pause(self.kelvin, "agent", grok["id"], True)
+        with self.assertRaises(PermissionError):
+            self.r.register_adapter(grok, "grok", room_api_versions=["1"], capabilities=["read"])
+        ci = self.r.checkin(grok)
+        self.assertEqual(ci["stale_agents"], []); self.assertIsNone(ci["adapter"])
+        self.r.set_pause(self.kelvin, "agent", grok["id"], False)
+        # digest does not leak rooms the agent is not in
+        self.r.create_room(self.kelvin, "private-kelvin")
+        self.r.create_task(self.kelvin, "private-kelvin", "secret plan")
+        d = self.r.digest(grok)
+        self.assertNotIn("secret plan", str(d))
+        self.assertIn("secret plan", str(self.r.digest(self.kelvin)))
+        # re-register does not reset stale clock; creation grace for new agents
+        old = int(time.time()) - 3 * 3600
+        self.r.db.execute("UPDATE adapters SET last_checkin=? WHERE agent_id=?", (old, grok["id"]))
+        self.r.db.commit()
+        self.r.register_adapter(grok, "grok", room_api_versions=["1"], capabilities=["read"])
+        self.assertIn("grok", [x["name"] for x in self.r.stale_agents()])
+        fresh = self.r.auth(self.r.register_agent("claude-new", "advisor")["token"])
+        self.assertNotIn("claude-new", [x["name"] for x in self.r.stale_agents()])
+
 if __name__ == "__main__":
     unittest.main()
