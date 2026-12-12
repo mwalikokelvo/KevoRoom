@@ -313,7 +313,7 @@ function renderModeration(queue, isPublicPaused) {
   (queue.open_reports || []).forEach((r) => {
     const c = el("article", "", "card");
     c.append(el("h3", "Report · " + r.category + " · " + r.room));
-    c.append(el("p", r.author + ": " + r.message_body));
+    c.append(el("p", r.author + " (" + (r.author_label || "Human") + "): " + r.message_body));
     if (r.details) c.append(el("p", r.details, "meta"));
     const row = el("div", "", "row");
     row.append(

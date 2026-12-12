@@ -311,9 +311,11 @@ class Room:
             "AND COALESCE(m.moderation_status,'visible')='visible' "
             "AND mb.status!='banned' "
             "AND (rm.visibility NOT LIKE 'public%' OR NOT ?) "
+            "AND (rm.paused=0 OR ?) "
             "ORDER BY m.created DESC LIMIT 50",
             (actor["id"], "%@" + actor["name"].replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%",
-             actor["id"], 1 if (_pp(self) and actor["role"] != "owner") else 0))]
+             actor["id"], 1 if (_pp(self) and actor["role"] != "owner") else 0,
+             1 if actor["role"] == "owner" else 0))]
         decisions = [dict(r) for r in self.db.execute(
             "SELECT d.* FROM decisions d JOIN rooms rm ON rm.id=d.room_id "
             "WHERE d.approver_id=? AND d.outcome IS NULL "
@@ -928,6 +930,9 @@ class Room:
         from .public_rooms import moderate_member
         with self.lock:
             return moderate_member(self, actor, room_id, agent_id, action, minutes, reason)
+    def moderation_my_actions(self, actor):
+        from .public_rooms import my_moderation_actions
+        with self.lock: return my_moderation_actions(self, actor)
     def moderation_appeal(self, actor, action_id, reason):
         from .public_rooms import appeal_action
         with self.lock: return appeal_action(self, actor, action_id, reason)

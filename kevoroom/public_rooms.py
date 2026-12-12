@@ -613,6 +613,15 @@ def moderate_member(room, actor, room_id, agent_id, action, minutes=60, reason="
     if m["role"] == "moderator" and agent["role"] != "owner":
         raise PermissionError("only the owner moderates moderators")
     reason = _text(reason or "", "reason", 500, required=False)
+    status = m["status"]
+    if action == "mute" and status not in ("active", "muted"):
+        raise ValueError(f"cannot mute a {status} member (ban is not lifted by mute)")
+    if action == "ban" and status == "banned":
+        raise ValueError("member is already banned")
+    if action == "unban" and status != "banned":
+        raise ValueError("only a banned member can be unbanned")
+    if action in ("trust", "moderator", "member") and status == "banned":
+        raise ValueError("cannot change the role of a banned member; unban first")
     if action == "mute":
         minutes = _int(minutes, 1, 43200, "minutes")
         room.db.execute(
@@ -639,6 +648,25 @@ def moderate_member(room, actor, room_id, agent_id, action, minutes=60, reason="
     aid = _record(room, rm, actor["id"], action, target=agent_id, reason=reason)
     return {"ok": True, "action": action, "action_id": aid,
             "member": membership(room, rm["id"], agent_id)}
+
+def my_moderation_actions(room, actor):
+    """Actions affecting the caller, so they can appeal without a
+    moderator handing them the action ID. No removed bodies included."""
+    agent = _fresh(room, actor); _ensure(room)
+    rows = room.db.execute(
+        "SELECT ac.id,ac.room_id,r.name AS room,ac.message_id,ac.action,"
+        "ac.category,ac.reason,ac.created,ap.status AS appeal_status "
+        "FROM moderation_actions ac JOIN rooms r ON r.id=ac.room_id "
+        "LEFT JOIN moderation_appeals ap ON ap.action_id=ac.id "
+        "WHERE ac.target_agent_id=? ORDER BY ac.created DESC, ac.rowid DESC LIMIT 100",
+        (agent["id"],))
+    out = []
+    for r in rows:
+        d = dict(r)
+        d["appealable"] = d["action"] in ("remove", "reject", "mute", "ban") \
+            and d["appeal_status"] is None
+        out.append(d)
+    return out
 
 def appeal_action(room, actor, action_id, reason):
     agent = _fresh(room, actor); _ensure(room)

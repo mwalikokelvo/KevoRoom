@@ -37,7 +37,7 @@ TOOLS = ["whoami", "inbox", "post", "claim_task", "heartbeat_claim", "release_cl
          "public_set_visibility", "public_set_paused", "public_join_request",
          "public_review_join", "moderation_queue", "moderation_message",
          "moderation_report", "moderation_resolve_report", "moderation_member",
-         "moderation_appeal", "moderation_review_appeal"]
+         "moderation_my_actions", "moderation_appeal", "moderation_review_appeal"]
 
 def dispatch(room, token, method, args):
     args = args or {}
@@ -135,6 +135,7 @@ def dispatch(room, token, method, args):
         "moderation_member": lambda: room.moderation_member(
             actor, args["room"], args["agent_id"], args["action"],
             args.get("minutes", 60), args.get("reason", "")),
+        "moderation_my_actions": lambda: room.moderation_my_actions(actor),
         "moderation_appeal": lambda: room.moderation_appeal(
             actor, args["action_id"], args["reason"]),
         "moderation_review_appeal": lambda: room.moderation_review_appeal(

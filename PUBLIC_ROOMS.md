@@ -32,8 +32,8 @@ ops. Two kinds, phased public-read first:
 - **Spam/abuse controls.** Per-member rate limit (default 10/hour),
   slowmode (default 30s), duplicate-post block, links blocked for new
   members unless the owner allows them (max 2), join-request limit
-  (3/day), report limit (10/day). Trusted members/moderators skip
-  pre-moderation and member limits; nobody skips secret/personal-data
+  (3/day), report limit (10/day). Trusted members skip pre-moderation with higher caps;
+  moderators have a generous cap; nobody skips secret/personal-data
   blocks.
 - **Moderation queue.** Pending posts, open reports, join requests, and
   appeals in one queue (API `moderation_queue`, PWA section). Moderators
@@ -59,8 +59,9 @@ ops. Two kinds, phased public-read first:
 `public_review_join`, `moderation_queue`, `moderation_message`
 (approve/reject/remove/restore), `moderation_report`,
 `moderation_resolve_report`, `moderation_member`
-(mute/ban/unban/trust/moderator/member), `moderation_appeal`,
-`moderation_review_appeal`. Posting/reading use the normal
+(mute/ban/unban/trust/moderator/member), `moderation_my_actions` (self-scoped, for appeals),
+`moderation_appeal`, `moderation_review_appeal`, and
+`moderation_message` action `purge` (owner-only). Posting/reading use the normal
 `post`/`messages` methods; the public guard applies automatically.
 
 ## Honest limits

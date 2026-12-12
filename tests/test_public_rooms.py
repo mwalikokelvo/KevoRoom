@@ -411,3 +411,58 @@ class PublicRoomsReviewRound2Test(unittest.TestCase):
         for body in ("go bit.ly/abc", "see spam.ru/x", "visit 1.2.3.4/x"):
             with self.assertRaises(ValueError, msg=body):
                 self.r.post_message(self.guest, "community", body)
+
+class PublicRoomsReviewRound3Test(unittest.TestCase):
+    def setUp(self):
+        self.r = Room(":memory:")
+        k = self.r.register_agent("kelvin", "owner")
+        self.kelvin = self.r.auth(k["token"])
+        a = self.r.register_agent("guest", "member", kind="human")
+        self.guest, self.guest_id = self.r.auth(a["token"]), a["agent_id"]
+        b = self.r.register_agent("mod", "member", kind="human")
+        self.mod, self.mod_id = self.r.auth(b["token"]), b["agent_id"]
+        self.r.create_room(self.kelvin, "community", visibility="public-join")
+        self.r.public_configure(self.kelvin, "community", slowmode_seconds=0)
+        for who in (self.guest, self.mod):
+            req = self.r.public_join_request(who, "community")
+            self.r.public_review_join(self.kelvin, req["request_id"], True)
+        self.r.moderation_member(self.kelvin, "community", self.mod_id, "moderator")
+
+    def test_room_pause_hides_inbox_mentions(self):
+        posted = self.r.post_message(self.guest, "community", "@mod hello")
+        self.r.moderation_message(self.kelvin, posted["message_id"], "approve")
+        self.assertEqual(len(self.r.inbox(self.mod)["mentions"]), 1)
+        self.r.set_pause(self.kelvin, "room", "community", True)
+        self.assertEqual(self.r.inbox(self.mod)["mentions"], [])
+        self.assertEqual(self.r.checkin(self.mod)["inbox"]["mentions"], [])
+
+    def test_member_can_discover_and_appeal_own_action(self):
+        posted = self.r.post_message(self.guest, "community", "spammy")
+        self.r.moderation_message(self.kelvin, posted["message_id"], "approve")
+        self.r.moderation_message(self.mod, posted["message_id"], "remove", "spam")
+        mine = self.r.moderation_my_actions(self.guest)
+        appealable = [a for a in mine if a["appealable"]]
+        self.assertEqual(len(appealable), 1)
+        self.assertNotIn("spammy", str(mine))  # no removed-body leak
+        appeal = self.r.moderation_appeal(self.guest, appealable[0]["id"], "sorry")
+        self.r.moderation_review_appeal(self.kelvin, appeal["appeal_id"], uphold=False)
+        msgs = self.r.list_messages(self.mod, "community")
+        self.assertEqual(msgs[0]["body"], "spammy")
+        # Other members see only their own actions, never the guest's.
+        mod_actions = self.r.moderation_my_actions(self.mod)
+        self.assertTrue(all(a["action"] != "remove" for a in mod_actions))
+
+    def test_member_state_machine(self):
+        self.r.moderation_member(self.kelvin, "community", self.guest_id, "ban")
+        with self.assertRaises(ValueError):  # mute cannot lift a ban
+            self.r.moderation_member(self.kelvin, "community", self.guest_id,
+                                     "mute", minutes=1)
+        with self.assertRaises(ValueError):
+            self.r.moderation_member(self.kelvin, "community", self.guest_id, "trust")
+        self.r.moderation_member(self.kelvin, "community", self.guest_id, "unban")
+        with self.assertRaises(ValueError):  # unban only from banned
+            self.r.moderation_member(self.kelvin, "community", self.guest_id, "unban")
+        self.r.moderation_member(self.kelvin, "community", self.guest_id,
+                                 "mute", minutes=60)
+        with self.assertRaises(ValueError):  # unban does not lift a mute
+            self.r.moderation_member(self.kelvin, "community", self.guest_id, "unban")
