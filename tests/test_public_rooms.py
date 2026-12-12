@@ -519,3 +519,46 @@ class PublicRoomsReviewRound4Test(unittest.TestCase):
                                  "mute", minutes=60)
         self.r.moderation_member(self.kelvin, "community", self.guest_id, "unmute")
         self.assertTrue(self.r.post_message(self.guest, "community", "free")["message_id"])
+
+class PublicRoomsReviewRound5Test(unittest.TestCase):
+    def setUp(self):
+        self.r = Room(":memory:")
+        k = self.r.register_agent("kelvin", "owner")
+        self.kelvin = self.r.auth(k["token"])
+        def agent(name):
+            a = self.r.register_agent(name, "member", kind="human")
+            return self.r.auth(a["token"]), a["agent_id"]
+        self.guest, self.guest_id = agent("guest")
+        self.mod, self.mod_id = agent("mod")
+        self.mod2, self.mod2_id = agent("mod2")
+        self.r.create_room(self.kelvin, "community", visibility="public-join")
+        self.r.public_configure(self.kelvin, "community", slowmode_seconds=0,
+                                post_policy="members")
+        for who in (self.guest, self.mod, self.mod2):
+            req = self.r.public_join_request(who, "community")
+            self.r.public_review_join(self.kelvin, req["request_id"], True)
+        for mid in (self.mod_id, self.mod2_id):
+            self.r.moderation_member(self.kelvin, "community", mid, "moderator")
+
+    def test_self_remove_appeal_chain_blocked(self):
+        mine = self.r.post_message(self.mod, "community", "mod post")
+        rep = self.r.moderation_report(self.guest, mine["message_id"], "spam")
+        with self.assertRaises(PermissionError):  # no self-remove
+            self.r.moderation_message(self.mod, mine["message_id"], "remove")
+        # Even an owner removal of a moderator post: appeal is owner-reviewed.
+        removed = self.r.moderation_message(self.kelvin, mine["message_id"], "remove")
+        appeal = self.r.moderation_appeal(self.mod, removed["action_id"], "please")
+        with self.assertRaises(PermissionError):
+            self.r.moderation_review_appeal(self.mod2, appeal["appeal_id"],
+                                            uphold=False)
+        self.assertEqual(self.r.moderation_queue(self.kelvin)["counts"]["open_reports"], 1)
+
+    def test_expired_mute_all_queue_paths(self):
+        self.r.moderation_member(self.kelvin, "community", self.mod_id,
+                                 "mute", minutes=1)
+        self.r.db.execute("UPDATE members SET muted_until=0 WHERE agent_id=?",
+                          (self.mod_id,)); self.r.db.commit()
+        self.assertIn("counts", self.r.moderation_queue(self.mod))  # no-room
+        self.r.public_set_paused(self.kelvin, True)
+        names = {r["name"] for r in self.r.public_list(self.mod)}
+        self.assertIn("community", names)  # kill-switch listing sees mod room

@@ -294,7 +294,9 @@ def list_public_rooms(room, actor):
         rows = room.db.execute(
             "SELECT r.id FROM rooms r JOIN members m ON m.room_id=r.id "
             "WHERE r.visibility LIKE 'public%' AND m.agent_id=? "
-            "AND m.role='moderator' AND m.status='active'", (agent["id"],))
+            "AND m.role='moderator' AND (m.status='active' OR "
+            "(m.status='muted' AND COALESCE(m.muted_until,0)<=?))",
+            (agent["id"], _now()))
     else:
         rows = room.db.execute(
             "SELECT id FROM rooms WHERE visibility LIKE 'public%' ORDER BY created")
@@ -577,8 +579,8 @@ def moderate_message(room, actor, message_id, action, reason=""):
     if actor["role"] != "owner":
         if room._agent(msg["agent_id"])["role"] == "owner":
             raise PermissionError("only the owner moderates owner posts")
-        if msg["agent_id"] == actor["id"] and action in ("approve", "reject", "restore"):
-            raise PermissionError("moderators cannot approve/restore their own posts")
+        if msg["agent_id"] == actor["id"]:
+            raise PermissionError("moderators cannot moderate their own posts")
         author_m = membership(room, rm["id"], msg["agent_id"])
         if author_m and author_m["role"] == "moderator" and msg["agent_id"] != actor["id"]:
             raise PermissionError("only the owner moderates moderators' posts")
@@ -724,6 +726,12 @@ def review_appeal(room, actor, appeal_id, uphold=True, note=""):
         raise PermissionError("only the owner reviews appeals of owner actions")
     if original["actor_id"] == actor["id"] and actor["role"] != "owner":
         raise PermissionError("the moderator who acted cannot review the appeal")
+    if actor["role"] != "owner":
+        appellant_m = membership(room, rm["id"], ap["appellant_id"])
+        if (appellant_m and appellant_m["role"] == "moderator") or \
+                original["actor_id"] == ap["target_agent_id"]:
+            raise PermissionError(
+                "only the owner reviews appeals involving moderator posts/actions")
     if not uphold:
         newer = room.db.execute(
             "SELECT 1 FROM moderation_actions WHERE rowid>? AND room_id=? AND "
@@ -781,8 +789,10 @@ def moderation_queue(room, actor, room_id=None):
     else:
         room_ids = [r[0] for r in room.db.execute(
             "SELECT m.room_id FROM members m JOIN rooms r ON r.id=m.room_id "
-            "WHERE m.agent_id=? AND m.role='moderator' AND m.status='active' "
-            "AND r.visibility LIKE 'public%' AND r.paused=0", (agent["id"],))]
+            "WHERE m.agent_id=? AND m.role='moderator' AND (m.status='active' OR "
+            "(m.status='muted' AND COALESCE(m.muted_until,0)<=?)) "
+            "AND r.visibility LIKE 'public%' AND r.paused=0",
+            (agent["id"], _now()))]
         if not room_ids:
             raise PermissionError("moderator or owner only")
     if not room_ids:
