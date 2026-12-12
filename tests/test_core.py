@@ -26,7 +26,8 @@ class CoreTest(unittest.TestCase):
 
     def test_expired_lease_reclaim(self):
         t = self.r.create_task(self.kelvin, "ops", "Stale")
-        self.r.claim_task(self.codex, t["task_id"], lease_minutes=-1)
+        self.r.claim_task(self.codex, t["task_id"])
+        self.r.db.execute("UPDATE tasks SET lease_expires=0 WHERE id=?", (t["task_id"],)); self.r.db.commit()
         self.assertTrue(self.r.claim_task(self.kevo, t["task_id"])["ok"])
 
     def test_decision_immutable_and_approver(self):
@@ -129,6 +130,12 @@ class CoreTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             Room.validate_marketplace_manifest({"name": "s", "version": "1", "scopes": ["merge"],
                                                 "signature": "sig-0123456789abcdef"})
+        with self.assertRaises(ValueError):  # Done cannot be resurrected
+            self.r.release_claim(self.codex, t["task_id"])
+        with self.assertRaises(ValueError):  # envelope rejected outside E2EE
+            self.r.post_message(self.kevo, "ops", "hi", envelope={"x": "ghp_1234567890abcdefghij"})
+        with self.assertRaises(ValueError):  # secret in decision options blocked
+            self.r.request_decision(self.codex, "ops", "Q?", options=["ghp_1234567890abcdefghij"])
         # inbox does not leak private-room mentions to non-members
         self.r.post_message(self.kelvin, "ops", "@guest2 secret plan")
         self.assertEqual(self.r.inbox(guest)["mentions"], [])

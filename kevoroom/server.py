@@ -12,6 +12,7 @@ def dispatch(room, token, method, args):
         if room.db.execute("SELECT 1 FROM agents WHERE role='owner'").fetchone():
             actor = room.auth(token)  # after bootstrap, owner invites agents
             if actor["role"] != "owner": raise PermissionError("owner only invites agents")
+            room._require_active(actor)
             if args.get("role", "agent") == "owner": raise PermissionError("cannot invite another owner")
             return room.register_agent(args["name"], args.get("role", "agent"), args.get("capabilities"))
         return room.register_agent(args["name"], "owner", args.get("capabilities"))

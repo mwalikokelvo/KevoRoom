@@ -81,7 +81,7 @@ class Room:
 
     # -- identity / presence ---------------------------------------------
     def register_agent(self, name, role="agent", capabilities=None):
-        _scan(name)
+        _scan(name, role, json.dumps(capabilities or []))
         tok = secrets.token_urlsafe(32); aid = _id()
         self.db.execute("INSERT INTO agents VALUES(?,?,?,?,?,0,0,0,?)",
                         (aid, name, role, json.dumps(capabilities or []), _hash(tok), _now()))
@@ -144,12 +144,14 @@ class Room:
     def post_message(self, actor, room_id, body="", kind="note", envelope=None):
         room = self._room(room_id); self._require_active(actor, room)
         self._require_member(actor, room, write=True)
+        _scan(kind)
         if room["e2ee"]:
             if not envelope or "ciphertext" not in envelope:
                 raise ValueError("E2EE room requires envelope with ciphertext")
             _scan(json.dumps({k: v for k, v in envelope.items() if k != "ciphertext"}))
             body = ""
         else:
+            if envelope: raise ValueError("envelope only allowed in E2EE rooms")
             _scan(body)
         mid = _id()
         self.db.execute("INSERT INTO messages VALUES(?,?,?,?,?,?,?)",
@@ -190,6 +192,7 @@ class Room:
         if not r: raise ValueError("unknown task")
         return dict(r)
     def claim_task(self, actor, task_id, lease_minutes=60):
+        lease_minutes = max(1, min(int(lease_minutes), 1440))
         t = self._task(task_id); room = self._room(t["room_id"])
         self._require_active(actor, room); self._require_member(actor, room, write=True)
         with self.lock:
@@ -204,23 +207,28 @@ class Room:
     def heartbeat_claim(self, actor, task_id, lease_minutes=60):
         t = self._task(task_id); self._require_active(actor, self._room(t["room_id"]))
         if t["owner_id"] != actor["id"]: raise PermissionError("not claim owner")
-        self.db.execute("UPDATE tasks SET lease_expires=?,updated=? WHERE id=?",
+        lease_minutes = max(1, min(int(lease_minutes), 1440))
+        cur = self.db.execute("UPDATE tasks SET lease_expires=?,updated=? WHERE id=? AND status IN ('Claimed','In flight')",
                         (_now() + lease_minutes * 60, _now(), task_id)); self.db.commit()
+        if cur.rowcount != 1: raise ValueError("only a claimed task can heartbeat")
         return {"ok": True}
     def release_claim(self, actor, task_id):
         t = self._task(task_id); self._require_active(actor, self._room(t["room_id"]))
         if t["owner_id"] != actor["id"] and actor["role"] != "owner": raise PermissionError("not claim owner")
-        self.db.execute("UPDATE tasks SET owner_id=NULL,status='Queued',lease_expires=0,updated=? WHERE id=?",
+        cur = self.db.execute("UPDATE tasks SET owner_id=NULL,status='Queued',lease_expires=0,updated=? WHERE id=? AND status IN ('Claimed','In flight')",
                         (_now(), task_id)); self.db.commit()
+        if cur.rowcount != 1: raise ValueError("only a claimed task can be released")
         self._audit(actor["id"], "release", t["title"]); return {"ok": True}
     def complete_task(self, actor, task_id, evidence="", unverified=False):
         t = self._task(task_id); self._require_active(actor, self._room(t["room_id"])); _scan(evidence)
         if t["owner_id"] != actor["id"]: raise PermissionError("not claim owner")
         if t["status"] not in ("Claimed", "In flight"): raise ValueError("only a claimed task can complete")
+        evidence = (evidence or "").strip()
         if not evidence and not unverified: raise ValueError("evidence required, or mark UNVERIFIED")
         ev = evidence or "UNVERIFIED"
-        self.db.execute("UPDATE tasks SET status='In review',evidence=?,updated=? WHERE id=?",
-                        (ev, _now(), task_id)); self.db.commit()
+        cur = self.db.execute("UPDATE tasks SET status='In review',evidence=?,updated=? WHERE id=? AND owner_id=? AND status IN ('Claimed','In flight')",
+                        (ev, _now(), task_id, actor["id"])); self.db.commit()
+        if cur.rowcount != 1: raise ValueError("task state changed; cannot complete")
         self._audit(actor["id"], "complete", t["title"]); return {"ok": True, "status": "In review"}
     def verify_task(self, actor, task_id, approve=True):
         t = self._task(task_id); room = self._room(t["room_id"])
@@ -230,8 +238,9 @@ class Room:
         if t["status"] != "In review" or not t["evidence"]:
             raise ValueError("only an in-review task with evidence (or UNVERIFIED) can be verified")
         status = "Done" if approve else "Blocked"
-        self.db.execute("UPDATE tasks SET status=?,verifier_id=?,updated=? WHERE id=?",
+        cur = self.db.execute("UPDATE tasks SET status=?,verifier_id=?,updated=? WHERE id=? AND status='In review'",
                         (status, actor["id"], _now(), task_id)); self.db.commit()
+        if cur.rowcount != 1: raise ValueError("task state changed; cannot verify")
         self._audit(actor["id"], "verify", f"{t['title']}:{status}"); return {"ok": True, "status": status}
     def list_tasks(self, actor, room_id=None):
         if room_id:
@@ -245,7 +254,7 @@ class Room:
     # -- decisions -----------------------------------------------------------
     def request_decision(self, actor, room_id, question, recommendation="", options=None, approver_id=None):
         room = self._room(room_id); self._require_active(actor, room); self._require_member(actor, room, write=True)
-        _scan(question, recommendation)
+        _scan(question, recommendation, json.dumps(options or []))
         o = self.db.execute("SELECT id FROM agents WHERE role='owner' ORDER BY created LIMIT 1").fetchone()
         if not o: raise ValueError("no owner to approve")
         approver_id = o[0]  # requester can never choose/self-assign the approver
@@ -260,11 +269,13 @@ class Room:
         d = dict(r)
         if d["outcome"] is not None: raise ValueError("decision immutable; supersede it instead")
         if actor["id"] != d["approver_id"]: raise PermissionError("not the approver")
+        _scan(outcome)
         room = self._room(d["room_id"]); self._require_active(actor, room)
         if room["visibility"].startswith("public") and actor["role"] != "owner":
             raise PermissionError("public rooms never grant decision authority")
-        self.db.execute("UPDATE decisions SET outcome=?,decided_by=?,decided=? WHERE id=?",
+        cur = self.db.execute("UPDATE decisions SET outcome=?,decided_by=?,decided=? WHERE id=? AND outcome IS NULL",
                         (outcome, actor["id"], _now(), decision_id)); self.db.commit()
+        if cur.rowcount != 1: raise ValueError("decision immutable; supersede it instead")
         self._audit(actor["id"], "decide", f"{d['question']}:{outcome}"); return {"ok": True}
     def supersede_decision(self, actor, decision_id, question, recommendation=""):
         r = self.db.execute("SELECT * FROM decisions WHERE id=?", (decision_id,)).fetchone()
