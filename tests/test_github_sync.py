@@ -128,3 +128,64 @@ class GitHubSyncTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class ReviewRegressionTest(unittest.TestCase):
+    def setUp(self):
+        self.room = Room(":memory:")
+        o = self.room.register_agent("kelvin", "owner", [])
+        self.owner = self.room.auth(o["token"])
+        a = self.room.register_agent("codex", "builder", [])
+        self.codex = self.room.auth(a["token"])
+        self.rm = self.room.create_room(self.owner, "ops")["room_id"]
+        self.room.add_member(self.owner, self.rm, self.codex["id"])
+
+    def test_import_done_capped_unverified_then_other_verifies(self):
+        self.room.github_import_coordination(self.codex, self.rm, "o/r",
+                                             "## Done recently\n- Shipped it\n")
+        t = self.room.list_tasks(self.owner, self.rm)[0]
+        self.assertEqual(t["status"], "In review")
+        self.assertIn("UNVERIFIED", t["evidence"])
+        with self.assertRaises(PermissionError):
+            self.room.verify_task(self.codex, t["id"])  # builder cannot verify
+        self.assertEqual(self.room.verify_task(self.owner, t["id"])["status"], "Done")
+        # Re-import cannot regress Done.
+        self.room.github_import_coordination(self.codex, self.rm, "o/r",
+                                             "## Queued\n- Shipped it\n")
+        self.assertEqual(self.room._task(t["id"])["status"], "Done")
+
+    def test_merged_pr_verifiable_by_other(self):
+        r = self.room.github_event(self.codex, self.rm, "pull_request",
+                                   pr_payload("closed", merged=True), "m1")
+        self.assertEqual(self.room.verify_task(self.owner, r["task_id"])["status"], "Done")
+
+    def test_forged_url_and_delivery_scope_and_kind_transition(self):
+        bad = pr_payload(); bad["pull_request"]["html_url"] = "https://evil.example/phish"
+        with self.assertRaises(ValueError):
+            self.room.github_event(self.codex, self.rm, "pull_request", bad, "x1")
+        rm2 = self.room.create_room(self.owner, "ops2")["room_id"]
+        self.room.github_event(self.owner, self.rm, "pull_request", pr_payload(), "same")
+        r = self.room.github_event(self.owner, rm2, "pull_request", pr_payload(), "same")
+        self.assertFalse(r["duplicate"])  # scoped per room
+        self.room.github_import_coordination(self.owner, self.rm, "o/r",
+                                             "## Human-only\n- Thing\n")
+        out = self.room.github_import_coordination(self.owner, self.rm, "o/r",
+                                                   "## Queued\n- Thing\n")
+        self.assertTrue(out["conflicts"])  # no crash, no orphan
+
+    def test_poll_authorizes_first_and_binds_repo(self):
+        outsider = self.room.auth(self.room.register_agent("grok", "builder", [])["token"])
+        called = []
+        with self.assertRaises(PermissionError):
+            self.room.github_poll(outsider, self.rm, "o/r",
+                                  lambda repo: called.append(repo) or [])
+        self.assertEqual(called, [])
+        with self.assertRaises(ValueError):
+            self.room.github_poll(self.owner, self.rm, "o/r",
+                                  lambda repo: [("pull_request", pr_payload(), "z1")])
+
+    def test_event_does_not_regress_claimed(self):
+        t = self.room.create_task(self.codex, self.rm, "Work #7", repo="mwalikokelvo/KevoRoom")
+        self.room.claim_task(self.codex, t["task_id"])
+        self.room.github_event(self.codex, self.rm, "pull_request", pr_payload(), "c1")
+        self.assertEqual(self.room._task(t["task_id"])["status"], "Claimed")
+        self.assertTrue(self.room.github_conflicts(self.owner, self.rm))

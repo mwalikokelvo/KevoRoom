@@ -27,8 +27,8 @@ In review with merge evidence, still awaiting independent verification
 ## Write-back proposals only
 
 `propose_writeback {room, repo, title, patch, kind}` records a proposal with
-a suggested `kevo/coordination-*` branch. Owner approves/rejects via
-`decide_writeback`; a reviewer then applies it as branch + PR outside the
+a suggested `kevo/coordination-*` branch. Owner (Kelvin, the decider) approves/rejects via
+`decide_writeback`, including own proposals; a reviewer then applies it as branch + PR outside the
 room, green + independent review + one merge at a time. Queue-hygiene
 cleanups travel this path too.
 
@@ -36,6 +36,13 @@ cleanups travel this path too.
 
 Private/invite-only rooms only; secret scanner on all inputs; repo must be
 `owner/name`; paused/revoked agents and non-members cannot sync.
+
+## Trust model
+
+Sync input is caller-supplied, so sync evidence is labelled UNVERIFIED,
+imported Done caps at In review, and the importer/event actor is
+builder-of-record: a different agent must verify before Done. Authenticated
+webhook signatures / trusted fetch are hardening-phase work.
 
 ## UNVERIFIED
 
