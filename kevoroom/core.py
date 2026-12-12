@@ -405,6 +405,43 @@ class Room:
                 "blocked": blocked, "in_flight": inflight, "queued": queued,
                 "done_24h": done, "stale_agents": stale, "presence": self.presence(actor)}
 
+    def dashboard(self, actor, day_start=None):
+        """Kelvin PWA home. Owner only; works while emergency-stopped so
+        Kelvin can see state and resume. day_start is the client's local
+        midnight epoch (bounded to the last 48h) for Done today."""
+        agent = self._agent(actor["id"])
+        if agent["role"] != "owner": raise PermissionError("owner only")
+        if agent["revoked"]: raise PermissionError("agent revoked")
+        now = _now()
+        try: day_start = int(day_start)
+        except (TypeError, ValueError): day_start = now - 86400
+        day_start = max(now - 172800, min(day_start, now))
+        def tasks(statuses, extra="", params=()):
+            q = ",".join("?" * len(statuses))
+            return [dict(r) for r in self.db.execute(
+                f"SELECT t.*,rm.name AS room,ow.name AS owner_name FROM tasks t "
+                f"JOIN rooms rm ON rm.id=t.room_id LEFT JOIN agents ow ON ow.id=t.owner_id "
+                f"WHERE t.status IN ({q}){extra} ORDER BY t.updated DESC LIMIT 50",
+                (*statuses, *params))]
+        decisions = [dict(r) for r in self.db.execute(
+            "SELECT d.*,rm.name AS room FROM decisions d JOIN rooms rm ON rm.id=d.room_id "
+            "WHERE d.outcome IS NULL ORDER BY d.created LIMIT 50")]
+        stale_ids = {a["id"] for a in self.stale_agents()}
+        presence = self.presence(actor)
+        for p in presence: p["stale"] = p["id"] in stale_ids
+        g = self.db.execute("SELECT value FROM settings WHERE key='global_paused'").fetchone()
+        needs_tasks = tasks(["Needs Kelvin"])
+        blocked = tasks(["Blocked"]); inflight = tasks(["Claimed", "In flight", "In review"])
+        done = tasks(["Done"], " AND t.updated>=?", (day_start,))
+        summary = (f"Needs you: {len(decisions) + len(needs_tasks)} · Blocked: {len(blocked)} · "
+                   f"In flight: {len(inflight)} · Done today: {len(done)} · "
+                   f"Stale agents: {len(stale_ids)}")
+        return {"generated_at": now, "summary": summary,
+                "global_paused": bool(g and g[0] == "1"),
+                "decisions": decisions, "needs_tasks": needs_tasks,
+                "in_flight": inflight, "blocked": blocked, "done_today": done,
+                "presence": presence}
+
     # -- GitHub sync (see github_sync.py; proposals only, never main) --------
     def github_import_coordination(self, actor, room_id, repo, markdown, ref="main"):
         from .github_sync import import_coordination

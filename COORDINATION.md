@@ -7,6 +7,11 @@ change that fully solves it. Ad-free, no premium upsell, never commit secrets,
 no spending, private/sideloaded only unless Kelvin decides otherwise.
 
 ## Done recently
+- Kelvin mobile-first PWA: Needs you / In flight / Blocked / Done today,
+  decision approve/reject, emergency stop, presence/stale, digest view,
+  offline shell, installable manifest, large text/high contrast. Owner
+  token entered/stored only on Kelvin's device. Real-device install
+  UNVERIFIED.
 - MVP thin core: identity, rooms/visibility, tasks/claims/leases, decisions,
   messages/inbox, audit, emergency stop, export, presence, MCP-friendly API,
   extension validators for E2EE/public/marketplace/automation. Tests green.
@@ -18,13 +23,12 @@ no spending, private/sideloaded only unless Kelvin decides otherwise.
   digest from room state, contract tests. Live joins UNVERIFIED.
 
 ## Queued (full-in, phased)
-1. Kelvin mobile-first PWA: Needs you / In flight / Blocked / Done today.
-2. E2EE private rooms: device keys, recovery key, local summarisation limits.
-3. Automation recipes, then visual builder (dry-run, audit, emergency stop).
-4. Private marketplace catalogue: signed skills/roles/templates/adapters.
-5. Public rooms with moderation; public marketplace only on Kelvin's decision.
-6. Laptop runner via Kevo Agent transport; local CLI worktrees, file locks.
-7. Hardening: backup/restore drill, rate limits, security review, 7-day soak,
+1. E2EE private rooms: device keys, recovery key, local summarisation limits.
+2. Automation recipes, then visual builder (dry-run, audit, emergency stop).
+3. Private marketplace catalogue: signed skills/roles/templates/adapters.
+4. Public rooms with moderation; public marketplace only on Kelvin's decision.
+5. Laptop runner via Kevo Agent transport; local CLI worktrees, file locks.
+6. Hardening: backup/restore drill, rate limits, security review, 7-day soak,
    capability enforcement for claim/verify, paused-agent inbox/presence gating.
 
 ## In flight

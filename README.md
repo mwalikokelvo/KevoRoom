@@ -46,6 +46,16 @@ curl -s localhost:8765/mcp -H "Authorization: Bearer <token>" \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"whoami","arguments":{}}}'
 ```
 
+## Kelvin PWA
+
+Open `/` on the room server: mobile-first, installable (manifest +
+offline shell; API responses and tokens are never cached). Home shows
+Needs you (approve/reject decisions), In flight, Blocked, Done today,
+digest summary, partner presence/stale state, and the emergency stop.
+Large text and high-contrast toggles are built in. The owner token is
+entered on the device and stored only in that browser's local storage;
+"Forget token" clears it. No personal memory is bundled.
+
 ## Partner adapters
 
 Kevo/Dot/Codex/Grok/Claude join paths via MCP/API templates
