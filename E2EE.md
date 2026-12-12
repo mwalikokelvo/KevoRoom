@@ -80,7 +80,8 @@ ChaCha20Poly1305 AEAD (`tests/test_e2ee.py`).
   wrap the old or a wrong key and members would only notice on decrypt.
 - **Only message bodies are encrypted.** Tasks/decisions created in an
   E2EE room store plaintext titles/questions and appear in digest; keep
-  sensitive detail in encrypted messages, not task titles.
+  sensitive detail in encrypted messages, not task titles. GitHub-sync
+  writeback proposals/patches in an E2EE room are likewise plaintext.
 - **Posting pauses while rotation is pending** (`key_pending`): after a
   revocation or member add, no new envelopes are accepted until a client
   rotates, so nothing new is encrypted to a revoked device's key version.

@@ -207,3 +207,58 @@ class ReviewRegressionTest(E2EEFlowTest):
             self.r.setup_room_keys(self.kelvin, "private-ops", 2.0, [])
         # Failed setups left state untouched.
         self.assertEqual(self.r.e2ee_status(self.kelvin, "private-ops")["key_version"], 1)
+
+
+@unittest.skipUnless(HAVE_CRYPTO, "cryptography not installed (requirements-e2ee.txt)")
+class ReReviewRegressionTest(unittest.TestCase):
+    def setUp(self):
+        self.r = Room(":memory:")
+        k = self.r.register_agent("kelvin", "owner"); self.kelvin = self.r.auth(k["token"])
+        self.kkey = e2ee.generate_device_key()
+        self.kdev = self.r.register_device(self.kelvin, "phone", self.kkey["public_key"])
+        self.room = self.r.create_room(self.kelvin, "priv", e2ee=True)
+        self.recovery = e2ee.generate_recovery_key(); self.rk = e2ee.generate_room_key()
+
+    def _wraps(self, version, devices_keys):
+        wraps = [{"kind": "device", "device_id": d["id"],
+                  "envelope": e2ee.wrap_room_key(
+                      self.rk, key["public_key"],
+                      e2ee.room_key_context(self.room["room_id"], version, d["id"]))}
+                 for d, key in devices_keys]
+        wraps.append({"kind": "recovery",
+                      "envelope": e2ee.wrap_with_recovery(
+                          self.rk, self.recovery,
+                          e2ee.room_key_context(self.room["room_id"], version, "recovery"))})
+        return wraps
+
+    def test_recovery_wrap_device_id_smuggling_rejected(self):
+        wraps = self._wraps(1, [(self.kdev, self.kkey)])
+        wraps[-1]["device_id"] = "SMUGGLED-PLAINTEXT" * 20
+        with self.assertRaises(ValueError):
+            self.r.setup_room_keys(self.kelvin, "priv", 1, wraps)
+        self.assertNotIn("SMUGGLED", json.dumps(self.r.export(self.kelvin)))
+
+    def test_deviceless_member_then_register_flags_pending(self):
+        c = self.r.register_agent("codex", "builder"); codex = self.r.auth(c["token"])
+        self.r.add_member(self.kelvin, "priv", c["agent_id"])  # no device yet
+        self.r.setup_room_keys(self.kelvin, "priv", 1, self._wraps(1, [(self.kdev, self.kkey)]))
+        self.assertFalse(self.r.e2ee_status(self.kelvin, "priv")["key_pending"])
+        ckey = e2ee.generate_device_key()
+        self.r.register_device(codex, "laptop", ckey["public_key"])
+        self.assertTrue(self.r.e2ee_status(self.kelvin, "priv")["key_pending"])
+
+    def test_concurrent_replay_one_winner(self):
+        import threading
+        self.r.setup_room_keys(self.kelvin, "priv", 1, self._wraps(1, [(self.kdev, self.kkey)]))
+        aad = e2ee.message_aad(self.room["room_id"], 1, self.kelvin["id"], self.kdev["id"])
+        env = e2ee.encrypt_message(self.rk, "once", aad, 1, self.kdev["id"])
+        results = []
+        def post():
+            try:
+                self.r.post_message(self.kelvin, "priv", envelope=dict(env)); results.append("ok")
+            except Exception as e:
+                results.append(type(e).__name__)
+        threads = [threading.Thread(target=post) for _ in range(8)]
+        [t.start() for t in threads]; [t.join() for t in threads]
+        self.assertEqual(results.count("ok"), 1)
+        self.assertEqual(len(self.r.list_messages(self.kelvin, "priv")), 1)

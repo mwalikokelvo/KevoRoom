@@ -66,6 +66,14 @@ class Room:
         self.db.execute("UPDATE rooms SET visibility='private' WHERE e2ee=1 "
                         "AND visibility LIKE 'public%'")
         self.db.execute("UPDATE rooms SET key_pending=1 WHERE e2ee=1 AND key_version=0")
+        try:
+            self.db.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS idx_msg_nonce ON messages"
+                "(room_id, json_extract(envelope,'$.sender_device'),"
+                " json_extract(envelope,'$.nonce'),"
+                " json_extract(envelope,'$.key_version')) WHERE envelope IS NOT NULL")
+        except Exception:
+            pass  # legacy duplicate nonces: app-level check still applies
         self.db.commit()
 
     # -- helpers ---------------------------------------------------------
@@ -124,6 +132,9 @@ class Room:
             d["current_claim"] = t[0] if visible else None; out.append(d)
         return out
     def revoke_agent(self, actor, agent_id):
+        with self.lock:
+            return self._revoke_agent(actor, agent_id)
+    def _revoke_agent(self, actor, agent_id):
         if actor["role"] != "owner": raise PermissionError("owner only")
         if agent_id == actor["id"]: raise PermissionError("owner cannot revoke themselves")
         self._agent(agent_id)
@@ -155,13 +166,17 @@ class Room:
         rid = _id()
         if e2ee and visibility.startswith("public"):
             raise ValueError("E2EE rooms are private/invite-only, never public")
-        self.db.execute("INSERT INTO rooms(id,name,visibility,e2ee,paused,created_by,created)"
-                        " VALUES(?,?,?,?,0,?,?)",
-                        (rid, name, visibility, 1 if e2ee else 0, actor["id"], _now()))
+        self.db.execute("INSERT INTO rooms(id,name,visibility,e2ee,paused,created_by,created,key_pending)"
+                        " VALUES(?,?,?,?,0,?,?,?)",
+                        (rid, name, visibility, 1 if e2ee else 0, actor["id"], _now(),
+                         1 if e2ee else 0))
         self.db.execute("INSERT INTO members VALUES(?,?)", (rid, actor["id"])); self.db.commit()
         self._audit(actor["id"], "create_room", name)
         return {"room_id": rid, "name": name, "visibility": visibility, "e2ee": bool(e2ee)}
     def add_member(self, actor, room_id, agent_id):
+        with self.lock:
+            return self._add_member(actor, room_id, agent_id)
+    def _add_member(self, actor, room_id, agent_id):
         room = self._room(room_id); self._require_active(actor, room); self._agent(agent_id)
         if actor["role"] != "owner" and room["created_by"] != actor["id"]:
             raise PermissionError("owner or room creator only")
@@ -171,6 +186,9 @@ class Room:
         self.db.commit(); self._audit(actor["id"], "add_member", f"{room['name']}:{agent_id}")
         return {"ok": True}
     def post_message(self, actor, room_id, body="", kind="note", envelope=None):
+        with self.lock:
+            return self._post_message(actor, room_id, body, kind, envelope)
+    def _post_message(self, actor, room_id, body="", kind="note", envelope=None):
         room = self._room(room_id); self._require_active(actor, room)
         self._require_member(actor, room, write=True)
         _scan(kind)
@@ -223,9 +241,9 @@ class Room:
             raise ValueError("envelope fields must be exactly v/alg/key_version/sender_device/nonce/ciphertext")
         if room["key_pending"]:
             raise PermissionError("room key rotation pending; rotate before posting")
-        if envelope.get("v") != 1 or envelope.get("alg") != "chacha20poly1305":
+        if type(envelope.get("v")) is not int or envelope.get("v") != 1 or envelope.get("alg") != "chacha20poly1305":
             raise ValueError("unsupported E2EE envelope version/alg")
-        if envelope.get("key_version") != room["key_version"] or not room["key_version"]:
+        if type(envelope.get("key_version")) is not int or envelope.get("key_version") != room["key_version"] or not room["key_version"]:
             raise ValueError("envelope key_version must match the room's current key version; set up/rotate keys first")
         self._b64_len(envelope.get("nonce"), 12, 12, "nonce")
         self._b64_len(envelope.get("ciphertext"), 17, 65536, "ciphertext")
@@ -240,7 +258,7 @@ class Room:
              envelope["key_version"])).fetchone()
         if dup: raise ValueError("envelope nonce already used (replay rejected)")
     def _validate_wrap_envelope(self, kind, envelope):
-        if not isinstance(envelope, dict) or envelope.get("v") != 1:
+        if not isinstance(envelope, dict) or type(envelope.get("v")) is not int or envelope.get("v") != 1:
             raise ValueError("unsupported room-key envelope")
         want_fields = ({"v", "alg", "ephemeral_public", "nonce", "ciphertext"}
                        if kind == "device" else {"v", "alg", "nonce", "ciphertext"})
@@ -255,9 +273,14 @@ class Room:
         self._b64_len(envelope.get("ciphertext"), 48, 48, "ciphertext")  # 32B key + 16B tag
         _scan(json.dumps({k: v for k, v in envelope.items() if k != "ciphertext"}))
     def register_device(self, actor, name, public_key):
+        with self.lock:
+            return self._register_device(actor, name, public_key)
+    def _register_device(self, actor, name, public_key):
         """Register a device public key. Private keys never reach the server."""
         agent = self._agent(actor["id"]); self._require_active(agent); _scan(name)
         raw = self._b64_len(public_key, 32, 32, "public_key")
+        if raw[31] & 0x80 or int.from_bytes(raw, "little") >= 2**255 - 19:
+            raise ValueError("non-canonical device public key rejected")
         if raw in {bytes(32), bytes([1]) + bytes(31),
                    bytes.fromhex("e0eb7a7c3b41b8ae1656e3faf19fc46ada098de29e46d5ebf5f1e43b7e5e9e31"),
                    bytes.fromhex("5f9c95bca3508c24b1d0b1559c83ef5b04445cc4581c8e86d8224eddd09f1157"),
@@ -276,6 +299,9 @@ class Room:
         did = _id()
         self.db.execute("INSERT INTO devices VALUES(?,?,?,?,?,0,?,?)",
                         (did, actor["id"], name, public_key, fp, _now(), _now()))
+        # New device has no wraps yet: flag member E2EE rooms for rotation.
+        self.db.execute("UPDATE rooms SET key_pending=1 WHERE e2ee=1 AND id IN "
+                        "(SELECT room_id FROM members WHERE agent_id=?)", (actor["id"],))
         self.db.commit(); self._audit(actor["id"], "register_device", fp[:19])
         return {"id": did, "agent_id": actor["id"], "name": name,
                 "public_key": public_key, "fingerprint": fp, "revoked": 0}
@@ -290,6 +316,9 @@ class Room:
         return [dict(r) for r in self.db.execute(
             "SELECT * FROM devices WHERE agent_id=? ORDER BY created", (target,))]
     def revoke_device(self, actor, device_id):
+        with self.lock:
+            return self._revoke_device(actor, device_id)
+    def _revoke_device(self, actor, device_id):
         agent = self._agent(actor["id"])
         dev = self.db.execute("SELECT * FROM devices WHERE id=?", (device_id,)).fetchone()
         if not dev: raise ValueError("unknown device")
@@ -335,9 +364,12 @@ class Room:
                 if kind not in ("device", "recovery"): raise ValueError("wrap kind device|recovery")
                 self._validate_wrap_envelope(kind, w.get("envelope"))
                 if kind == "recovery":
+                    if w.get("device_id"):
+                        raise ValueError("recovery wrap must not carry a device_id")
                     recovery += 1; device_id = ""
                 else:
                     device_id = w.get("device_id")
+                    if not device_id: raise ValueError("device wrap requires device_id")
                     if device_id not in expected:
                         raise PermissionError("wrap target must be an active device of a room member")
                 if (kind, device_id) in seen: raise ValueError("duplicate wrap target")
