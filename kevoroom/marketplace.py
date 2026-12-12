@@ -70,7 +70,7 @@ def signer_fingerprint(public_key_b64):
 def canonical_bytes(manifest):
     """Bytes that get signed: whole manifest minus the signature itself."""
     body = {k: v for k, v in manifest.items() if k != "signature"}
-    return json.dumps(body, sort_keys=True, separators=(",", ":")).encode()
+    return json.dumps(body, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
 
 # -- client-side signing helpers (private key stays with the publisher) -----
 def generate_signing_key():
@@ -116,13 +116,18 @@ def _text(value, field, limit):
         raise ValueError(f"{field} required (max {limit})")
     return value
 
+SECRET_KEYS = {"password", "passwd", "api_key", "apikey", "secret", "token",
+               "private_key", "access_key", "credential", "credentials"}
 def _reject_paid_or_public(obj, path="manifest"):
     if isinstance(obj, dict):
         for k, v in obj.items():
-            key = str(k).lower()
-            if key in PAID_FIELDS:
+            key = re.sub(r"[^a-z0-9]", "_", str(k).lower())
+            if key in PAID_FIELDS or any(t in key for t in
+                    ("price", "pricing", "checkout", "payment", "currency")):
                 raise ValueError("paid listings are not allowed in the private catalogue")
-            if key == "visibility" and str(v).startswith("public"):
+            if key in SECRET_KEYS or key.endswith(("_password", "_secret", "_token")):
+                raise ValueError("secret-named fields are blocked; never put secrets in a manifest")
+            if key == "visibility" and "public" in json.dumps(v).lower():
                 raise ValueError("catalogue items are private; public visibility not allowed")
             if key == "public" and v:
                 raise ValueError("catalogue items are private; public flag not allowed")
@@ -131,9 +136,19 @@ def _reject_paid_or_public(obj, path="manifest"):
         for i, v in enumerate(obj):
             _reject_paid_or_public(v, f"{path}[{i}]")
 
+PAYLOAD_FIELDS = {
+    "skill": {"instructions"},
+    "bot_role": {"role", "prompt", "lane"},
+    "room_template": {"room_name", "visibility", "description"},
+    "adapter": {"partner", "adapter_version", "api_versions", "capabilities"},
+    "automation_recipe": {"trigger", "action", "title"},
+}
 def _validate_payload(kind, payload):
     if not isinstance(payload, dict) or not payload:
         raise ValueError("payload must be a non-empty object")
+    if set(payload) - PAYLOAD_FIELDS[kind]:
+        raise ValueError(f"payload fields for {kind} must be within "
+                         f"{sorted(PAYLOAD_FIELDS[kind])}")
     if kind == "skill":
         _text(payload.get("instructions"), "payload.instructions", 8000)
     elif kind == "bot_role":
@@ -167,7 +182,11 @@ def validate_manifest(manifest):
                "payload", "signer_public_key", "signature"}
     if set(manifest) - allowed:
         raise ValueError(f"manifest has unexpected fields: {sorted(set(manifest) - allowed)}")
-    if len(json.dumps(manifest).encode()) > MAX_MANIFEST_BYTES:
+    try:
+        blob_len = len(json.dumps(manifest, allow_nan=False).encode())
+    except ValueError:
+        raise ValueError("manifest must be finite JSON")
+    if blob_len > MAX_MANIFEST_BYTES:
         raise ValueError("manifest too large")
     _reject_paid_or_public(manifest)
     _scan(json.dumps({k: v for k, v in manifest.items()
@@ -213,7 +232,7 @@ def publish(room, actor, manifest):
     existing = room.db.execute(
         "SELECT manifest FROM catalogue_versions WHERE slug=? AND version=?",
         (info["slug"], info["version"])).fetchone()
-    blob = json.dumps(manifest, sort_keys=True)
+    blob = json.dumps(manifest, sort_keys=True, allow_nan=False)
     if existing:
         if existing[0] == blob:
             return {**info, "already_published": True}
@@ -275,6 +294,7 @@ def search(room, actor, query="", kind=None):
         item = _public_version(latest, installed_version)
         item["versions"] = [v["version"] for v in versions]
         item["installed_version"] = installed_version
+        item["previous_version"] = inst["previous_version"] if inst else None
         out.append(item)
     return out
 
@@ -303,8 +323,12 @@ def preview_install(room, actor, slug, version=None):
             "scopes_removed": sorted(old_scopes - new_scopes),
             "scopes": sorted(new_scopes),
             "signer_fingerprint": target["signer_fingerprint"],
-            "signer_changed": bool(old_signer and
-                                   old_signer != target["signer_fingerprint"]),
+            "signer_changed": bool(
+                (old_signer and old_signer != target["signer_fingerprint"]) or
+                (versions[0]["version"] != target["version"] and
+                 target["signer_fingerprint"] not in
+                 {v["signer_fingerprint"] for v in versions
+                  if _semver(v["version"]) < _semver(target["version"])} )),
             "requires_owner_approval": True}
 
 def _record(room, actor, slug, action, from_version, to_version, scopes):
@@ -319,7 +343,12 @@ def install(room, actor, slug, version=None, approve=False):
     if approve is not True:
         raise PermissionError("install requires explicit owner approval "
                               "after the permissions diff")
+    if not version:
+        raise ValueError("install requires the explicit version from the "
+                         "previewed permissions diff")
     preview = preview_install(room, actor, slug, version)
+    if preview["from_version"] == preview["to_version"]:
+        return {**preview, "installed": True, "already_installed": True}
     inst = _installed(room, slug)
     from_version = preview["from_version"]
     previous = from_version or (inst["previous_version"] if inst else None)
@@ -344,9 +373,10 @@ def rollback(room, actor, slug, version=None, approve=False):
     inst = _installed(room, slug)
     if not inst or inst["status"] != "installed":
         raise ValueError("slug is not installed")
-    target_version = version or inst["previous_version"]
-    if not target_version:
-        raise ValueError("no previous version to roll back to")
+    if not version:
+        raise ValueError("rollback requires the explicit version from the "
+                         "previewed permissions diff")
+    target_version = version
     if target_version == inst["version"]:
         raise ValueError("already on that version")
     preview = preview_install(room, actor, slug, target_version)
@@ -383,13 +413,17 @@ def list_installed(room, actor):
     _ensure(room); _owner(room, actor)
     out = []
     for r in room.db.execute(
-            "SELECT * FROM catalogue_installs ORDER BY slug"):
+            "SELECT * FROM catalogue_installs WHERE status='installed' ORDER BY slug"):
         d = dict(r); d["scopes"] = json.loads(d["scopes"]); out.append(d)
     return out
 
 def require_installed_scope(room, slug, scope):
     """Sandbox gate: an installed item may act only inside its scopes."""
     _ensure(room)
+    paused = room.db.execute(
+        "SELECT value FROM settings WHERE key='global_paused'").fetchone()
+    if paused and paused[0] == "1":
+        raise PermissionError("paused by emergency stop")
     if scope in FORBIDDEN_SCOPES or scope not in ALLOWED_SCOPES:
         raise PermissionError(f"scope {scope} is outside the catalogue sandbox")
     inst = _installed(room, slug)

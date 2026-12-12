@@ -222,7 +222,8 @@ function catalogueCard(item) {
         lines.push("New scopes: " + diff.scopes_added.join(", "));
       if (diff.signer_changed) lines.push("WARNING: signer changed.");
       if (!confirm(lines.join("\n"))) return;
-      await api("marketplace_install", {slug: item.slug, approve: true});
+      await api("marketplace_install",
+                      {slug: item.slug, version: diff.to_version, approve: true});
       setStatus("Installed " + item.slug + " v" + diff.to_version + ".");
       await load();
     } catch (e) { setStatus(e.message); }
@@ -232,10 +233,17 @@ function catalogueCard(item) {
     const rollbackBtn = el("button", "Roll back", "secondary");
     rollbackBtn.type = "button";
     rollbackBtn.addEventListener("click", async () => {
-      if (!confirm("Roll back " + item.slug + " to its previous version?")) return;
       try {
+        if (!item.previous_version) throw new Error("No previous version.");
+        const diff = await api("marketplace_preview",
+                               {slug: item.slug, version: item.previous_version});
+        const lines = ["Roll back " + item.slug + " to v" + diff.to_version + "?",
+          "Scopes: " + diff.scopes.join(", ")];
+        if (diff.signer_changed) lines.push("WARNING: signer changed.");
+        if (!confirm(lines.join("\n"))) return;
         const out = await api("marketplace_rollback",
-                              {slug: item.slug, approve: true});
+                              {slug: item.slug, version: diff.to_version,
+                               approve: true});
         setStatus("Rolled back " + item.slug + " to v" + out.to_version + ".");
         await load();
       } catch (e) { setStatus(e.message); }
@@ -262,5 +270,5 @@ async function loadCatalogue(gen) {
   fill("catalogue", items.map(catalogueCard), "Catalogue is empty.");
 }
 $("catalogue-search").addEventListener("click", async () => {
-  try { await loadCatalogue(); } catch (e) { setStatus(e.message); }
+  try { await loadCatalogue(generation); } catch (e) { setStatus(e.message); }
 });

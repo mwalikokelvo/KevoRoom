@@ -33,8 +33,10 @@ Signed, versioned units of five kinds: `skill`, `bot_role`,
 ## Install flow
 1. `marketplace_preview` — permissions diff: from/to version, scopes
    added/removed, signer fingerprint, signer-changed warning.
-2. `marketplace_install(..., approve=true)` — owner only, explicit
-   approval required, emergency stop blocks installs.
+2. `marketplace_install(..., version=<previewed>, approve=true)` — owner
+   only, explicit approval required, version pinned to the previewed diff
+   (no latest-swap escalation), emergency stop blocks installs and the
+   sandbox scope gate. Payload fields are allowlisted per kind.
 3. Installed items act only inside their scopes
    (`marketplace_require_scope` sandbox gate).
 4. `marketplace_rollback` (previous or named version) and

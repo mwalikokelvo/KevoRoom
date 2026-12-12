@@ -107,7 +107,7 @@ class Marketplace(unittest.TestCase):
         with self.assertRaises(PermissionError):
             self.room.marketplace_install(self.actor, "spanish-drill")
         out = self.room.marketplace_install(
-            self.actor, "spanish-drill", approve=True)
+            self.actor, "spanish-drill", version="1.0.0", approve=True)
         self.assertTrue(out["installed"])
         self.publish(version="1.1.0", scopes=("read", "claim"))
         preview = self.room.marketplace_preview(self.actor, "spanish-drill")
@@ -119,7 +119,7 @@ class Marketplace(unittest.TestCase):
 
     def test_signer_change_flagged_in_diff(self):
         self.publish()
-        self.room.marketplace_install(self.actor, "spanish-drill", approve=True)
+        self.room.marketplace_install(self.actor, "spanish-drill", version="1.0.0", approve=True)
         other = generate_signing_key()
         self.room.marketplace_publish(
             self.actor, manifest(other, version="2.0.0"))
@@ -130,7 +130,7 @@ class Marketplace(unittest.TestCase):
         self.publish(scopes=("read",))
         with self.assertRaises(PermissionError):
             self.room.marketplace_require_scope("spanish-drill", "read")
-        self.room.marketplace_install(self.actor, "spanish-drill", approve=True)
+        self.room.marketplace_install(self.actor, "spanish-drill", version="1.0.0", approve=True)
         self.assertTrue(self.room.marketplace_require_scope(
             "spanish-drill", "read")["ok"])
         with self.assertRaises(PermissionError):
@@ -140,13 +140,15 @@ class Marketplace(unittest.TestCase):
 
     def test_rollback_and_uninstall(self):
         self.publish()
-        self.room.marketplace_install(self.actor, "spanish-drill", approve=True)
+        self.room.marketplace_install(self.actor, "spanish-drill", version="1.0.0", approve=True)
         self.publish(version="1.1.0", scopes=("read", "claim"))
-        self.room.marketplace_install(self.actor, "spanish-drill", approve=True)
+        self.room.marketplace_install(self.actor, "spanish-drill", version="1.1.0", approve=True)
         with self.assertRaises(PermissionError):
-            self.room.marketplace_rollback(self.actor, "spanish-drill")
+            self.room.marketplace_rollback(self.actor, "spanish-drill", version="1.0.0")
+        with self.assertRaises(ValueError):  # rollback must pin previewed version
+            self.room.marketplace_rollback(self.actor, "spanish-drill", approve=True)
         out = self.room.marketplace_rollback(
-            self.actor, "spanish-drill", approve=True)
+            self.actor, "spanish-drill", version="1.0.0", approve=True)
         self.assertEqual(out["to_version"], "1.0.0")
         with self.assertRaises(PermissionError):
             self.room.marketplace_require_scope("spanish-drill", "claim")
@@ -172,6 +174,35 @@ class Marketplace(unittest.TestCase):
             self.room.marketplace_install(
                 self.actor, "spanish-drill", approve=True)
 
+    def test_review_blockers(self):
+        # smuggled paid/public/secret payload fields rejected
+        for payload in ({"instructions": "x", "visibility": "Public"},
+                        {"instructions": "x", "pricing": {"amount": 5}},
+                        {"instructions": "x", "api_key": "supersecretvalue123"},
+                        {"instructions": "x", "extra_field": "y"}):
+            with self.assertRaises(ValueError):
+                self.publish(payload=payload)
+        # install must pin the previewed version (no latest-swap escalation)
+        self.publish()
+        with self.assertRaises(ValueError):
+            self.room.marketplace_install(self.actor, "spanish-drill", approve=True)
+        self.room.marketplace_install(self.actor, "spanish-drill",
+                                      version="1.0.0", approve=True)
+        self.publish(version="1.1.0", scopes=("read", "claim"))
+        self.room.marketplace_install(self.actor, "spanish-drill",
+                                      version="1.1.0", approve=True)
+        # same-version reinstall preserves rollback target
+        out = self.room.marketplace_install(self.actor, "spanish-drill",
+                                            version="1.1.0", approve=True)
+        self.assertTrue(out["already_installed"])
+        out = self.room.marketplace_rollback(self.actor, "spanish-drill",
+                                             version="1.0.0", approve=True)
+        self.assertEqual(out["to_version"], "1.0.0")
+        # sandbox gate respects emergency stop
+        self.room.set_pause(self.actor, "global", paused=True)
+        with self.assertRaises(PermissionError):
+            self.room.marketplace_require_scope("spanish-drill", "read")
+
     def test_dispatch_and_export(self):
         token = self.owner["token"]
         out = dispatch(self.room, token, "marketplace_publish",
@@ -181,7 +212,7 @@ class Marketplace(unittest.TestCase):
                        manifest(self.key, slug="second-item"))
         self.assertTrue(out["signature_verified"])
         dispatch(self.room, token, "marketplace_install",
-                 {"slug": "spanish-drill", "approve": True})
+                 {"slug": "spanish-drill", "version": "1.0.0", "approve": True})
         exported = self.room.export(self.actor)
         self.assertEqual(len(exported["catalogue_versions"]), 1)
         self.assertEqual(len(exported["catalogue_installs"]), 1)

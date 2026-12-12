@@ -812,16 +812,8 @@ class Room:
     # -- extension-point validators (interfaces only, no bloat) ----------------
     @staticmethod
     def validate_marketplace_manifest(m):
-        if isinstance(m, dict) and m.get("kind"):
-            from .marketplace import validate_manifest
-            return {"ok": True, **validate_manifest(m)}
-        for f in ("name", "version", "scopes", "signature"):
-            if not m.get(f): raise ValueError(f"manifest missing {f}")
-        if not isinstance(m["scopes"], list) or not set(m["scopes"]) <= ALLOWED_SCOPES:
-            raise ValueError(f"scopes must be within {sorted(ALLOWED_SCOPES)}")
-        if len(str(m["signature"])) < 16: raise ValueError("signature too short")
-        return {"ok": True, "name": m["name"], "version": m["version"], "scopes": m["scopes"],
-                "signature_verified": False}  # legacy shape only; signed manifests verify above
+        from .marketplace import validate_manifest
+        return {"ok": True, **validate_manifest(m)}
     @staticmethod
     def validate_automation_recipe(r):
         for f in ("name", "trigger", "action"):
