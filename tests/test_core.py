@@ -95,8 +95,9 @@ class CoreTest(unittest.TestCase):
         self.assertTrue(self.r.allowance())
 
     def test_extension_validators(self):
-        self.assertTrue(Room.validate_marketplace_manifest(
-            {"name": "skill", "version": "1", "scopes": ["read"], "signature": "sig-0123456789abcdef"})["ok"])
+        with self.assertRaises(ValueError):  # unsigned/legacy manifest rejected
+            Room.validate_marketplace_manifest(
+                {"name": "skill", "version": "1", "scopes": ["read"], "signature": "sig-0123456789abcdef"})
         with self.assertRaises(ValueError):
             Room.validate_marketplace_manifest({"name": "x"})
         self.assertTrue(Room.validate_automation_recipe(

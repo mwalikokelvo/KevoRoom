@@ -7,6 +7,13 @@ change that fully solves it. Ad-free, no premium upsell, never commit secrets,
 no spending, private/sideloaded only unless Kelvin decides otherwise.
 
 ## Done recently
+- Private marketplace catalogue: owner-only signed/versioned skills, bot
+  roles, room templates, adapters, automation recipes; Ed25519 manifest
+  verification, immutable versions, permissions diff, install only with
+  owner approval, sandbox scope gate, rollback/uninstall with history,
+  catalogue search, PWA catalogue view. No paid listings, no public
+  marketplace. Payload execution/sandbox isolation and real-device PWA
+  use UNVERIFIED.
 - Automation recipes + visual builder foundation: owner-only recipes,
   state-scanning triggers (PR merged, blocker stale, decision approved,
   schedule), allowlisted actions (queue task / post digest / notify
@@ -36,10 +43,9 @@ no spending, private/sideloaded only unless Kelvin decides otherwise.
   digest from room state, contract tests. Live joins UNVERIFIED.
 
 ## Queued (full-in, phased)
-1. Private marketplace catalogue: signed skills/roles/templates/adapters.
-2. Public rooms with moderation; public marketplace only on Kelvin's decision.
-3. Laptop runner via Kevo Agent transport; local CLI worktrees, file locks.
-4. Hardening: backup/restore drill, rate limits, security review, 7-day soak,
+1. Public rooms with moderation; public marketplace only on Kelvin's decision.
+2. Laptop runner via Kevo Agent transport; local CLI worktrees, file locks.
+3. Hardening: backup/restore drill, rate limits, security review, 7-day soak,
    capability enforcement for claim/verify, paused-agent inbox/presence gating.
 
 ## In flight

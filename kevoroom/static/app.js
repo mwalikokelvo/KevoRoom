@@ -40,7 +40,7 @@ function fill(id, items, empty, total) {
 }
 function clearDashboard() {
   generation += 1;
-  ["needs", "flight", "blocked", "done", "presence", "recipes"].forEach((id) => $(id).replaceChildren());
+  ["needs", "flight", "blocked", "done", "presence", "recipes", "catalogue"].forEach((id) => $(id).replaceChildren());
   $("summary").textContent = "Sign in to see what needs you.";
   $("digest").textContent = "No digest loaded yet.";
   $("pause-state").textContent = "Pause state unknown until loaded.";
@@ -95,6 +95,7 @@ async function load() {
     $("pause-state").textContent = paused ? "All agents are paused." : "Agents are active.";
     $("stop").textContent = paused ? "Resume all agents" : "Pause all agents";
     await loadRecipes(gen);
+    await loadCatalogue(gen);
     setStatus("Loaded " + new Date(d.generated_at * 1000).toLocaleTimeString() + ".");
   } catch (e) { clearDashboard(); setStatus(e.message); }
 }
@@ -197,4 +198,77 @@ $("automation-tick").addEventListener("click", async () => {
                          : "Automation tick done: " + out.results.length + " enabled recipe(s).");
     await load();
   } catch (e) { setStatus(e.message); }
+});
+
+function catalogueCard(item) {
+  const c = el("article", "", "card");
+  const installed = item.installed_version
+    ? " · installed v" + item.installed_version : " · not installed";
+  c.append(el("h3", item.name + " — " + item.kind + " v" + item.version + installed));
+  c.append(el("p", item.description, "meta"));
+  c.append(el("p", "Sandbox scopes: " + item.scopes.join(", ") +
+              " · signer " + item.signer_fingerprint.slice(0, 19) + "…", "meta"));
+  const row = el("div", "", "row");
+  const installBtn = el("button", item.installed_version === item.version
+    ? "Installed" : "Preview & install");
+  installBtn.type = "button";
+  installBtn.disabled = item.installed_version === item.version;
+  installBtn.addEventListener("click", async () => {
+    try {
+      const diff = await api("marketplace_preview", {slug: item.slug});
+      const lines = ["Install " + item.slug + " v" + diff.to_version + "?",
+        "Scopes: " + diff.scopes.join(", ")];
+      if (diff.scopes_added.length)
+        lines.push("New scopes: " + diff.scopes_added.join(", "));
+      if (diff.signer_changed) lines.push("WARNING: signer changed.");
+      if (!confirm(lines.join("\n"))) return;
+      await api("marketplace_install",
+                      {slug: item.slug, version: diff.to_version, approve: true});
+      setStatus("Installed " + item.slug + " v" + diff.to_version + ".");
+      await load();
+    } catch (e) { setStatus(e.message); }
+  });
+  row.append(installBtn);
+  if (item.installed_version) {
+    const rollbackBtn = el("button", "Roll back", "secondary");
+    rollbackBtn.type = "button";
+    rollbackBtn.addEventListener("click", async () => {
+      try {
+        if (!item.previous_version) throw new Error("No previous version.");
+        const diff = await api("marketplace_preview",
+                               {slug: item.slug, version: item.previous_version});
+        const lines = ["Roll back " + item.slug + " to v" + diff.to_version + "?",
+          "Scopes: " + diff.scopes.join(", ")];
+        if (diff.signer_changed) lines.push("WARNING: signer changed.");
+        if (!confirm(lines.join("\n"))) return;
+        const out = await api("marketplace_rollback",
+                              {slug: item.slug, version: diff.to_version,
+                               approve: true});
+        setStatus("Rolled back " + item.slug + " to v" + out.to_version + ".");
+        await load();
+      } catch (e) { setStatus(e.message); }
+    });
+    const uninstallBtn = el("button", "Uninstall", "secondary");
+    uninstallBtn.type = "button";
+    uninstallBtn.addEventListener("click", async () => {
+      if (!confirm("Uninstall " + item.slug + "?")) return;
+      try {
+        await api("marketplace_uninstall", {slug: item.slug, approve: true});
+        setStatus("Uninstalled " + item.slug + ".");
+        await load();
+      } catch (e) { setStatus(e.message); }
+    });
+    row.append(rollbackBtn, uninstallBtn);
+  }
+  c.append(row);
+  return c;
+}
+async function loadCatalogue(gen) {
+  const items = await api("marketplace_search",
+                          {query: $("catalogue-query").value.trim()});
+  if (gen !== undefined && gen !== generation) return;
+  fill("catalogue", items.map(catalogueCard), "Catalogue is empty.");
+}
+$("catalogue-search").addEventListener("click", async () => {
+  try { await loadCatalogue(generation); } catch (e) { setStatus(e.message); }
 });
