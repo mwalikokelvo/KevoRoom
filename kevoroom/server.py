@@ -24,7 +24,9 @@ TOOLS = ["whoami", "inbox", "post", "claim_task", "heartbeat_claim", "release_cl
          "complete_task", "verify_task", "request_decision", "decide", "presence",
          "adapter_templates", "register_adapter", "checkin", "stale_agents", "digest", "dashboard",
          "github_import_coordination", "github_event", "propose_writeback",
-         "list_writebacks", "decide_writeback", "github_conflicts"]
+         "list_writebacks", "decide_writeback", "github_conflicts",
+         "register_device", "list_devices", "revoke_device", "setup_room_keys",
+         "room_key_wraps", "e2ee_status"]
 
 def dispatch(room, token, method, args):
     args = args or {}
@@ -75,6 +77,12 @@ def dispatch(room, token, method, args):
         "list_writebacks": lambda: room.list_writebacks(actor, args["room"]),
         "decide_writeback": lambda: room.decide_writeback(actor, args["proposal_id"], args.get("approve", True)),
         "github_conflicts": lambda: room.github_conflicts(actor, args["room"]),
+        "register_device": lambda: room.register_device(actor, args["name"], args["public_key"]),
+        "list_devices": lambda: room.list_devices(actor, args.get("agent_id")),
+        "revoke_device": lambda: room.revoke_device(actor, args["device_id"]),
+        "setup_room_keys": lambda: room.setup_room_keys(actor, args["room"], args["key_version"], args["wraps"]),
+        "room_key_wraps": lambda: room.room_key_wraps(actor, args["room"]),
+        "e2ee_status": lambda: room.e2ee_status(actor, args["room"]),
     }
     if method not in fn: raise ValueError(f"unknown method {method}")
     return fn[method]()
