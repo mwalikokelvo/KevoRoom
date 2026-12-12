@@ -1,9 +1,14 @@
 # Automation recipes + visual builder
 
 Owner-only. Recipes are evaluated by scanning room state on
-`automation_tick` (PWA button, API, or MCP tool) — callers cannot fake a
-trigger event. A scheduler calling tick on an interval is deployment wiring,
-UNVERIFIED until a host is chosen.
+`automation_tick` (PWA button, API, or MCP tool). `pr_merged` keys off
+structured GitHub-sync provenance (the merged flag set from a validated
+payload), never evidence free text. Webhook signature verification is still
+UNVERIFIED, so whoever can ingest GitHub events is a trust boundary.
+A scheduler calling tick on an interval is deployment wiring, UNVERIFIED
+until a host is chosen. Enabling a recipe fires on matching historical
+events (rate-limit permitting) — dry-run first to see exactly what would
+fire.
 
 ## Recipe format
 ```json

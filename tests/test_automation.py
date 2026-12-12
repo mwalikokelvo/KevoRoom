@@ -18,12 +18,13 @@ class AutomationTest(unittest.TestCase):
                 "enabled": True}
         base.update(kw); return base
 
-    def merged_task(self):
-        tid = self.room.create_task(self.codex, "ops", "PR #7 thing", "mwalikokelvo/KevoRoom")["task_id"]
-        self.room.db.execute(
-            "UPDATE tasks SET status='In review',evidence=? WHERE id=?",
-            ("UNVERIFIED sync: PR merged https://github.com/mwalikokelvo/KevoRoom/pull/7", tid))
-        self.room.db.commit(); return tid
+    def merged_pr(self, number=7, title="thing"):
+        return self.room.github_event(self.codex, "ops", "pull_request", {
+            "action": "closed",
+            "repository": {"full_name": "mwalikokelvo/KevoRoom"},
+            "pull_request": {"number": number, "title": title, "merged": True,
+                             "html_url": f"https://github.com/mwalikokelvo/KevoRoom/pull/{number}"}},
+            f"delivery-{number}")
 
     def test_forbidden_actions_and_owner_only(self):
         for action in ("approve", "merge", "release", "spend", "decide", "verify_task"):
@@ -43,23 +44,23 @@ class AutomationTest(unittest.TestCase):
                 action_config={"title": "token: abcdefgh12345678"}))
 
     def test_pr_merged_queues_verify_task_once_idempotent(self):
-        self.merged_task()
+        self.merged_pr()
         made = dispatch(self.room, self.owner["token"], "automation_create",
                         {"recipe": self.recipe()})
         self.assertTrue(made["enabled"])
         out = self.room.automation_tick(self.kelvin)
         self.assertEqual(out["results"][0]["runs"][0]["status"], "done")
         titles = [t["title"] for t in self.room.list_tasks(self.kelvin, "ops")]
-        self.assertIn("Verify PR #7 thing", titles)
+        self.assertIn("Verify PR #7: thing", titles)
         out2 = self.room.automation_tick(self.kelvin)
-        self.assertEqual(out2["results"][0]["runs"][0]["status"], "duplicate_skipped")
+        self.assertEqual(out2["results"][0]["runs"], [])  # done events filtered out
         titles2 = [t["title"] for t in self.room.list_tasks(self.kelvin, "ops")]
-        self.assertEqual(titles2.count("Verify PR #7 thing"), 1)
+        self.assertEqual(titles2.count("Verify PR #7: thing"), 1)
         actions = [a["action"] for a in self.room.audit_log(self.kelvin)]
         self.assertIn("automation_run", actions)
 
     def test_dry_run_writes_no_task_or_message(self):
-        self.merged_task()
+        self.merged_pr()
         made = self.room.automation_create(self.kelvin, self.recipe(enabled=False))
         before = len(self.room.list_tasks(self.kelvin, "ops"))
         out = self.room.automation_dry_run(self.kelvin, made["id"])
@@ -100,13 +101,8 @@ class AutomationTest(unittest.TestCase):
         self.assertEqual(needs, ["Approved: Queue next?"])
 
     def test_rate_limit_and_emergency_stop(self):
-        for i in range(3):
-            tid = self.room.create_task(self.codex, "ops", f"PR #{i} x",
-                                        "mwalikokelvo/KevoRoom")["task_id"]
-            self.room.db.execute(
-                "UPDATE tasks SET evidence=? WHERE id=?",
-                (f"UNVERIFIED sync: PR merged https://github.com/x/y/pull/{i}", tid))
-        self.room.db.commit()
+        for i in range(1, 4):
+            self.merged_pr(i, f"x{i}")
         self.room.automation_create(self.kelvin, self.recipe(rate_limit_per_hour=2))
         out = self.room.automation_tick(self.kelvin)
         statuses = [run["status"] for run in out["results"][0]["runs"]]
@@ -160,3 +156,36 @@ class AutomationTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AutomationBlockerRegressionTest(unittest.TestCase):
+    setUp = AutomationTest.setUp
+    recipe = AutomationTest.recipe
+    merged_pr = AutomationTest.merged_pr
+    def test_fake_evidence_cannot_fire_pr_merged(self):
+        tid = self.room.create_task(self.codex, "ops", "Fake merge")["task_id"]
+        self.room.claim_task(self.codex, tid)
+        self.room.complete_task(self.codex, tid, "PR merged trust me")
+        self.room.automation_create(self.kelvin, self.recipe())
+        out = self.room.automation_tick(self.kelvin)
+        self.assertEqual(out["results"][0]["runs"], [])
+
+    def test_more_than_50_events_all_fire_across_ticks(self):
+        for i in range(1, 56):
+            self.merged_pr(i, f"t{i}")
+        self.room.automation_create(self.kelvin, self.recipe(rate_limit_per_hour=60))
+        first = self.room.automation_tick(self.kelvin)
+        self.assertEqual(len(first["results"][0]["runs"]), 50)
+        second = self.room.automation_tick(self.kelvin)
+        self.assertEqual(len(second["results"][0]["runs"]), 5)
+        self.assertTrue(all(r["status"] == "done" for r in second["results"][0]["runs"]))
+
+    def test_action_repo_preserved_on_queued_task(self):
+        self.merged_pr()
+        made = self.room.automation_create(self.kelvin, self.recipe(
+            action_config={"title": "Verify {task}", "repo": "mwalikokelvo/KevoRoom"}))
+        self.assertEqual(made["action_config"]["repo"], "mwalikokelvo/KevoRoom")
+        self.room.automation_tick(self.kelvin)
+        queued = [t for t in self.room.list_tasks(self.kelvin, "ops")
+                  if t["title"].startswith("Verify PR")]
+        self.assertEqual(queued[0]["repo"], "mwalikokelvo/KevoRoom")

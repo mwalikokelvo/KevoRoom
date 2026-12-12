@@ -84,8 +84,8 @@ def validate_recipe(room, actor, recipe):
     default_title = {"queue_task": "Follow up: {task}",
                      "post_digest": "Digest from {recipe}",
                      "notify_needs_kelvin": "Needs Kelvin: {recipe}"}[action]
-    ac = {"title": _text(ac.get("title") or default_title, "title")}
     repo = str(ac.get("repo") or "").strip()
+    ac = {"title": _text(ac.get("title") or default_title, "title")}
     if repo:
         if not re.match(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", repo):
             raise ValueError("action repo must be owner/name")
@@ -124,6 +124,8 @@ def _recipe(room, recipe_id):
 def create_recipe(room, actor, recipe):
     _ensure(room); _owner(room, actor)
     v = validate_recipe(room, actor, recipe)
+    if room.db.execute("SELECT 1 FROM automation_recipes WHERE name=?", (v["name"],)).fetchone():
+        raise ValueError("recipe name already exists")
     rid, now = _id(), _now()
     room.db.execute("INSERT INTO automation_recipes VALUES(?,?,?,?,?,?,?,?,1,?,?,?,?,0)",
                     (rid, v["name"], v["room_id"], v["trigger"], json.dumps(v["trigger_config"]),
@@ -211,22 +213,27 @@ def _events(room, r):
                  {"task": t["title"], "repo": t["repo"] or ""})
                 for t in room.db.execute(
                     "SELECT * FROM tasks WHERE room_id=? AND status='Blocked' AND updated<=? "
-                    "ORDER BY updated LIMIT 50", (r["room_id"], cutoff))]
+                    "ORDER BY updated LIMIT 1000", (r["room_id"], cutoff))]
     if r["trigger"] == "decision_approved":
         return [(f"decision:{d['id']}", {"decision": d["question"], "task": d["question"]})
                 for d in room.db.execute(
                     "SELECT * FROM decisions WHERE room_id=? AND outcome='Approved' "
-                    "AND decided IS NOT NULL ORDER BY decided LIMIT 50", (r["room_id"],))]
-    # pr_merged: merged evidence recorded by GitHub sync on the linked task.
+                    "AND decided IS NOT NULL ORDER BY decided LIMIT 1000", (r["room_id"],))]
+    # pr_merged: structured GitHub-sync provenance only (merged flag set by
+    # handle_github_event from a validated payload), never evidence free text
+    # a builder could copy. Webhook signature verification is still
+    # UNVERIFIED, so ingestion remains a trust boundary (see AUTOMATION.md).
+    from .github_sync import _ensure as _ensure_github; _ensure_github(room)
     out = []
-    for t in room.db.execute(
-            "SELECT * FROM tasks WHERE room_id=? AND evidence LIKE '%PR merged%' "
-            "ORDER BY updated LIMIT 50", (r["room_id"],)):
-        if tc.get("repo") and (t["repo"] or "").lower() != tc["repo"]:
+    for e in room.db.execute(
+            "SELECT e.*,t.title AS task_title FROM github_events e "
+            "LEFT JOIN tasks t ON t.id=e.task_id "
+            "WHERE e.room_id=? AND e.merged=1 ORDER BY e.created LIMIT 1000",
+            (r["room_id"],)):
+        if tc.get("repo") and e["repo"].lower() != tc["repo"]:
             continue
-        digest = hashlib.sha256((t["evidence"] or "").encode()).hexdigest()[:12]
-        out.append((f"pr_merged:{t['id']}:{digest}",
-                    {"task": t["title"], "repo": t["repo"] or ""}))
+        out.append((f"pr_merged:{e['repo']}:{e['delivery_id']}",
+                    {"task": e["task_title"] or e["summary"], "repo": e["repo"]}))
     return out
 
 def _render(template, ctx, r, room_name):
@@ -245,6 +252,7 @@ def _act(room, actor, r, ctx):
         body = f"{title}\n{room.digest(actor)['summary']}"
         return room.post_message(actor, rm["id"], body, "digest")
     # notify_needs_kelvin: a Needs Kelvin task Kelvin sees on the PWA home.
+    room._require_active(actor, rm); room._require_member(actor, rm, write=True)
     tid = _id()
     room.db.execute("INSERT INTO tasks VALUES(?,?,?,?,?,NULL,0,NULL,NULL,?,?)",
                     (tid, rm["id"], title, ac.get("repo", ""), "Needs Kelvin", _now(), _now()))
@@ -253,12 +261,15 @@ def _act(room, actor, r, ctx):
 def _run_recipe(room, actor, r, dry_run=False):
     rm = room._room(r["room_id"])
     results = []
+    processed = 0
     for event_key, ctx in _events(room, r):
+        if processed >= 50: break
         done = room.db.execute(
             "SELECT 1 FROM automation_runs WHERE recipe_id=? AND event_key=? "
             "AND dry_run=0 AND status='done'", (r["id"], event_key)).fetchone()
         if done and not dry_run:
-            results.append({"event_key": event_key, "status": "duplicate_skipped"}); continue
+            continue  # done events never consume the per-tick cap
+        processed += 1
         if dry_run:
             detail = f"would {r['action']} in {rm['name']} for {event_key}"
             status = "dry_run"
@@ -274,6 +285,12 @@ def _run_recipe(room, actor, r, dry_run=False):
                     detail, status = json.dumps(out)[:500], "done"
                 except Exception as e:  # recorded, never silently swallowed
                     detail, status = str(e)[:500], "failed"
+        if status == "rate_limited" and room.db.execute(
+                "SELECT 1 FROM automation_runs WHERE recipe_id=? AND event_key=? "
+                "AND status='rate_limited' AND created>=?",
+                (r["id"], event_key, _now() - 3600)).fetchone():
+            results.append({"event_key": event_key, "status": status, "detail": detail})
+            continue
         room.db.execute("INSERT INTO automation_runs VALUES(?,?,?,?,?,?,?,?,?)",
                         (_id(), r["id"], r["version"], r["trigger"], event_key,
                          1 if dry_run else 0, status, detail, _now()))
@@ -287,8 +304,15 @@ def _run_recipe(room, actor, r, dry_run=False):
     return {"recipe": r["name"], "version": r["version"], "dry_run": dry_run, "runs": results}
 
 def dry_run_recipe(room, actor, recipe_id):
-    _ensure(room); _owner(room, actor)
-    return _run_recipe(room, actor, _recipe(room, recipe_id), dry_run=True)
+    _ensure(room); owner = _owner(room, actor)
+    r = _recipe(room, recipe_id); rm = room._room(r["room_id"])
+    g = room.db.execute("SELECT value FROM settings WHERE key='global_paused'").fetchone()
+    paused = bool((g and g[0] == "1") or owner["paused"] or rm["paused"])
+    out = _run_recipe(room, actor, r, dry_run=True)
+    out["paused"] = paused
+    if paused:
+        out["note"] = "emergency stop on: a real tick would not run these"
+    return out
 
 def automation_tick(room, actor):
     """Evaluate every enabled recipe once. Emergency stop wins: a paused
