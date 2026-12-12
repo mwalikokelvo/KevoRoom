@@ -4,7 +4,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from .core import Room
 
 TOOLS = ["whoami", "inbox", "post", "claim_task", "heartbeat_claim", "release_claim",
-         "complete_task", "verify_task", "request_decision", "decide", "presence"]
+         "complete_task", "verify_task", "request_decision", "decide", "presence",
+         "adapter_templates", "register_adapter", "checkin", "stale_agents", "digest"]
 
 def dispatch(room, token, method, args):
     args = args or {}
@@ -42,6 +43,12 @@ def dispatch(room, token, method, args):
         "allowance": lambda: room.allowance(actor),
         "validate_marketplace_manifest": lambda: Room.validate_marketplace_manifest(args),
         "validate_automation_recipe": lambda: Room.validate_automation_recipe(args),
+        "adapter_templates": lambda: __import__("kevoroom.adapters", fromlist=["all_templates"]).all_templates(),
+        "register_adapter": lambda: room.register_adapter(actor, args["partner"], args.get("adapter_version", "1.0.0"),
+                                    args.get("room_api_versions"), args.get("capabilities"), args.get("schedule_minutes", 60)),
+        "checkin": lambda: room.checkin(actor),
+        "stale_agents": lambda: room.stale_agents(actor),
+        "digest": lambda: room.digest(actor),
     }
     if method not in fn: raise ValueError(f"unknown method {method}")
     return fn[method]()

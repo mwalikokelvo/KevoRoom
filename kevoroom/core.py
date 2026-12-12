@@ -40,6 +40,9 @@ CREATE TABLE IF NOT EXISTS decisions(id TEXT PRIMARY KEY, room_id TEXT, question
 CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY AUTOINCREMENT, agent_id TEXT,
  action TEXT, detail TEXT, created INTEGER);
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS adapters(agent_id TEXT PRIMARY KEY, partner TEXT,
+ adapter_version TEXT, api_versions TEXT, capabilities TEXT, schedule_minutes INTEGER,
+ status TEXT, last_checkin INTEGER DEFAULT 0, updated INTEGER);
 """
 
 class Room:
@@ -284,11 +287,123 @@ class Room:
         self.db.execute("UPDATE decisions SET supersedes=? WHERE id=?", (decision_id, new["decision_id"]))
         self.db.commit(); return new
 
+    # -- partner adapters / check-in / digest -------------------------------
+    def register_adapter(self, actor, partner, adapter_version="1.0.0",
+                         room_api_versions=None, capabilities=None, schedule_minutes=60):
+        from .adapters import PARTNERS, negotiate
+        agent = self._agent(actor["id"]); self._require_active(agent)
+        if partner not in PARTNERS: raise ValueError(f"unknown partner {partner}")
+        if agent["name"] != partner and not agent["name"].startswith((partner + "-", partner + "_")):
+            raise PermissionError("partner must match agent identity (no impersonation)")
+        _scan(partner, str(adapter_version), json.dumps(capabilities or []),
+              json.dumps(room_api_versions or []))
+        template = PARTNERS[partner]
+        _scan(str(schedule_minutes))
+        schedule_minutes = max(5, min(int(schedule_minutes), template["schedule_minutes"]))
+        neg = negotiate(room_api_versions or [], capabilities or [])
+        # Granted = requested n template n owner-granted agent capabilities.
+        # Negotiation can never self-grant privilege; incompatible grants none.
+        allowed = set(template["capabilities"]) & set(json.loads(agent["capabilities"] or "[]"))
+        granted = [c for c in neg["granted_capabilities"] if c in allowed] if neg["compatible"] else []
+        neg = {**neg, "granted_capabilities": granted,
+               "degraded_capabilities": sorted(set(capabilities or []) - set(granted))}
+        if neg["compatible"] and neg["degraded_capabilities"]: neg["status"] = "degraded"
+        prev = self._adapter(actor["id"])
+        last_checkin = prev["last_checkin"] if prev else 0  # re-register never resets stale clock
+        self.db.execute(
+            "INSERT OR REPLACE INTO adapters VALUES(?,?,?,?,?,?,?,?,?)",
+            (actor["id"], partner, str(adapter_version), json.dumps(room_api_versions or []),
+             json.dumps(granted), schedule_minutes, neg["status"], last_checkin, _now()))
+        self.db.commit(); self._audit(actor["id"], "register_adapter", f"{partner}:{neg['status']}")
+        return {"partner": partner, "adapter_version": str(adapter_version),
+                "schedule_minutes": schedule_minutes, **neg}
+    def _adapter(self, agent_id):
+        r = self.db.execute("SELECT * FROM adapters WHERE agent_id=?", (agent_id,)).fetchone()
+        return dict(r) if r else None
+    def stale_agents(self, actor=None):
+        """Agents silent past 2x check-in schedule, with creation grace."""
+        if actor is not None: self._require_active(actor)  # paused agents get heartbeat only
+        out = []
+        for r in self.db.execute(
+                "SELECT a.id,a.name,a.role,a.paused,a.revoked,a.last_heartbeat,a.created,"
+                "ad.partner,ad.schedule_minutes,ad.status,ad.last_checkin "
+                "FROM agents a LEFT JOIN adapters ad ON ad.agent_id=a.id"):
+            d = dict(r)
+            if d["revoked"] or d["paused"] or d["role"] == "owner": continue
+            limit = (d["schedule_minutes"] * 60 * 2) if d["schedule_minutes"] else 600
+            last = d["last_checkin"] if d["schedule_minutes"] else d["last_heartbeat"]
+            d["never_checked_in"] = not last
+            reference = last or d["created"]
+            d["stale"] = _now() - reference > limit
+            if d["stale"]: out.append(d)
+        return out
+    def checkin(self, actor):
+        """Scheduled check-in contract: heartbeat always; inbox unless paused."""
+        agent = self._agent(actor["id"])
+        if agent["revoked"]: raise PermissionError("agent revoked")
+        self.heartbeat(actor)
+        ad = self._adapter(actor["id"])
+        if ad and ad["status"] == "incompatible":
+            raise PermissionError("adapter incompatible with room API; update adapter")
+        if ad:
+            self.db.execute("UPDATE adapters SET last_checkin=? WHERE agent_id=?", (_now(), actor["id"]))
+            self.db.commit(); ad = self._adapter(actor["id"])
+        paused = self._paused(agent)
+        result = {"ok": True, "at": _now(), "paused": paused,
+                  "adapter": None if paused else ad,
+                  "stale_agents": [] if paused else self.stale_agents(actor),
+                  "next_checkin_minutes": ad["schedule_minutes"] if ad else None,
+                  "inbox": {"mentions": [], "decisions": [], "queued_tasks": []}}
+        if not paused: result["inbox"] = self.inbox(actor)
+        self._audit(actor["id"], "checkin", "paused" if paused else "active")
+        return result
+    def digest(self, actor):
+        """Bot 8 digest from room state. Owner or owner-granted digest cap only;
+        non-owner sees only rooms they are a member of."""
+        agent = self._agent(actor["id"]); self._require_active(agent)
+        caps = set(json.loads(agent["capabilities"] or "[]"))  # agent caps only, never adapter self-grant
+        if agent["role"] != "owner" and "digest" not in caps:
+            raise PermissionError("digest requires owner or digest capability")
+        member_filter = "" if agent["role"] == "owner" else \
+            " AND EXISTS (SELECT 1 FROM members mb WHERE mb.room_id=rm.id AND mb.agent_id=?)"
+        mp = () if agent["role"] == "owner" else (actor["id"],)
+        def tasks(statuses, extra="", params=()):
+            q = ",".join("?" * len(statuses))
+            rows = [dict(r) for r in self.db.execute(
+                f"SELECT t.*,rm.name AS room FROM tasks t JOIN rooms rm ON rm.id=t.room_id "
+                f"WHERE t.status IN ({q}){member_filter}{extra} ORDER BY t.updated DESC LIMIT 50",
+                (*statuses, *mp, *params))]
+            count = self.db.execute(
+                f"SELECT COUNT(*) FROM tasks t JOIN rooms rm ON rm.id=t.room_id "
+                f"WHERE t.status IN ({q}){member_filter}{extra}",
+                (*statuses, *mp, *params)).fetchone()[0]
+            return rows, count
+        needs = [dict(r) for r in self.db.execute(
+            f"SELECT d.*,rm.name AS room FROM decisions d JOIN rooms rm ON rm.id=d.room_id "
+            f"WHERE d.outcome IS NULL{member_filter} ORDER BY d.created LIMIT 50", mp)]
+        needs_count = self.db.execute(
+            f"SELECT COUNT(*) FROM decisions d JOIN rooms rm ON rm.id=d.room_id "
+            f"WHERE d.outcome IS NULL{member_filter}", mp).fetchone()[0]
+        blocked, blocked_n = tasks(["Blocked"])
+        inflight, inflight_n = tasks(["Claimed", "In flight", "In review"])
+        queued, queued_n = tasks(["Proposed", "Queued"])
+        needs_tasks, needs_tasks_n = tasks(["Needs Kelvin"])
+        done, done_n = tasks(["Done"], " AND t.updated>=?", (_now() - 86400,))
+        stale = self.stale_agents(actor)
+        summary = (f"Needs Kelvin: {needs_count + needs_tasks_n} · Blocked: {blocked_n} · "
+                   f"In flight: {inflight_n} · Queued: {queued_n} · Done (24h): {done_n} · "
+                   f"Stale agents: {len(stale)}")
+        self._audit(actor["id"], "digest", summary)
+        return {"generated_at": _now(), "summary": summary,
+                "needs_kelvin": needs, "needs_kelvin_tasks": needs_tasks,
+                "blocked": blocked, "in_flight": inflight, "queued": queued,
+                "done_24h": done, "stale_agents": stale, "presence": self.presence(actor)}
+
     # -- export / audit / allowance -------------------------------------------
     def export(self, actor):
         if actor["role"] != "owner": raise PermissionError("owner only")
         out = {}
-        for table in ("rooms", "members", "messages", "tasks", "decisions", "audit"):
+        for table in ("rooms", "members", "messages", "tasks", "decisions", "audit", "adapters"):
             out[table] = [dict(r) for r in self.db.execute(f"SELECT * FROM {table}")]
         out["agents"] = [dict(r) for r in self.db.execute(
             "SELECT id,name,role,capabilities,paused,revoked,last_heartbeat,created FROM agents")]
