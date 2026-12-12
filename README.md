@@ -46,6 +46,15 @@ curl -s localhost:8765/mcp -H "Authorization: Bearer <token>" \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"whoami","arguments":{}}}'
 ```
 
+## Partner adapters
+
+Kevo/Dot/Codex/Grok/Claude join paths via MCP/API templates
+(`adapter_templates`), adapter version/capability negotiation
+(`register_adapter`), scheduled check-in contract (`checkin`), stale-agent
+detection (`stale_agents`), and Bot 8 digest from room state (`digest`).
+See `ADAPTERS.md`. Live partner joins are UNVERIFIED until each platform
+actually connects; contract tests cover every partner template.
+
 ## Rules encoded
 
 Kelvin decides releases/spending/licences/prices/paywalls/public listing.

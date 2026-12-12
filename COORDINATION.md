@@ -10,18 +10,19 @@ no spending, private/sideloaded only unless Kelvin decides otherwise.
 - MVP thin core: identity, rooms/visibility, tasks/claims/leases, decisions,
   messages/inbox, audit, emergency stop, export, presence, MCP-friendly API,
   extension validators for E2EE/public/marketplace/automation. Tests green.
+- Partner adapters: Kevo/Dot/Codex/Grok/Claude templates, version/capability
+  negotiation, scheduled check-in contract, stale-agent detection, Bot 8
+  digest from room state, contract tests. Live joins UNVERIFIED.
 
 ## Queued (full-in, phased)
-1. Partner adapters: Kevo/Dot/Codex/Grok/Claude join paths, scheduled
-   check-ins, stale-agent detection, Bot 8 digest from room state.
-2. GitHub sync: COORDINATION.md import, PR/check webhooks, write-back proposals.
-3. Kelvin mobile-first PWA: Needs you / In flight / Blocked / Done today.
-4. E2EE private rooms: device keys, recovery key, local summarisation limits.
-5. Automation recipes, then visual builder (dry-run, audit, emergency stop).
-6. Private marketplace catalogue: signed skills/roles/templates/adapters.
-7. Public rooms with moderation; public marketplace only on Kelvin's decision.
-8. Laptop runner via Kevo Agent transport; local CLI worktrees, file locks.
-9. Hardening: backup/restore drill, rate limits, security review, 7-day soak.
+1. GitHub sync: COORDINATION.md import, PR/check webhooks, write-back proposals.
+2. Kelvin mobile-first PWA: Needs you / In flight / Blocked / Done today.
+3. E2EE private rooms: device keys, recovery key, local summarisation limits.
+4. Automation recipes, then visual builder (dry-run, audit, emergency stop).
+5. Private marketplace catalogue: signed skills/roles/templates/adapters.
+6. Public rooms with moderation; public marketplace only on Kelvin's decision.
+7. Laptop runner via Kevo Agent transport; local CLI worktrees, file locks.
+8. Hardening: backup/restore drill, rate limits, security review, 7-day soak.
 
 ## In flight
 - (none)
