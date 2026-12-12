@@ -147,6 +147,9 @@ class Room:
 
     # -- emergency stop ----------------------------------------------------
     def set_pause(self, actor, scope, target_id=None, paused=True):
+        with self.lock:
+            return self._set_pause(actor, scope, target_id, paused)
+    def _set_pause(self, actor, scope, target_id=None, paused=True):
         if actor["role"] != "owner": raise PermissionError("owner only")
         v = 1 if paused else 0
         if scope == "global":
@@ -231,7 +234,8 @@ class Room:
     @staticmethod
     def _b64_len(text, lo, hi, field):
         import base64 as _b64
-        try: raw = _b64.b64decode(str(text).encode(), validate=True)
+        if not isinstance(text, str): raise ValueError(f"envelope {field} must be base64")
+        try: raw = _b64.b64decode(text.encode(), validate=True)
         except Exception: raise ValueError(f"envelope {field} must be base64")
         if not lo <= len(raw) <= hi: raise ValueError(f"envelope {field} bad length")
         return raw
@@ -334,6 +338,9 @@ class Room:
             "(SELECT room_id FROM members WHERE agent_id=?)", (dev["agent_id"],))]
         return {"ok": True, "rotation_pending_rooms": pending}
     def setup_room_keys(self, actor, room_id, key_version, wraps):
+        with self.lock:
+            return self._setup_room_keys(actor, room_id, key_version, wraps)
+    def _setup_room_keys(self, actor, room_id, key_version, wraps):
         """Store client-wrapped room keys (setup or rotation). Server-blind:
         wraps are ciphertext; rotation = higher key_version, active devices
         of current members plus a recovery wrap. Old versions stay stored so
@@ -369,7 +376,8 @@ class Room:
                     recovery += 1; device_id = ""
                 else:
                     device_id = w.get("device_id")
-                    if not device_id: raise ValueError("device wrap requires device_id")
+                    if not isinstance(device_id, str) or not device_id:
+                        raise ValueError("device wrap requires device_id")
                     if device_id not in expected:
                         raise PermissionError("wrap target must be an active device of a room member")
                 if (kind, device_id) in seen: raise ValueError("duplicate wrap target")

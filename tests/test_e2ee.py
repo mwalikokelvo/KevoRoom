@@ -262,3 +262,40 @@ class ReReviewRegressionTest(unittest.TestCase):
         [t.start() for t in threads]; [t.join() for t in threads]
         self.assertEqual(results.count("ok"), 1)
         self.assertEqual(len(self.r.list_messages(self.kelvin, "priv")), 1)
+
+
+@unittest.skipUnless(HAVE_CRYPTO, "cryptography not installed (requirements-e2ee.txt)")
+class SetupLockRegressionTest(ReReviewRegressionTest):
+    def test_concurrent_setup_vs_revoke_never_clears_pending(self):
+        import threading
+        for _ in range(10):
+            r = Room(":memory:")
+            k = r.register_agent("kelvin", "owner"); kelvin = r.auth(k["token"])
+            c = r.register_agent("codex", "builder"); codex = r.auth(c["token"])
+            kkey, ckey = e2ee.generate_device_key(), e2ee.generate_device_key()
+            kdev = r.register_device(kelvin, "phone", kkey["public_key"])
+            cdev = r.register_device(codex, "laptop", ckey["public_key"])
+            room = r.create_room(codex, "priv", e2ee=True)  # codex is creator
+            r.add_member(codex, "priv", kelvin["id"])
+            rec, rk = e2ee.generate_recovery_key(), e2ee.generate_room_key()
+            wraps = [{"kind": "device", "device_id": d["id"],
+                      "envelope": e2ee.wrap_room_key(
+                          rk, key["public_key"],
+                          e2ee.room_key_context(room["room_id"], 1, d["id"]))}
+                     for d, key in [(kdev, kkey), (cdev, ckey)]]
+            wraps.append({"kind": "recovery",
+                          "envelope": e2ee.wrap_with_recovery(
+                              rk, rec, e2ee.room_key_context(room["room_id"], 1, "recovery"))})
+            errors = []
+            def setup():
+                try: r.setup_room_keys(codex, "priv", 1, wraps)
+                except Exception as e: errors.append(e)
+            def revoke():
+                try: r.revoke_agent(kelvin, c["agent_id"])
+                except Exception as e: errors.append(e)
+            ts = [threading.Thread(target=setup), threading.Thread(target=revoke)]
+            [t.start() for t in ts]; [t.join() for t in ts]
+            # Whichever wins, revocation must leave rotation pending and no
+            # sqlite interface errors may leak.
+            self.assertTrue(r.e2ee_status(kelvin, "priv")["key_pending"])
+            self.assertFalse(any("InterfaceError" in type(e).__name__ for e in errors))
