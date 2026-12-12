@@ -189,3 +189,37 @@ class AutomationBlockerRegressionTest(unittest.TestCase):
         queued = [t for t in self.room.list_tasks(self.kelvin, "ops")
                   if t["title"].startswith("Verify PR")]
         self.assertEqual(queued[0]["repo"], "mwalikokelvo/KevoRoom")
+
+class AutomationRound2RegressionTest(unittest.TestCase):
+    setUp = AutomationTest.setUp
+    recipe = AutomationTest.recipe
+    merged_pr = AutomationTest.merged_pr
+
+    def test_redelivery_same_pr_dedupes(self):
+        self.merged_pr(7)
+        # Same PR, new delivery id (GitHub redelivery / poll + webhook).
+        self.room.github_event(self.codex, "ops", "pull_request", {
+            "action": "closed", "repository": {"full_name": "mwalikokelvo/KevoRoom"},
+            "pull_request": {"number": 7, "title": "thing", "merged": True,
+                             "html_url": "https://github.com/mwalikokelvo/KevoRoom/pull/7"}},
+            "delivery-7-again")
+        self.room.automation_create(self.kelvin, self.recipe())
+        out = self.room.automation_tick(self.kelvin)
+        self.assertEqual(len(out["results"][0]["runs"]), 1)
+
+    def test_dry_run_skips_done_events(self):
+        self.merged_pr(7)
+        made = self.room.automation_create(self.kelvin, self.recipe())
+        self.room.automation_tick(self.kelvin)
+        out = self.room.automation_dry_run(self.kelvin, made["id"])
+        self.assertEqual(out["runs"], [])
+
+    def test_merged_must_be_strict_bool(self):
+        self.room.github_event(self.codex, "ops", "pull_request", {
+            "action": "closed", "repository": {"full_name": "mwalikokelvo/KevoRoom"},
+            "pull_request": {"number": 9, "title": "x", "merged": "false",
+                             "html_url": "https://github.com/mwalikokelvo/KevoRoom/pull/9"}},
+            "delivery-9")
+        self.room.automation_create(self.kelvin, self.recipe())
+        out = self.room.automation_tick(self.kelvin)
+        self.assertEqual(out["results"][0]["runs"], [])

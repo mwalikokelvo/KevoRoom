@@ -258,7 +258,7 @@ def handle_github_event(room, actor, room_id, event_type, payload, delivery_id, 
             return {"ok": True, "duplicate": False, "task_id": None,
                     "summary": summary, "provenance": provenance}
         task = room._task(task_id)
-        if action == "closed" and pr.get("merged"):
+        if action == "closed" and pr.get("merged") is True:
             merged = 1
             status, evidence = "In review", f"UNVERIFIED sync: PR merged {url} (awaiting independent verification)"
         elif action == "closed":

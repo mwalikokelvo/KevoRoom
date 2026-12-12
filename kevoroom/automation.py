@@ -75,7 +75,7 @@ def validate_recipe(room, actor, recipe):
     elif trigger == "pr_merged":
         if set(tc) - {"repo"}: raise ValueError("pr_merged config: repo only")
         repo = str(tc.get("repo") or "").strip().lower()
-        if repo and not re.match(r"^[a-z0-9_.-]+/[a-z0-9_.-]+$", repo):
+        if repo and (".." in repo or not re.match(r"^[a-z0-9_.-]+/[a-z0-9_.-]+$", repo)):
             raise ValueError("repo must be owner/name")
         _scan(repo); tc = {"repo": repo} if repo else {}
     else:
@@ -87,7 +87,7 @@ def validate_recipe(room, actor, recipe):
     repo = str(ac.get("repo") or "").strip()
     ac = {"title": _text(ac.get("title") or default_title, "title")}
     if repo:
-        if not re.match(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", repo):
+        if ".." in repo or not re.match(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", repo):
             raise ValueError("action repo must be owner/name")
         _scan(repo); ac["repo"] = repo
     rm = room._room(recipe.get("room") or "")
@@ -141,6 +141,9 @@ def update_recipe(room, actor, recipe_id, recipe):
     """New version; previous snapshot kept for rollback."""
     _ensure(room); _owner(room, actor); old = _recipe(room, recipe_id)
     v = validate_recipe(room, actor, recipe)
+    if room.db.execute("SELECT 1 FROM automation_recipes WHERE name=? AND id!=?",
+                       (v["name"], old["id"])).fetchone():
+        raise ValueError("recipe name already exists")
     version = old["version"] + 1
     room.db.execute(
         "UPDATE automation_recipes SET name=?,room_id=?,trigger=?,trigger_config=?,"
@@ -167,6 +170,9 @@ def rollback_recipe(room, actor, recipe_id, version):
         "trigger_config": snap["trigger_config"], "action": snap["action"],
         "action_config": snap["action_config"],
         "rate_limit_per_hour": snap["rate_limit"], "enabled": snap["enabled"]})
+    if room.db.execute("SELECT 1 FROM automation_recipes WHERE name=? AND id!=?",
+                       (v["name"], cur["id"])).fetchone():
+        raise ValueError("recipe name already exists")
     new_version = cur["version"] + 1
     room.db.execute(
         "UPDATE automation_recipes SET name=?,room_id=?,trigger=?,trigger_config=?,"
@@ -202,39 +208,43 @@ def list_recipes(room, actor):
     return out
 
 def _events(room, r):
-    """(event_key, context) pairs from current state. Idempotent by key."""
+    """Yield (event_key, context) from current state, lazily and without a
+    pre-filter LIMIT: done/repo filtering happens as we scan, so no number
+    of historical events can stall newer ones. Idempotent by key."""
     tc, now = json.loads(r["trigger_config"]), _now()
     if r["trigger"] == "schedule":
-        bucket = now // (tc["interval_minutes"] * 60)
-        return [(f"schedule:{bucket}", {})]
+        yield (f"schedule:{now // (tc['interval_minutes'] * 60)}", {})
+        return
     if r["trigger"] == "blocker_stale":
         cutoff = now - tc["stale_hours"] * 3600
-        return [(f"blocker:{t['id']}:{t['updated']}",
-                 {"task": t["title"], "repo": t["repo"] or ""})
-                for t in room.db.execute(
-                    "SELECT * FROM tasks WHERE room_id=? AND status='Blocked' AND updated<=? "
-                    "ORDER BY updated LIMIT 1000", (r["room_id"], cutoff))]
+        for t in room.db.execute(
+                "SELECT * FROM tasks WHERE room_id=? AND status='Blocked' AND updated<=? "
+                "ORDER BY updated", (r["room_id"], cutoff)):
+            yield (f"blocker:{t['id']}:{t['updated']}",
+                   {"task": t["title"], "repo": t["repo"] or ""})
+        return
     if r["trigger"] == "decision_approved":
-        return [(f"decision:{d['id']}", {"decision": d["question"], "task": d["question"]})
-                for d in room.db.execute(
-                    "SELECT * FROM decisions WHERE room_id=? AND outcome='Approved' "
-                    "AND decided IS NOT NULL ORDER BY decided LIMIT 1000", (r["room_id"],))]
+        for d in room.db.execute(
+                "SELECT * FROM decisions WHERE room_id=? AND outcome='Approved' "
+                "AND decided IS NOT NULL ORDER BY decided", (r["room_id"],)):
+            yield (f"decision:{d['id']}", {"decision": d["question"], "task": d["question"]})
+        return
     # pr_merged: structured GitHub-sync provenance only (merged flag set by
     # handle_github_event from a validated payload), never evidence free text
     # a builder could copy. Webhook signature verification is still
     # UNVERIFIED, so ingestion remains a trust boundary (see AUTOMATION.md).
+    # Keyed by PR identity, so redelivery under a new delivery_id dedupes.
     from .github_sync import _ensure as _ensure_github; _ensure_github(room)
-    out = []
     for e in room.db.execute(
             "SELECT e.*,t.title AS task_title FROM github_events e "
             "LEFT JOIN tasks t ON t.id=e.task_id "
-            "WHERE e.room_id=? AND e.merged=1 ORDER BY e.created LIMIT 1000",
-            (r["room_id"],)):
+            "WHERE e.room_id=? AND e.merged=1 ORDER BY e.created", (r["room_id"],)):
         if tc.get("repo") and e["repo"].lower() != tc["repo"]:
             continue
-        out.append((f"pr_merged:{e['repo']}:{e['delivery_id']}",
-                    {"task": e["task_title"] or e["summary"], "repo": e["repo"]}))
-    return out
+        m = re.search(r"/pull/(\d+)$", e["provenance"] or "")
+        pr_key = m.group(1) if m else e["delivery_id"]
+        yield (f"pr_merged:{e['repo']}:{pr_key}",
+               {"task": e["task_title"] or e["summary"], "repo": e["repo"]})
 
 def _render(template, ctx, r, room_name):
     values = {"repo": "", "task": "", "decision": "", "recipe": r["name"], "room": room_name}
@@ -267,8 +277,8 @@ def _run_recipe(room, actor, r, dry_run=False):
         done = room.db.execute(
             "SELECT 1 FROM automation_runs WHERE recipe_id=? AND event_key=? "
             "AND dry_run=0 AND status='done'", (r["id"], event_key)).fetchone()
-        if done and not dry_run:
-            continue  # done events never consume the per-tick cap
+        if done:
+            continue  # done events never consume the cap or pollute dry-run
         processed += 1
         if dry_run:
             detail = f"would {r['action']} in {rm['name']} for {event_key}"
