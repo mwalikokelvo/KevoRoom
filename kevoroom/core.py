@@ -399,11 +399,36 @@ class Room:
                 "blocked": blocked, "in_flight": inflight, "queued": queued,
                 "done_24h": done, "stale_agents": stale, "presence": self.presence(actor)}
 
+    # -- GitHub sync (see github_sync.py; proposals only, never main) --------
+    def github_import_coordination(self, actor, room_id, repo, markdown, ref="main"):
+        from .github_sync import import_coordination
+        return import_coordination(self, actor, room_id, repo, markdown, ref)
+    def github_event(self, actor, room_id, event_type, payload, delivery_id):
+        from .github_sync import handle_github_event
+        return handle_github_event(self, actor, room_id, event_type, payload, delivery_id)
+    def github_poll(self, actor, room_id, repo, fetcher):
+        from .github_sync import poll_github
+        return poll_github(self, actor, room_id, repo, fetcher)
+    def propose_writeback(self, actor, room_id, repo, title, patch, kind="coordination"):
+        from .github_sync import propose_writeback
+        return propose_writeback(self, actor, room_id, repo, title, patch, kind)
+    def list_writebacks(self, actor, room_id):
+        from .github_sync import list_writebacks
+        return list_writebacks(self, actor, room_id)
+    def decide_writeback(self, actor, proposal_id, approve=True):
+        from .github_sync import decide_writeback
+        return decide_writeback(self, actor, proposal_id, approve)
+    def github_conflicts(self, actor, room_id):
+        from .github_sync import list_conflicts
+        return list_conflicts(self, actor, room_id)
+
     # -- export / audit / allowance -------------------------------------------
     def export(self, actor):
         if actor["role"] != "owner": raise PermissionError("owner only")
+        from .github_sync import _ensure; _ensure(self)
         out = {}
-        for table in ("rooms", "members", "messages", "tasks", "decisions", "audit", "adapters"):
+        for table in ("rooms", "members", "messages", "tasks", "decisions", "audit", "adapters",
+                      "sync_items", "github_events", "writeback_proposals", "sync_conflicts"):
             out[table] = [dict(r) for r in self.db.execute(f"SELECT * FROM {table}")]
         out["agents"] = [dict(r) for r in self.db.execute(
             "SELECT id,name,role,capabilities,paused,revoked,last_heartbeat,created FROM agents")]

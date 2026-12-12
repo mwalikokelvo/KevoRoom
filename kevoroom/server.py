@@ -5,7 +5,9 @@ from .core import Room
 
 TOOLS = ["whoami", "inbox", "post", "claim_task", "heartbeat_claim", "release_claim",
          "complete_task", "verify_task", "request_decision", "decide", "presence",
-         "adapter_templates", "register_adapter", "checkin", "stale_agents", "digest"]
+         "adapter_templates", "register_adapter", "checkin", "stale_agents", "digest",
+         "github_import_coordination", "github_event", "propose_writeback",
+         "list_writebacks", "decide_writeback", "github_conflicts"]
 
 def dispatch(room, token, method, args):
     args = args or {}
@@ -49,6 +51,12 @@ def dispatch(room, token, method, args):
         "checkin": lambda: room.checkin(actor),
         "stale_agents": lambda: room.stale_agents(actor),
         "digest": lambda: room.digest(actor),
+        "github_import_coordination": lambda: room.github_import_coordination(actor, args["room"], args["repo"], args["markdown"], args.get("ref", "main")),
+        "github_event": lambda: room.github_event(actor, args["room"], args["event_type"], args["payload"], args["delivery_id"]),
+        "propose_writeback": lambda: room.propose_writeback(actor, args["room"], args["repo"], args["title"], args["patch"], args.get("kind", "coordination")),
+        "list_writebacks": lambda: room.list_writebacks(actor, args["room"]),
+        "decide_writeback": lambda: room.decide_writeback(actor, args["proposal_id"], args.get("approve", True)),
+        "github_conflicts": lambda: room.github_conflicts(actor, args["room"]),
     }
     if method not in fn: raise ValueError(f"unknown method {method}")
     return fn[method]()

@@ -1,0 +1,130 @@
+import unittest
+from kevoroom.core import Room
+from kevoroom.github_sync import parse_coordination
+from kevoroom.server import dispatch
+
+MD = """# COORDINATION
+## Queued (full-in, phased)
+1. GitHub sync: import and webhooks.
+2. Kelvin PWA.
+## In flight
+- Partner adapters.
+## Done recently
+- MVP thin core.
+## Human-only
+- Releases and spending.
+## Notes
+- Not imported.
+"""
+
+def pr_payload(action="opened", merged=False, number=7, title="GitHub sync"):
+    return {"action": action,
+            "repository": {"full_name": "mwalikokelvo/KevoRoom"},
+            "pull_request": {"number": number, "title": title, "merged": merged,
+                             "html_url": f"https://github.com/mwalikokelvo/KevoRoom/pull/{number}"}}
+
+class GitHubSyncTest(unittest.TestCase):
+    def setUp(self):
+        self.room = Room(":memory:")
+        o = self.room.register_agent("kelvin", "owner", [])
+        self.owner = self.room.auth(o["token"]); self.otok = o["token"]
+        self.rm = self.room.create_room(self.owner, "ops")["room_id"]
+
+    def test_parse_sections(self):
+        items = parse_coordination(MD)
+        self.assertEqual([i["status"] for i in items],
+                         ["Queued", "Queued", "In flight", "Done", None])
+        self.assertNotIn("Not imported.", [i["title"] for i in items])
+
+    def test_import_tasks_decision_provenance_idempotent(self):
+        r = self.room.github_import_coordination(self.owner, self.rm, "mwalikokelvo/KevoRoom", MD)
+        self.assertEqual((r["created"], r["conflicts"]), (5, []))
+        tasks = {t["title"]: t for t in self.room.list_tasks(self.owner, self.rm)}
+        self.assertEqual(tasks["Kelvin PWA."]["status"], "Queued")
+        self.assertIn("github.com/mwalikokelvo/KevoRoom/blob/main/COORDINATION.md",
+                      tasks["Kelvin PWA."]["evidence"])
+        self.assertEqual(len(self.room.inbox(self.owner)["decisions"]), 1)
+        again = self.room.github_import_coordination(self.owner, self.rm, "mwalikokelvo/KevoRoom", MD)
+        self.assertEqual((again["created"], again["skipped"]), (0, 5))
+
+    def test_import_moves_status_and_protects_claimed(self):
+        self.room.github_import_coordination(self.owner, self.rm, "o/r", MD)
+        moved = MD.replace("2. Kelvin PWA.", "").replace(
+            "## Done recently", "## Done recently\n- Kelvin PWA.")
+        r = self.room.github_import_coordination(self.owner, self.rm, "o/r", moved)
+        self.assertEqual(r["updated"], 1)
+        # Claimed local work is never overwritten by a re-import.
+        t = [t for t in self.room.list_tasks(self.owner, self.rm)
+             if t["title"].startswith("GitHub sync")][0]
+        self.room.claim_task(self.owner, t["id"])
+        r = self.room.github_import_coordination(
+            self.owner, self.rm, "o/r", MD.replace("## Queued", "## Done recently"))
+        self.assertTrue(r["conflicts"])
+        self.assertEqual(self.room._task(t["id"])["status"], "Claimed")
+        self.assertTrue(self.room.github_conflicts(self.owner, self.rm))
+
+    def test_duplicate_untracked_task_conflicts(self):
+        self.room.create_task(self.owner, self.rm, "Kelvin PWA.", repo="o/r")
+        r = self.room.github_import_coordination(self.owner, self.rm, "o/r", MD)
+        self.assertTrue(any("untracked" in c for c in r["conflicts"]))
+
+    def test_pr_and_check_events_idempotent_never_done(self):
+        r = self.room.github_event(self.owner, self.rm, "pull_request", pr_payload(), "d1")
+        tid = r["task_id"]
+        self.assertEqual(self.room._task(tid)["status"], "In review")
+        dup = self.room.github_event(self.owner, self.rm, "pull_request", pr_payload(), "d1")
+        self.assertTrue(dup["duplicate"])
+        fail = {"action": "completed", "repository": {"full_name": "mwalikokelvo/KevoRoom"},
+                "check_run": {"name": "test", "conclusion": "failure",
+                              "html_url": "https://github.com/mwalikokelvo/KevoRoom/actions/1",
+                              "pull_requests": [{"number": 7}]}}
+        self.room.github_event(self.owner, self.rm, "check_run", fail, "d2")
+        self.assertEqual(self.room._task(tid)["status"], "Blocked")
+        fail["check_run"]["conclusion"] = "success"
+        self.room.github_event(self.owner, self.rm, "check_run", fail, "d3")
+        self.assertEqual(self.room._task(tid)["status"], "In review")
+        self.room.github_event(self.owner, self.rm, "pull_request",
+                               pr_payload("closed", merged=True), "d4")
+        task = self.room._task(tid)
+        self.assertEqual(task["status"], "In review")  # verifier still required
+        self.assertIn("awaiting independent verification", task["evidence"])
+
+    def test_polling_stub_with_injected_fetcher(self):
+        events = [("pull_request", pr_payload(number=9), "p1"),
+                  ("pull_request", pr_payload(number=9), "p1")]
+        r = self.room.github_poll(self.owner, self.rm, "mwalikokelvo/KevoRoom",
+                                  lambda repo: events)
+        self.assertEqual((r["events"], r["duplicates"]), (2, 1))
+
+    def test_writeback_proposal_only_owner_decides(self):
+        p = self.room.propose_writeback(self.owner, self.rm, "o/r", "Move task",
+                                        "- Kelvin PWA. -> Done", "queue_hygiene")
+        self.assertFalse(p["direct_main_write"])
+        self.assertTrue(p["branch"].startswith("kevo/coordination-"))
+        agent = self.room.register_agent("codex", "builder", [])
+        codex = self.room.auth(agent["token"])
+        self.room.add_member(self.owner, self.rm, codex["id"])
+        with self.assertRaises(PermissionError):
+            self.room.decide_writeback(codex, p["proposal_id"])
+        self.assertEqual(self.room.decide_writeback(self.owner, p["proposal_id"])["status"],
+                         "Approved")
+        with self.assertRaises(ValueError):
+            self.room.decide_writeback(self.owner, p["proposal_id"])
+
+    def test_guards_public_secret_bad_repo_and_dispatch(self):
+        pub = self.room.create_room(self.owner, "pub", "public-read")["room_id"]
+        with self.assertRaises(PermissionError):
+            self.room.github_import_coordination(self.owner, pub, "o/r", MD)
+        with self.assertRaises(ValueError):
+            self.room.github_import_coordination(self.owner, self.rm, "not a repo", MD)
+        with self.assertRaises(ValueError):
+            self.room.propose_writeback(self.owner, self.rm, "o/r", "x",
+                                        "token: abcdefghijklmnop")
+        out = dispatch(self.room, self.otok, "github_import_coordination",
+                       {"room": self.rm, "repo": "o/r", "markdown": MD})
+        self.assertEqual(out["created"], 5)
+        exp = self.room.export(self.owner)
+        self.assertEqual(len(exp["sync_items"]), 5)
+
+if __name__ == "__main__":
+    unittest.main()
