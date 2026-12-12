@@ -298,6 +298,7 @@ class Room:
         _scan(partner, str(adapter_version), json.dumps(capabilities or []),
               json.dumps(room_api_versions or []))
         template = PARTNERS[partner]
+        _scan(str(schedule_minutes))
         schedule_minutes = max(5, min(int(schedule_minutes), template["schedule_minutes"]))
         neg = negotiate(room_api_versions or [], capabilities or [])
         # Granted = requested n template n owner-granted agent capabilities.
@@ -321,6 +322,7 @@ class Room:
         return dict(r) if r else None
     def stale_agents(self, actor=None):
         """Agents silent past 2x check-in schedule, with creation grace."""
+        if actor is not None: self._require_active(actor)  # paused agents get heartbeat only
         out = []
         for r in self.db.execute(
                 "SELECT a.id,a.name,a.role,a.paused,a.revoked,a.last_heartbeat,a.created,"

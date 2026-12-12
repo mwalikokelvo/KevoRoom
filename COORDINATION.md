@@ -22,7 +22,8 @@ no spending, private/sideloaded only unless Kelvin decides otherwise.
 5. Private marketplace catalogue: signed skills/roles/templates/adapters.
 6. Public rooms with moderation; public marketplace only on Kelvin's decision.
 7. Laptop runner via Kevo Agent transport; local CLI worktrees, file locks.
-8. Hardening: backup/restore drill, rate limits, security review, 7-day soak.
+8. Hardening: backup/restore drill, rate limits, security review, 7-day soak,
+   capability enforcement for claim/verify, paused-agent inbox/presence gating.
 
 ## In flight
 - (none)

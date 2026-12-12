@@ -110,6 +110,8 @@ class AdapterContractTest(unittest.TestCase):
         self.r.set_pause(self.kelvin, "agent", grok["id"], True)
         with self.assertRaises(PermissionError):
             self.r.register_adapter(grok, "grok", room_api_versions=["1"], capabilities=["read"])
+        with self.assertRaises(PermissionError):  # direct stale_agents also gated when paused
+            self.r.stale_agents(grok)
         ci = self.r.checkin(grok)
         self.assertEqual(ci["stale_agents"], []); self.assertIsNone(ci["adapter"])
         self.r.set_pause(self.kelvin, "agent", grok["id"], False)
