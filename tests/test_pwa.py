@@ -32,6 +32,19 @@ class PwaTest(unittest.TestCase):
         self.room.set_pause(self.kelvin, "global", paused=True)
         d = self.room.dashboard(self.kelvin)
         self.assertTrue(d["global_paused"])  # Kelvin can still see + resume
+        # Emergency stop stops agents, not Kelvin: owner decides while paused.
+        did = d["decisions"][0]["id"]
+        self.assertTrue(self.room.decide(self.kelvin, did, "Rejected")["ok"])
+        with self.assertRaises(PermissionError):
+            self.room.post_message(self.codex, "ops", "still paused")
+
+    def test_dashboard_counts_beyond_page_and_bad_day_start(self):
+        for i in range(55):
+            self.room.request_decision(self.codex, "ops", f"Question {i}?")
+        d = self.room.dashboard(self.kelvin, float("inf"))
+        self.assertEqual(d["counts"]["decisions"], 55)
+        self.assertIn("Needs you: 55", d["summary"])
+        self.assertEqual(len(d["decisions"]), 50)
 
     def test_static_shell_manifest_and_offline_rules(self):
         html = (STATIC / "index.html").read_text()
@@ -43,10 +56,14 @@ class PwaTest(unittest.TestCase):
         self.assertTrue(manifest["icons"])
         sw = (STATIC / "sw.js").read_text()
         self.assertIn('url.pathname.startsWith("/api/")', sw)
+        self.assertIn("url.origin !== self.location.origin", sw)
+        self.assertIn("fetch(e.request).then", sw)  # network-first shell
         self.assertNotIn("localStorage", sw)
         app = (STATIC / "app.js").read_text()
         self.assertNotIn("innerHTML", app)  # room text can never inject markup
         self.assertIn("kevoroom-owner-token", app)
+        self.assertIn("clearDashboard", app)  # forget/auth-fail clears screen
+        self.assertIn("Showing ", app)  # truncation surfaced
         css = (STATIC / "styles.css").read_text()
         self.assertIn("body.large", css); self.assertIn("body.contrast", css)
 

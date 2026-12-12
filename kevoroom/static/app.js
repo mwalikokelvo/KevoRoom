@@ -30,10 +30,19 @@ function taskCard(t) {
   if (t.evidence) c.append(el("p", "Evidence: " + t.evidence));
   return c;
 }
-function fill(id, items, empty) {
+function fill(id, items, empty, total) {
   const box = $(id); box.replaceChildren();
   if (!items.length) { box.append(el("p", empty, "empty")); return; }
   items.forEach((item) => box.append(item));
+  if (total && total > items.length)
+    box.append(el("p", "Showing " + items.length + " of " + total + ".", "meta"));
+}
+function clearDashboard() {
+  ["needs", "flight", "blocked", "done", "presence"].forEach((id) => $(id).replaceChildren());
+  $("summary").textContent = "Sign in to see what needs you.";
+  $("digest").textContent = "No digest loaded yet.";
+  $("pause-state").textContent = "Pause state unknown until loaded.";
+  paused = null;
 }
 async function decide(id, outcome) {
   if (!confirm(outcome + " this decision? This record is permanent.")) return;
@@ -71,24 +80,35 @@ async function load() {
     const d = await api("dashboard", {day_start: Math.floor(midnight.getTime() / 1000)});
     $("summary").textContent = d.summary;
     $("digest").textContent = d.summary;
-    fill("needs", [...d.decisions.map(decisionCard), ...d.needs_tasks.map(taskCard)], "Nothing needs you.");
-    fill("flight", d.in_flight.map(taskCard), "Nothing in flight.");
-    fill("blocked", d.blocked.map(taskCard), "Nothing blocked.");
-    fill("done", d.done_today.map(taskCard), "Nothing done today yet.");
+    fill("needs", [...d.decisions.map(decisionCard), ...d.needs_tasks.map(taskCard)],
+         "Nothing needs you.", d.counts.decisions + d.counts.needs_tasks);
+    fill("flight", d.in_flight.map(taskCard), "Nothing in flight.", d.counts.in_flight);
+    fill("blocked", d.blocked.map(taskCard), "Nothing blocked.", d.counts.blocked);
+    fill("done", d.done_today.map(taskCard), "Nothing done today yet.", d.counts.done_today);
     fill("presence", d.presence.map(presenceCard), "No partners yet.");
     paused = d.global_paused;
     $("pause-state").textContent = paused ? "All agents are paused." : "Agents are active.";
     $("stop").textContent = paused ? "Resume all agents" : "Pause all agents";
     setStatus("Loaded " + new Date(d.generated_at * 1000).toLocaleTimeString() + ".");
-  } catch (e) { setStatus(e.message); }
+  } catch (e) { clearDashboard(); setStatus(e.message); }
 }
-$("save").addEventListener("click", () => {
+$("save").addEventListener("click", async () => {
   const token = $("token").value.trim();
   if (!token) { setStatus("Paste your owner token first."); return; }
-  localStorage.setItem(tokenKey, token); $("token").value = ""; load();
+  const previous = localStorage.getItem(tokenKey);
+  localStorage.setItem(tokenKey, token);
+  try {
+    const me = await api("whoami");
+    if (me.role !== "owner") throw new Error("That token is not the owner token.");
+    $("token").value = ""; await load();
+  } catch (e) {
+    if (previous) localStorage.setItem(tokenKey, previous);
+    else localStorage.removeItem(tokenKey);
+    clearDashboard(); setStatus(e.message);
+  }
 });
 $("forget").addEventListener("click", () => {
-  localStorage.removeItem(tokenKey); $("token").value = "";
+  localStorage.removeItem(tokenKey); $("token").value = ""; clearDashboard();
   setStatus("Owner token forgotten on this device.");
 });
 $("refresh").addEventListener("click", load);

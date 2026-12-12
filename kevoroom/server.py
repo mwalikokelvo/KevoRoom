@@ -13,6 +13,8 @@ STATIC_FILES = {
     "/sw.js": ("sw.js", "text/javascript; charset=utf-8"),
     "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json"),
     "/icon.svg": ("icon.svg", "image/svg+xml"),
+    "/icon-192.png": ("icon-192.png", "image/png"),
+    "/icon-512.png": ("icon-512.png", "image/png"),
 }
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; "
        "connect-src 'self'; manifest-src 'self'; worker-src 'self'; "
@@ -20,7 +22,7 @@ CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self';
 
 TOOLS = ["whoami", "inbox", "post", "claim_task", "heartbeat_claim", "release_claim",
          "complete_task", "verify_task", "request_decision", "decide", "presence",
-         "adapter_templates", "register_adapter", "checkin", "stale_agents", "digest",
+         "adapter_templates", "register_adapter", "checkin", "stale_agents", "digest", "dashboard",
          "github_import_coordination", "github_event", "propose_writeback",
          "list_writebacks", "decide_writeback", "github_conflicts"]
 

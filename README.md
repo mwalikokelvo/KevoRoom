@@ -54,7 +54,10 @@ Needs you (approve/reject decisions), In flight, Blocked, Done today,
 digest summary, partner presence/stale state, and the emergency stop.
 Large text and high-contrast toggles are built in. The owner token is
 entered on the device and stored only in that browser's local storage;
-"Forget token" clears it. No personal memory is bundled.
+"Forget token" clears it and the screen. No personal memory is bundled.
+Serve it only on localhost or behind an HTTPS tunnel/proxy — never plain
+HTTP on a network: install/offline needs a secure context and the owner
+token must never cross in cleartext.
 
 ## Partner adapters
 

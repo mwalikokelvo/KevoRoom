@@ -279,7 +279,12 @@ class Room:
         if d["outcome"] is not None: raise ValueError("decision immutable; supersede it instead")
         if actor["id"] != d["approver_id"]: raise PermissionError("not the approver")
         _scan(outcome)
-        room = self._room(d["room_id"]); self._require_active(actor, room)
+        room = self._room(d["room_id"])
+        if actor["role"] == "owner":
+            if self._agent(actor["id"])["revoked"]: raise PermissionError("agent revoked")
+            # Emergency stop stops agents, not Kelvin: owner may decide while paused.
+        else:
+            self._require_active(actor, room)
         if room["visibility"].startswith("public") and actor["role"] != "owner":
             raise PermissionError("public rooms never grant decision authority")
         cur = self.db.execute("UPDATE decisions SET outcome=?,decided_by=?,decided=? WHERE id=? AND outcome IS NULL",
@@ -412,9 +417,10 @@ class Room:
         agent = self._agent(actor["id"])
         if agent["role"] != "owner": raise PermissionError("owner only")
         if agent["revoked"]: raise PermissionError("agent revoked")
-        now = _now()
+        now = _now(); self.heartbeat(agent)
+        if isinstance(day_start, bool): day_start = None
         try: day_start = int(day_start)
-        except (TypeError, ValueError): day_start = now - 86400
+        except (TypeError, ValueError, OverflowError): day_start = now - 86400
         day_start = max(now - 172800, min(day_start, now))
         def tasks(statuses, extra="", params=()):
             q = ",".join("?" * len(statuses))
@@ -433,10 +439,24 @@ class Room:
         needs_tasks = tasks(["Needs Kelvin"])
         blocked = tasks(["Blocked"]); inflight = tasks(["Claimed", "In flight", "In review"])
         done = tasks(["Done"], " AND t.updated>=?", (day_start,))
-        summary = (f"Needs you: {len(decisions) + len(needs_tasks)} · Blocked: {len(blocked)} · "
-                   f"In flight: {len(inflight)} · Done today: {len(done)} · "
-                   f"Stale agents: {len(stale_ids)}")
-        return {"generated_at": now, "summary": summary,
+        def count(statuses, extra="", params=()):
+            q = ",".join("?" * len(statuses))
+            return self.db.execute(
+                f"SELECT COUNT(*) FROM tasks WHERE status IN ({q}){extra}",
+                (*statuses, *params)).fetchone()[0]
+        counts = {
+            "decisions": self.db.execute(
+                "SELECT COUNT(*) FROM decisions WHERE outcome IS NULL").fetchone()[0],
+            "needs_tasks": count(["Needs Kelvin"]),
+            "blocked": count(["Blocked"]),
+            "in_flight": count(["Claimed", "In flight", "In review"]),
+            "done_today": count(["Done"], " AND updated>=?", (day_start,)),
+            "stale_agents": len(stale_ids),
+        }
+        summary = (f"Needs you: {counts['decisions'] + counts['needs_tasks']} · "
+                   f"Blocked: {counts['blocked']} · In flight: {counts['in_flight']} · "
+                   f"Done today: {counts['done_today']} · Stale agents: {counts['stale_agents']}")
+        return {"generated_at": now, "summary": summary, "counts": counts,
                 "global_paused": bool(g and g[0] == "1"),
                 "decisions": decisions, "needs_tasks": needs_tasks,
                 "in_flight": inflight, "blocked": blocked, "done_today": done,

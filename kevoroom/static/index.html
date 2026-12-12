@@ -7,6 +7,7 @@
 <title>Kevo Room</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
@@ -24,7 +25,7 @@
     <h2 id="signin-h">Owner sign-in</h2>
     <p>Your owner token stays on this device only. It is never cached by the offline shell or sent anywhere except this room server.</p>
     <label for="token">Owner token</label>
-    <input id="token" type="password" autocomplete="current-password" autocapitalize="none" spellcheck="false">
+    <input id="token" type="password" autocomplete="off" autocapitalize="none" spellcheck="false">
     <div class="row">
       <button id="save" type="button">Save and load</button>
       <button id="forget" type="button">Forget token</button>
