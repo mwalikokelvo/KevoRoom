@@ -33,7 +33,11 @@ CREATE TABLE IF NOT EXISTS sync_conflicts(id TEXT PRIMARY KEY, source_key TEXT,
 """
 
 def _ensure(room):
-    room.db.executescript(SCHEMA); room.db.commit()
+    room.db.executescript(SCHEMA)
+    cols = {r[1] for r in room.db.execute("PRAGMA table_info(github_events)")}
+    if "merged" not in cols:  # structured merge provenance for automation
+        room.db.execute("ALTER TABLE github_events ADD COLUMN merged INTEGER DEFAULT 0")
+    room.db.commit()
 
 def _repo(repo):
     repo = str(repo or "").strip()
@@ -235,6 +239,7 @@ def handle_github_event(room, actor, room_id, event_type, payload, delivery_id, 
         return {"ok": True, "duplicate": True, "delivery_id": delivery_id}
     action = str(payload.get("action", ""))
     task_id, summary, provenance = None, "", f"https://github.com/{repo}"
+    merged = 0
     if event_type == "pull_request":
         pr = payload.get("pull_request")
         if not isinstance(pr, dict): raise ValueError("payload needs pull_request object")
@@ -247,13 +252,14 @@ def handle_github_event(room, actor, room_id, event_type, payload, delivery_id, 
         task_id, _ = _link_pr_task(room, actor, rm, repo, number, title, url)
         if task_id is None:
             summary, provenance = f"PR #{number} link ambiguous; conflict recorded", url
-            room.db.execute("INSERT INTO github_events VALUES(?,?,?,?,?,?,?,?)",
+            room.db.execute("INSERT INTO github_events(delivery_id,event_type,repo,room_id,task_id,summary,provenance,created) VALUES(?,?,?,?,?,?,?,?)",
                             (delivery_id, str(event_type), repo, rm["id"], None, summary,
                              provenance, _now())); room.db.commit()
             return {"ok": True, "duplicate": False, "task_id": None,
                     "summary": summary, "provenance": provenance}
         task = room._task(task_id)
-        if action == "closed" and pr.get("merged"):
+        if action == "closed" and pr.get("merged") is True:
+            merged = 1
             status, evidence = "In review", f"UNVERIFIED sync: PR merged {url} (awaiting independent verification)"
         elif action == "closed":
             status, evidence = "Blocked", f"UNVERIFIED sync: PR closed unmerged {url}"
@@ -293,7 +299,7 @@ def handle_github_event(room, actor, room_id, event_type, payload, delivery_id, 
                                        create_status="Queued")
             if task_id is None:
                 summary = f"{event_type} link ambiguous; conflict recorded"
-                room.db.execute("INSERT INTO github_events VALUES(?,?,?,?,?,?,?,?)",
+                room.db.execute("INSERT INTO github_events(delivery_id,event_type,repo,room_id,task_id,summary,provenance,created) VALUES(?,?,?,?,?,?,?,?)",
                                 (delivery_id, str(event_type), repo, rm["id"], None, summary,
                                  url, _now())); room.db.commit()
                 return {"ok": True, "duplicate": False, "task_id": None,
@@ -330,9 +336,10 @@ def handle_github_event(room, actor, room_id, event_type, payload, delivery_id, 
     else:
         return {"ok": True, "duplicate": False, "ignored": True,
                 "summary": f"ignored event {event_type} {action}".strip()}
-    room.db.execute("INSERT INTO github_events VALUES(?,?,?,?,?,?,?,?)",
+    room.db.execute("INSERT INTO github_events(delivery_id,event_type,repo,room_id,"
+                    "task_id,summary,provenance,created,merged) VALUES(?,?,?,?,?,?,?,?,?)",
                     (delivery_id, str(event_type), repo, rm["id"], task_id, summary[:500],
-                     provenance, _now())); room.db.commit()
+                     provenance, _now(), merged)); room.db.commit()
     room._audit(actor["id"], "github_event", summary)
     return {"ok": True, "duplicate": False, "task_id": task_id,
             "summary": summary, "provenance": provenance}
