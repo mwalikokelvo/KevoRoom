@@ -272,6 +272,14 @@ def _versions(room, slug):
         "SELECT * FROM catalogue_versions WHERE slug=?", (slug,)).fetchall()
     return sorted((dict(r) for r in rows), key=lambda r: _semver(r["version"]))
 
+def _first_signer(room, slug):
+    """Signer of the first-published version (publish order, not semver),
+    so a backdated version cannot launder a signer change."""
+    r = room.db.execute(
+        "SELECT signer_fingerprint FROM catalogue_versions WHERE slug=?"
+        " ORDER BY rowid LIMIT 1", (slug,)).fetchone()
+    return r[0] if r else None
+
 def _installed(room, slug):
     r = room.db.execute("SELECT * FROM catalogue_installs WHERE slug=?",
                         (slug,)).fetchone()
@@ -337,7 +345,7 @@ def preview_install(room, actor, slug, version=None):
             "scopes": sorted(new_scopes),
             "signer_fingerprint": target["signer_fingerprint"],
             "signer_changed": bool(
-                target["signer_fingerprint"] != versions[0]["signer_fingerprint"]
+                target["signer_fingerprint"] != _first_signer(room, slug)
                 or (old_signer and
                     old_signer != target["signer_fingerprint"])),
             "requires_owner_approval": True}

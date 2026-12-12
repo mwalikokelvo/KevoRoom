@@ -224,6 +224,11 @@ class Marketplace(unittest.TestCase):
         preview = self.room.marketplace_preview(self.actor, "spanish-drill",
                                                 version="1.2.0")
         self.assertTrue(preview["signer_changed"])
+        # backdated version cannot launder the signer change either
+        self.room.marketplace_publish(self.actor, manifest(other, version="0.9.0"))
+        preview = self.room.marketplace_preview(self.actor, "spanish-drill",
+                                                version="1.2.0")
+        self.assertTrue(preview["signer_changed"])
         # uninstall -> reinstall same version keeps rollback target
         self.room.marketplace_install(self.actor, "spanish-drill",
                                       version="1.0.0", approve=True)
