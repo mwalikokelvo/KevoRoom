@@ -61,7 +61,7 @@ class CoreTest(unittest.TestCase):
             self.r.post_message(self.kelvin, "private-kelvin", "plain")
         import base64
         b64 = lambda n: base64.b64encode(bytes(n)).decode()
-        dev = self.r.register_device(self.kelvin, "phone", b64(32))
+        dev = self.r.register_device(self.kelvin, "phone", base64.b64encode(bytes([7]) * 32).decode())
         wrap = {"v": 1, "alg": "x25519-hkdf-sha256-chacha20poly1305",
                 "ephemeral_public": b64(32), "nonce": b64(12), "ciphertext": b64(48)}
         rec = {"v": 1, "alg": "recovery-hkdf-sha256-chacha20poly1305",

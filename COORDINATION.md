@@ -12,7 +12,7 @@ no spending, private/sideloaded only unless Kelvin decides otherwise.
   rotation on device/agent revocation and member add (key_pending flag),
   encrypted-envelope export, RFC 7748/5869/8439 known-answer tests.
   Client crypto via vetted `cryptography` lib; core server stdlib-only.
-  Real-device key storage/fingerprint ceremony UNVERIFIED.
+  Real-device key storage/fingerprint ceremony and PWA/client wiring UNVERIFIED — foundation, not yet a usable E2EE feature.
 - Kelvin mobile-first PWA: Needs you / In flight / Blocked / Done today,
   decision approve/reject, emergency stop, presence/stale, digest view,
   offline shell, installable manifest, large text/high contrast. Owner

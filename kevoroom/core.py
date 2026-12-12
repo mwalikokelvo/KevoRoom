@@ -61,6 +61,11 @@ class Room:
             self.db.execute("ALTER TABLE rooms ADD COLUMN key_version INTEGER DEFAULT 0")
         if "key_pending" not in cols:
             self.db.execute("ALTER TABLE rooms ADD COLUMN key_pending INTEGER DEFAULT 0")
+        # Legacy rooms could be public+E2EE; E2EE is never public, and a
+        # room with no key version still needs client key setup.
+        self.db.execute("UPDATE rooms SET visibility='private' WHERE e2ee=1 "
+                        "AND visibility LIKE 'public%'")
+        self.db.execute("UPDATE rooms SET key_pending=1 WHERE e2ee=1 AND key_version=0")
         self.db.commit()
 
     # -- helpers ---------------------------------------------------------
@@ -160,8 +165,8 @@ class Room:
         room = self._room(room_id); self._require_active(actor, room); self._agent(agent_id)
         if actor["role"] != "owner" and room["created_by"] != actor["id"]:
             raise PermissionError("owner or room creator only")
-        self.db.execute("INSERT OR IGNORE INTO members VALUES(?,?)", (room["id"], agent_id))
-        if room["e2ee"]:  # client must wrap/rotate room key to the new member
+        cur = self.db.execute("INSERT OR IGNORE INTO members VALUES(?,?)", (room["id"], agent_id))
+        if room["e2ee"] and cur.rowcount == 1:  # new member: client must wrap/rotate
             self.db.execute("UPDATE rooms SET key_pending=1 WHERE id=?", (room["id"],))
         self.db.commit(); self._audit(actor["id"], "add_member", f"{room['name']}:{agent_id}")
         return {"ok": True}
@@ -169,6 +174,8 @@ class Room:
         room = self._room(room_id); self._require_active(actor, room)
         self._require_member(actor, room, write=True)
         _scan(kind)
+        if room["e2ee"] and kind not in ("note", "status", "handoff", "blocker", "result", "digest"):
+            raise ValueError("E2EE message kind must be a fixed label, never free text")
         if room["e2ee"]:
             self._validate_message_envelope(actor, room, envelope)
             if body: raise ValueError("E2EE room stores ciphertext only, no plaintext body")
@@ -212,6 +219,10 @@ class Room:
         return raw
     def _validate_message_envelope(self, actor, room, envelope):
         if not isinstance(envelope, dict): raise ValueError("E2EE room requires an envelope")
+        if set(envelope) != {"v", "alg", "key_version", "sender_device", "nonce", "ciphertext"}:
+            raise ValueError("envelope fields must be exactly v/alg/key_version/sender_device/nonce/ciphertext")
+        if room["key_pending"]:
+            raise PermissionError("room key rotation pending; rotate before posting")
         if envelope.get("v") != 1 or envelope.get("alg") != "chacha20poly1305":
             raise ValueError("unsupported E2EE envelope version/alg")
         if envelope.get("key_version") != room["key_version"] or not room["key_version"]:
@@ -222,9 +233,19 @@ class Room:
                               (envelope.get("sender_device"), actor["id"])).fetchone()
         if not dev: raise PermissionError("sender_device must be an active device of the sender")
         _scan(json.dumps({k: v for k, v in envelope.items() if k != "ciphertext"}))
+        dup = self.db.execute(
+            "SELECT 1 FROM messages WHERE room_id=? AND json_extract(envelope,'$.sender_device')=? "
+            "AND json_extract(envelope,'$.nonce')=? AND json_extract(envelope,'$.key_version')=?",
+            (room["id"], envelope["sender_device"], envelope["nonce"],
+             envelope["key_version"])).fetchone()
+        if dup: raise ValueError("envelope nonce already used (replay rejected)")
     def _validate_wrap_envelope(self, kind, envelope):
         if not isinstance(envelope, dict) or envelope.get("v") != 1:
             raise ValueError("unsupported room-key envelope")
+        want_fields = ({"v", "alg", "ephemeral_public", "nonce", "ciphertext"}
+                       if kind == "device" else {"v", "alg", "nonce", "ciphertext"})
+        if set(envelope) != want_fields:
+            raise ValueError("wrap envelope has unexpected fields")
         want = ("x25519-hkdf-sha256-chacha20poly1305" if kind == "device"
                 else "recovery-hkdf-sha256-chacha20poly1305")
         if envelope.get("alg") != want: raise ValueError("unsupported room-key envelope alg")
@@ -237,6 +258,13 @@ class Room:
         """Register a device public key. Private keys never reach the server."""
         agent = self._agent(actor["id"]); self._require_active(agent); _scan(name)
         raw = self._b64_len(public_key, 32, 32, "public_key")
+        if raw in {bytes(32), bytes([1]) + bytes(31),
+                   bytes.fromhex("e0eb7a7c3b41b8ae1656e3faf19fc46ada098de29e46d5ebf5f1e43b7e5e9e31"),
+                   bytes.fromhex("5f9c95bca3508c24b1d0b1559c83ef5b04445cc4581c8e86d8224eddd09f1157"),
+                   bytes.fromhex("ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f"),
+                   bytes.fromhex("edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f"),
+                   bytes.fromhex("eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f")}:
+            raise ValueError("small-order device public key rejected")
         fp = hashlib.sha256(raw).hexdigest()
         fp = " ".join(fp[i:i + 4] for i in range(0, len(fp), 4))
         existing = self.db.execute(
@@ -251,11 +279,14 @@ class Room:
         self.db.commit(); self._audit(actor["id"], "register_device", fp[:19])
         return {"id": did, "agent_id": actor["id"], "name": name,
                 "public_key": public_key, "fingerprint": fp, "revoked": 0}
-    def list_devices(self, actor, agent_id=None):
+    def list_devices(self, actor, agent_id=None, room_id=None):
         agent = self._agent(actor["id"])
         target = agent_id or actor["id"]
         if target != actor["id"] and agent["role"] != "owner":
-            raise PermissionError("own devices only (owner may list any)")
+            room = self._room(room_id) if room_id else None
+            if not room or not (self._is_member(room["id"], actor["id"])
+                                and self._is_member(room["id"], target)):
+                raise PermissionError("own devices, owner, or shared-room member devices only")
         return [dict(r) for r in self.db.execute(
             "SELECT * FROM devices WHERE agent_id=? ORDER BY created", (target,))]
     def revoke_device(self, actor, device_id):
@@ -282,37 +313,48 @@ class Room:
         if not room["e2ee"]: raise ValueError("room is not E2EE")
         if actor["role"] != "owner" and room["created_by"] != actor["id"]:
             raise PermissionError("owner or room creator manages room keys")
-        key_version = int(key_version)
-        if key_version != room["key_version"] + 1:
-            raise ValueError(f"next key_version must be {room['key_version'] + 1}")
+        if isinstance(key_version, bool) or not isinstance(key_version, int):
+            raise ValueError("key_version must be an integer")
         if not isinstance(wraps, list) or not wraps: raise ValueError("wraps required")
-        seen, recovery = set(), 0
-        for w in wraps:
-            kind = w.get("kind")
-            if kind not in ("device", "recovery"): raise ValueError("wrap kind device|recovery")
-            self._validate_wrap_envelope(kind, w.get("envelope"))
-            if kind == "recovery":
-                recovery += 1; device_id = ""
-            else:
-                device_id = w.get("device_id")
-                dev = self.db.execute(
-                    "SELECT d.* FROM devices d JOIN members m ON m.agent_id=d.agent_id "
-                    "WHERE d.id=? AND d.revoked=0 AND m.room_id=?",
-                    (device_id, room["id"])).fetchone()
-                if not dev: raise PermissionError("wrap target must be an active device of a room member")
-                if self._agent(dev["agent_id"])["revoked"]:
-                    raise PermissionError("wrap target agent is revoked")
-            if (kind, device_id) in seen: raise ValueError("duplicate wrap target")
-            seen.add((kind, device_id))
-        if recovery != 1: raise ValueError("exactly one recovery wrap required")
         with self.lock:
+            room = self._room(room["id"])  # fresh state under lock
+            if key_version != room["key_version"] + 1:
+                raise ValueError(f"next key_version must be {room['key_version'] + 1}")
+            expected = {r[0] for r in self.db.execute(
+                "SELECT d.id FROM devices d JOIN members m ON m.agent_id=d.agent_id "
+                "JOIN agents a ON a.id=d.agent_id WHERE m.room_id=? AND d.revoked=0 "
+                "AND a.revoked=0", (room["id"],))}
+            if not expected:
+                raise ValueError("no active member devices to wrap to")
+            seen, recovery = set(), 0
             for w in wraps:
-                self.db.execute("INSERT INTO room_key_wraps VALUES(?,?,?,?,?,?)",
-                                (room["id"], key_version, w["kind"],
-                                 w.get("device_id") or "", json.dumps(w["envelope"]), _now()))
-            self.db.execute("UPDATE rooms SET key_version=?,key_pending=0 WHERE id=?",
-                            (key_version, room["id"]))
-            self.db.commit()
+                if not isinstance(w, dict): raise ValueError("each wrap must be an object")
+                if set(w) - {"kind", "device_id", "envelope"}:
+                    raise ValueError("wrap has unexpected fields")
+                kind = w.get("kind")
+                if kind not in ("device", "recovery"): raise ValueError("wrap kind device|recovery")
+                self._validate_wrap_envelope(kind, w.get("envelope"))
+                if kind == "recovery":
+                    recovery += 1; device_id = ""
+                else:
+                    device_id = w.get("device_id")
+                    if device_id not in expected:
+                        raise PermissionError("wrap target must be an active device of a room member")
+                if (kind, device_id) in seen: raise ValueError("duplicate wrap target")
+                seen.add((kind, device_id))
+            if recovery != 1: raise ValueError("exactly one recovery wrap required")
+            if {d for k, d in seen if k == "device"} != expected:
+                raise ValueError("wraps must cover exactly the active devices of all members")
+            try:
+                for w in wraps:
+                    self.db.execute("INSERT INTO room_key_wraps VALUES(?,?,?,?,?,?)",
+                                    (room["id"], key_version, w["kind"],
+                                     w.get("device_id") or "", json.dumps(w["envelope"]), _now()))
+                self.db.execute("UPDATE rooms SET key_version=?,key_pending=0 WHERE id=?",
+                                (key_version, room["id"]))
+                self.db.commit()
+            except Exception:
+                self.db.rollback(); raise
         self._audit(actor["id"], "setup_room_keys", f"{room['name']}:v{key_version}")
         return {"ok": True, "room": room["name"], "key_version": key_version,
                 "wraps": len(wraps)}

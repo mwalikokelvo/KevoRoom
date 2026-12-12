@@ -177,3 +177,33 @@ class E2EEFlowTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipUnless(HAVE_CRYPTO, "cryptography not installed (requirements-e2ee.txt)")
+class ReviewRegressionTest(E2EEFlowTest):
+    def test_no_plaintext_smuggling(self):
+        aad = e2ee.message_aad(self.room["room_id"], 1, self.kelvin["id"], self.kdev["id"])
+        env = e2ee.encrypt_message(self.room_key, "x", aad, 1, self.kdev["id"])
+        env["plaintext"] = "SMUGGLED"
+        with self.assertRaises(ValueError):
+            self.r.post_message(self.kelvin, "private-ops", envelope=env)
+        env.pop("plaintext")
+        with self.assertRaises(ValueError):  # kind is a fixed label, not free text
+            self.r.post_message(self.kelvin, "private-ops", kind="SMUGGLED-KIND", envelope=env)
+        self.r.post_message(self.kelvin, "private-ops", envelope=env)
+        with self.assertRaises(ValueError):  # replay / nonce reuse rejected
+            self.r.post_message(self.kelvin, "private-ops", envelope=env)
+        self.assertNotIn("SMUGGLED", json.dumps(self.r.export(self.kelvin)))
+
+    def test_posting_blocked_while_rotation_pending(self):
+        self.r.revoke_device(self.kelvin, self.cdev["id"])
+        with self.assertRaises(PermissionError):
+            self._post(self.kelvin, self.kdev, self.room_key, 1, "too late")
+
+    def test_setup_completeness_and_strict_version(self):
+        with self.assertRaises(ValueError):  # excluding a member device
+            self._setup(2, e2ee.generate_room_key(), [self.kdev], [self.kdev_key])
+        with self.assertRaises(ValueError):  # float version not truncated
+            self.r.setup_room_keys(self.kelvin, "private-ops", 2.0, [])
+        # Failed setups left state untouched.
+        self.assertEqual(self.r.e2ee_status(self.kelvin, "private-ops")["key_version"], 1)

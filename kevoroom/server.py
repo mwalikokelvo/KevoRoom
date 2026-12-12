@@ -78,7 +78,7 @@ def dispatch(room, token, method, args):
         "decide_writeback": lambda: room.decide_writeback(actor, args["proposal_id"], args.get("approve", True)),
         "github_conflicts": lambda: room.github_conflicts(actor, args["room"]),
         "register_device": lambda: room.register_device(actor, args["name"], args["public_key"]),
-        "list_devices": lambda: room.list_devices(actor, args.get("agent_id")),
+        "list_devices": lambda: room.list_devices(actor, args.get("agent_id"), args.get("room")),
         "revoke_device": lambda: room.revoke_device(actor, args["device_id"]),
         "setup_room_keys": lambda: room.setup_room_keys(actor, args["room"], args["key_version"], args["wraps"]),
         "room_key_wraps": lambda: room.room_key_wraps(actor, args["room"]),

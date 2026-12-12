@@ -67,7 +67,25 @@ ChaCha20Poly1305 AEAD (`tests/test_e2ee.py`).
 - **Device private-key storage is the client's job** (OS keystore where
   available). Anyone with the private key is that device.
 - **Server can withhold or roll back** envelopes/wraps (availability and
-  freshness are not guaranteed by E2EE); it cannot forge or read them.
-  AAD/context binding stops cross-room/version/device replay.
+  freshness are not guaranteed by E2EE); it cannot read them. Sender
+  authenticity rests on the server token + device-ownership check: any
+  holder of the room key could forge an envelope offline, since messages
+  are not individually signed. AAD/context binding stops cross-room/
+  version/device replay, and the server rejects nonce reuse per sender
+  device, but a malicious server could still replay an envelope to a
+  client that does not track seen nonces.
+- **The rotating client is trusted to wrap the real new key.** The server
+  enforces wrap completeness (exactly the active member devices + one
+  recovery wrap) but cannot verify ciphertext contents; a rotator could
+  wrap the old or a wrong key and members would only notice on decrypt.
+- **Only message bodies are encrypted.** Tasks/decisions created in an
+  E2EE room store plaintext titles/questions and appear in digest; keep
+  sensitive detail in encrypted messages, not task titles.
+- **Posting pauses while rotation is pending** (`key_pending`): after a
+  revocation or member add, no new envelopes are accepted until a client
+  rotates, so nothing new is encrypted to a revoked device's key version.
+- Paused agents can still read wraps/messages (emergency stop gates
+  posting/claiming, not reading); revocation is the read cutoff, and it
+  is forward-only as above.
 - Fingerprint comparison is manual; until Kelvin compares them, a
   malicious server could substitute a device public key at registration.
