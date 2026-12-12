@@ -1,9 +1,8 @@
 """Kevo Room thin core. Stdlib only, SQLite storage, free/self-hosted.
 
-Extension points (schema/interfaces only in MVP): E2EE message envelopes,
-public-room visibility levels, marketplace manifest validation, automation
-recipe validation. No secrets or personal memory are bundled; every install
-starts empty.
+Public rooms live in public_rooms.py (moderation, reports/takedowns/
+appeals, AI labelling, owner kill switch; public never grants authority).
+No secrets or personal memory are bundled; every install starts empty.
 """
 import hashlib, json, re, secrets, sqlite3, threading, time, uuid
 
@@ -66,6 +65,26 @@ class Room:
         self.db.execute("UPDATE rooms SET visibility='private' WHERE e2ee=1 "
                         "AND visibility LIKE 'public%'")
         self.db.execute("UPDATE rooms SET key_pending=1 WHERE e2ee=1 AND key_version=0")
+        # Public-rooms columns (additive; legacy rows keep working).
+        for table, col, ddl in (
+                ("agents", "kind", "ALTER TABLE agents ADD COLUMN kind TEXT DEFAULT 'ai'"),
+                ("members", "role", "ALTER TABLE members ADD COLUMN role TEXT DEFAULT 'member'"),
+                ("members", "status", "ALTER TABLE members ADD COLUMN status TEXT DEFAULT 'active'"),
+                ("members", "muted_until", "ALTER TABLE members ADD COLUMN muted_until INTEGER DEFAULT 0"),
+                ("messages", "moderation_status",
+                 "ALTER TABLE messages ADD COLUMN moderation_status TEXT DEFAULT 'visible'"),
+                ("messages", "ai_generated",
+                 "ALTER TABLE messages ADD COLUMN ai_generated INTEGER DEFAULT 0")):
+            cols = {r[1] for r in self.db.execute(f"PRAGMA table_info({table})")}
+            if col not in cols:
+                self.db.execute(ddl)
+                if (table, col) == ("messages", "moderation_status"):
+                    # One-time: legacy public history is never silently
+                    # published; it waits for moderation approval.
+                    self.db.execute(
+                        "UPDATE messages SET moderation_status='pending' WHERE "
+                        "room_id IN (SELECT id FROM rooms WHERE visibility LIKE 'public%')")
+        self.db.execute("UPDATE agents SET kind='human' WHERE role IN ('owner','human','member','public')")
         try:
             self.db.execute(
                 "CREATE UNIQUE INDEX IF NOT EXISTS idx_msg_nonce ON messages"
@@ -100,21 +119,34 @@ class Room:
         if agent["revoked"]: raise PermissionError("agent revoked")
         if self._paused(agent, room): raise PermissionError("paused by emergency stop")
     def _require_member(self, agent, room, write=False):
-        if self._is_member(room["id"], agent["id"]): return
+        m = self.db.execute("SELECT * FROM members WHERE room_id=? AND agent_id=?",
+                            (room["id"], agent["id"])).fetchone()
+        if m and m["status"] == "banned" and agent["role"] != "owner":
+            raise PermissionError("banned from this room")
+        if m: return
         if room["visibility"] == "public-read" and not write: return
-        if room["visibility"] == "public-join" and write:
-            self.db.execute("INSERT OR IGNORE INTO members VALUES(?,?)", (room["id"], agent["id"]))
-            self.db.commit(); return
+        if room["visibility"] == "public-join" and not write: return
         raise PermissionError("not a room member")
+    def _require_not_public(self, room, what="work"):
+        if room["visibility"].startswith("public"):
+            raise PermissionError(
+                f"public rooms never grant decision/merge/release/spending "
+                f"authority; {what} belongs in a private room")
 
     # -- identity / presence ---------------------------------------------
-    def register_agent(self, name, role="agent", capabilities=None):
+    def register_agent(self, name, role="agent", capabilities=None, kind=None):
         _scan(name, role, json.dumps(capabilities or []))
+        if kind is None:
+            kind = "human" if role in ("owner", "human", "member", "public") else "ai"
+        if kind not in ("human", "ai"):
+            raise ValueError("kind must be human or ai (AI labelling)")
         tok = secrets.token_urlsafe(32); aid = _id()
-        self.db.execute("INSERT INTO agents VALUES(?,?,?,?,?,0,0,0,?)",
-                        (aid, name, role, json.dumps(capabilities or []), _hash(tok), _now()))
+        self.db.execute("INSERT INTO agents(id,name,role,capabilities,token_hash,"
+                        "paused,revoked,last_heartbeat,created,kind) "
+                        "VALUES(?,?,?,?,?,0,0,0,?,?)",
+                        (aid, name, role, json.dumps(capabilities or []), _hash(tok), _now(), kind))
         self.db.commit(); self._audit(aid, "register", name)
-        return {"agent_id": aid, "name": name, "role": role, "token": tok}
+        return {"agent_id": aid, "name": name, "role": role, "kind": kind, "token": tok}
     def auth(self, token):
         r = self.db.execute("SELECT * FROM agents WHERE token_hash=?", (_hash(token or ""),)).fetchone()
         if not r or r["revoked"]: raise PermissionError("bad or revoked token")
@@ -124,7 +156,7 @@ class Room:
         self.db.commit(); return {"ok": True, "at": _now()}
     def presence(self, actor=None):
         out = []
-        for r in self.db.execute("SELECT id,name,role,paused,revoked,last_heartbeat FROM agents"):
+        for r in self.db.execute("SELECT id,name,role,kind,paused,revoked,last_heartbeat FROM agents"):
             d = dict(r); d["online"] = _now() - d["last_heartbeat"] < 300
             t = self.db.execute("SELECT t.title,t.room_id FROM tasks t WHERE t.owner_id=? AND t.status IN ('Claimed','In flight')",
                                 (d["id"],)).fetchone()
@@ -169,11 +201,17 @@ class Room:
         rid = _id()
         if e2ee and visibility.startswith("public"):
             raise ValueError("E2EE rooms are private/invite-only, never public")
+        if visibility.startswith("public") and actor["role"] != "owner":
+            raise PermissionError("only the owner creates public rooms")
         self.db.execute("INSERT INTO rooms(id,name,visibility,e2ee,paused,created_by,created,key_pending)"
                         " VALUES(?,?,?,?,0,?,?,?)",
                         (rid, name, visibility, 1 if e2ee else 0, actor["id"], _now(),
                          1 if e2ee else 0))
-        self.db.execute("INSERT INTO members VALUES(?,?)", (rid, actor["id"])); self.db.commit()
+        role = "moderator" if visibility.startswith("public") else "member"
+        self.db.execute("INSERT INTO members(room_id,agent_id,role,status) VALUES(?,?,?,'active')",
+                        (rid, actor["id"], role)); self.db.commit()
+        if visibility.startswith("public"):
+            from .public_rooms import _settings; _settings(self, rid)
         self._audit(actor["id"], "create_room", name)
         return {"room_id": rid, "name": name, "visibility": visibility, "e2ee": bool(e2ee)}
     def add_member(self, actor, room_id, agent_id):
@@ -181,9 +219,17 @@ class Room:
             return self._add_member(actor, room_id, agent_id)
     def _add_member(self, actor, room_id, agent_id):
         room = self._room(room_id); self._require_active(actor, room); self._agent(agent_id)
-        if actor["role"] != "owner" and room["created_by"] != actor["id"]:
+        if room["visibility"].startswith("public"):
+            from .public_rooms import is_moderator, membership
+            if not is_moderator(self, actor, room):
+                raise PermissionError("public room members are added by moderators or approved joins")
+            existing = membership(self, room["id"], agent_id)
+            if existing and existing["status"] == "banned":
+                raise PermissionError("banned member must be unbanned through moderation")
+        elif actor["role"] != "owner" and room["created_by"] != actor["id"]:
             raise PermissionError("owner or room creator only")
-        cur = self.db.execute("INSERT OR IGNORE INTO members VALUES(?,?)", (room["id"], agent_id))
+        cur = self.db.execute("INSERT OR IGNORE INTO members(room_id,agent_id,role,status) "
+                              "VALUES(?,?,'member','active')", (room["id"], agent_id))
         if room["e2ee"] and cur.rowcount == 1:  # new member: client must wrap/rotate
             self.db.execute("UPDATE rooms SET key_pending=1 WHERE id=?", (room["id"],))
         self.db.commit(); self._audit(actor["id"], "add_member", f"{room['name']}:{agent_id}")
@@ -193,8 +239,14 @@ class Room:
             return self._post_message(actor, room_id, body, kind, envelope)
     def _post_message(self, actor, room_id, body="", kind="note", envelope=None):
         room = self._room(room_id); self._require_active(actor, room)
-        self._require_member(actor, room, write=True)
         _scan(kind)
+        moderation_status = "visible"
+        if room["visibility"].startswith("public"):
+            if envelope: raise ValueError("envelope only allowed in E2EE rooms")
+            from .public_rooms import guard_post
+            moderation_status = guard_post(self, actor, room, body, kind)
+        else:
+            self._require_member(actor, room, write=True)
         if room["e2ee"] and kind not in ("note", "status", "handoff", "blocker", "result", "digest"):
             raise ValueError("E2EE message kind must be a fixed label, never free text")
         if room["e2ee"]:
@@ -205,28 +257,46 @@ class Room:
             if envelope: raise ValueError("envelope only allowed in E2EE rooms")
             _scan(body)
         mid = _id()
-        self.db.execute("INSERT INTO messages VALUES(?,?,?,?,?,?,?)",
-                        (mid, room["id"], actor["id"], kind, body, json.dumps(envelope) if envelope else None, _now()))
+        agent = self._agent(actor["id"])
+        ai = 1 if agent.get("kind") == "ai" else 0
+        self.db.execute("INSERT INTO messages(id,room_id,agent_id,kind,body,envelope,created,"
+                        "moderation_status,ai_generated) VALUES(?,?,?,?,?,?,?,?,?)",
+                        (mid, room["id"], actor["id"], kind, body,
+                         json.dumps(envelope) if envelope else None, _now(),
+                         moderation_status, ai))
         self.db.commit(); self._audit(actor["id"], "post", room["name"])
-        return {"message_id": mid}
+        return {"message_id": mid, "moderation_status": moderation_status,
+                "ai_generated": bool(ai),
+                "author_label": "AI" if ai else "Human"}
     def list_messages(self, actor, room_id, limit=50):
         limit = max(1, min(int(limit), 500))
-        room = self._room(room_id); self._require_member(actor, room)
+        room = self._room(room_id)
+        if room["visibility"].startswith("public"):
+            from .public_rooms import visible_messages
+            return visible_messages(self, actor, room, limit)
+        self._require_member(actor, room)
         rows = self.db.execute("SELECT m.*,a.name AS author FROM messages m JOIN agents a ON a.id=m.agent_id "
                                "WHERE room_id=? ORDER BY created DESC LIMIT ?", (room["id"], limit))
-        return [dict(r) for r in rows][::-1]
+        out = []
+        for r in rows:
+            d = dict(r); d["ai_generated"] = bool(d.get("ai_generated"))
+            d["author_label"] = "AI" if d["ai_generated"] else "Human"; out.append(d)
+        return out[::-1]
     def inbox(self, actor):
         self.heartbeat(actor)
         mentions = [dict(r) for r in self.db.execute(
             "SELECT m.*,a.name AS author FROM messages m JOIN agents a ON a.id=m.agent_id "
             "JOIN members mb ON mb.room_id=m.room_id AND mb.agent_id=? "
-            "WHERE m.body LIKE ? ESCAPE '\\' AND m.agent_id!=? ORDER BY m.created DESC LIMIT 50",
+            "WHERE m.body LIKE ? ESCAPE '\\' AND m.agent_id!=? "
+            "AND COALESCE(m.moderation_status,'visible')='visible' ORDER BY m.created DESC LIMIT 50",
             (actor["id"], "%@" + actor["name"].replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%", actor["id"]))]
         decisions = [dict(r) for r in self.db.execute(
             "SELECT * FROM decisions WHERE approver_id=? AND outcome IS NULL", (actor["id"],))]
         tasks = [dict(r) for r in self.db.execute(
             "SELECT t.* FROM tasks t JOIN members mb ON mb.room_id=t.room_id "
-            "WHERE mb.agent_id=? AND t.status='Queued'", (actor["id"],))]
+            "JOIN rooms rm ON rm.id=t.room_id "
+            "WHERE mb.agent_id=? AND t.status='Queued' AND rm.visibility NOT LIKE 'public%'",
+            (actor["id"],))]
         return {"mentions": mentions, "decisions": decisions, "queued_tasks": tasks}
 
 
@@ -424,7 +494,8 @@ class Room:
 
     # -- tasks / claims ------------------------------------------------------
     def create_task(self, actor, room_id, title, repo="", status="Queued"):
-        room = self._room(room_id); self._require_active(actor, room); self._require_member(actor, room, write=True)
+        room = self._room(room_id); self._require_not_public(room, "tasks")
+        self._require_active(actor, room); self._require_member(actor, room, write=True)
         _scan(title, repo)
         if status not in ("Proposed", "Queued"): raise ValueError("new tasks start Proposed or Queued")
         tid = _id()
@@ -438,6 +509,7 @@ class Room:
     def claim_task(self, actor, task_id, lease_minutes=60):
         lease_minutes = max(1, min(int(lease_minutes), 1440))
         t = self._task(task_id); room = self._room(t["room_id"])
+        self._require_not_public(room, "task claims")
         self._require_active(actor, room); self._require_member(actor, room, write=True)
         with self.lock:
             cur = self.db.execute(
@@ -449,7 +521,8 @@ class Room:
             if cur.rowcount != 1: raise PermissionError("task not claimable (claimed, in review, or terminal)")
         self._audit(actor["id"], "claim", t["title"]); return {"ok": True, "lease_expires": _now() + lease_minutes * 60}
     def heartbeat_claim(self, actor, task_id, lease_minutes=60):
-        t = self._task(task_id); self._require_active(actor, self._room(t["room_id"]))
+        t = self._task(task_id); self._require_not_public(self._room(t["room_id"]), "task claims")
+        self._require_active(actor, self._room(t["room_id"]))
         if t["owner_id"] != actor["id"]: raise PermissionError("not claim owner")
         lease_minutes = max(1, min(int(lease_minutes), 1440))
         cur = self.db.execute("UPDATE tasks SET lease_expires=?,updated=? WHERE id=? AND owner_id=? AND status IN ('Claimed','In flight')",
@@ -457,7 +530,8 @@ class Room:
         if cur.rowcount != 1: raise ValueError("only a claimed task can heartbeat")
         return {"ok": True}
     def release_claim(self, actor, task_id):
-        t = self._task(task_id); self._require_active(actor, self._room(t["room_id"]))
+        t = self._task(task_id); self._require_not_public(self._room(t["room_id"]), "task claims")
+        self._require_active(actor, self._room(t["room_id"]))
         if t["owner_id"] != actor["id"] and actor["role"] != "owner": raise PermissionError("not claim owner")
         cur = self.db.execute("UPDATE tasks SET owner_id=NULL,status='Queued',lease_expires=0,updated=? WHERE id=? AND owner_id=? AND status IN ('Claimed','In flight')",
                         (_now(), task_id, t["owner_id"])); self.db.commit()
@@ -467,7 +541,8 @@ class Room:
         with self.lock:
             return self._complete_task(actor, task_id, evidence, unverified)
     def _complete_task(self, actor, task_id, evidence="", unverified=False):
-        t = self._task(task_id); self._require_active(actor, self._room(t["room_id"])); _scan(evidence)
+        t = self._task(task_id); self._require_not_public(self._room(t["room_id"]), "task completion")
+        self._require_active(actor, self._room(t["room_id"])); _scan(evidence)
         if t["owner_id"] != actor["id"]: raise PermissionError("not claim owner")
         if t["status"] not in ("Claimed", "In flight"): raise ValueError("only a claimed task can complete")
         evidence = (evidence or "").strip()
@@ -482,6 +557,7 @@ class Room:
             return self._verify_task(actor, task_id, approve)
     def _verify_task(self, actor, task_id, approve=True):
         t = self._task(task_id); room = self._room(t["room_id"])
+        self._require_not_public(room, "verification")
         self._require_active(actor, room)
         if not self._is_member(room["id"], actor["id"]): raise PermissionError("verifier must be a room member")
         if t["owner_id"] == actor["id"]: raise PermissionError("verifier cannot be the builder")
@@ -494,16 +570,20 @@ class Room:
         self._audit(actor["id"], "verify", f"{t['title']}:{status}"); return {"ok": True, "status": status}
     def list_tasks(self, actor, room_id=None):
         if room_id:
-            room = self._room(room_id); self._require_member(actor, room)
+            room = self._room(room_id); self._require_not_public(room, "tasks")
+            self._require_member(actor, room)
             rows = self.db.execute("SELECT * FROM tasks WHERE room_id=? ORDER BY created", (room["id"],))
         else:
             rows = self.db.execute("SELECT t.* FROM tasks t JOIN members mb ON mb.room_id=t.room_id "
-                                   "WHERE mb.agent_id=? ORDER BY t.created", (actor["id"],))
+                                   "JOIN rooms rm ON rm.id=t.room_id "
+                                   "WHERE mb.agent_id=? AND rm.visibility NOT LIKE 'public%' "
+                                   "ORDER BY t.created", (actor["id"],))
         return [dict(r) for r in rows]
 
     # -- decisions -----------------------------------------------------------
     def request_decision(self, actor, room_id, question, recommendation="", options=None, approver_id=None):
-        room = self._room(room_id); self._require_active(actor, room); self._require_member(actor, room, write=True)
+        room = self._room(room_id); self._require_not_public(room, "decisions")
+        self._require_active(actor, room); self._require_member(actor, room, write=True)
         _scan(question, recommendation, json.dumps(options or []))
         o = self.db.execute("SELECT id FROM agents WHERE role='owner' ORDER BY created LIMIT 1").fetchone()
         if not o: raise ValueError("no owner to approve")
@@ -528,8 +608,7 @@ class Room:
             # Emergency stop stops agents, not Kelvin: owner may decide while paused.
         else:
             self._require_active(actor, room)
-        if room["visibility"].startswith("public") and actor["role"] != "owner":
-            raise PermissionError("public rooms never grant decision authority")
+        self._require_not_public(room, "decisions")
         cur = self.db.execute("UPDATE decisions SET outcome=?,decided_by=?,decided=? WHERE id=? AND outcome IS NULL",
                         (outcome, actor["id"], _now(), decision_id)); self.db.commit()
         if cur.rowcount != 1: raise ValueError("decision immutable; supersede it instead")
@@ -618,8 +697,8 @@ class Room:
         caps = set(json.loads(agent["capabilities"] or "[]"))  # agent caps only, never adapter self-grant
         if agent["role"] != "owner" and "digest" not in caps:
             raise PermissionError("digest requires owner or digest capability")
-        member_filter = "" if agent["role"] == "owner" else \
-            " AND EXISTS (SELECT 1 FROM members mb WHERE mb.room_id=rm.id AND mb.agent_id=?)"
+        member_filter = " AND rm.visibility NOT LIKE 'public%'" + ("" if agent["role"] == "owner" else
+            " AND EXISTS (SELECT 1 FROM members mb WHERE mb.room_id=rm.id AND mb.agent_id=?)")
         mp = () if agent["role"] == "owner" else (actor["id"],)
         def tasks(statuses, extra="", params=()):
             q = ",".join("?" * len(statuses))
@@ -670,11 +749,13 @@ class Room:
             return [dict(r) for r in self.db.execute(
                 f"SELECT t.*,rm.name AS room,ow.name AS owner_name FROM tasks t "
                 f"JOIN rooms rm ON rm.id=t.room_id LEFT JOIN agents ow ON ow.id=t.owner_id "
-                f"WHERE t.status IN ({q}){extra} ORDER BY t.updated DESC LIMIT 50",
+                f"WHERE t.status IN ({q}) AND rm.visibility NOT LIKE 'public%'{extra} "
+                f"ORDER BY t.updated DESC LIMIT 50",
                 (*statuses, *params))]
         decisions = [dict(r) for r in self.db.execute(
             "SELECT d.*,rm.name AS room FROM decisions d JOIN rooms rm ON rm.id=d.room_id "
-            "WHERE d.outcome IS NULL ORDER BY d.created LIMIT 50")]
+            "WHERE d.outcome IS NULL AND rm.visibility NOT LIKE 'public%' "
+            "ORDER BY d.created LIMIT 50")]
         stale_ids = {a["id"] for a in self.stale_agents()}
         presence = self.presence(actor)
         for p in presence: p["stale"] = p["id"] in stale_ids
@@ -685,22 +766,30 @@ class Room:
         def count(statuses, extra="", params=()):
             q = ",".join("?" * len(statuses))
             return self.db.execute(
-                f"SELECT COUNT(*) FROM tasks WHERE status IN ({q}){extra}",
+                f"SELECT COUNT(*) FROM tasks t JOIN rooms rm ON rm.id=t.room_id "
+                f"WHERE t.status IN ({q}) AND rm.visibility NOT LIKE 'public%'{extra}",
                 (*statuses, *params)).fetchone()[0]
         counts = {
             "decisions": self.db.execute(
-                "SELECT COUNT(*) FROM decisions WHERE outcome IS NULL").fetchone()[0],
+                "SELECT COUNT(*) FROM decisions d JOIN rooms rm ON rm.id=d.room_id "
+                "WHERE d.outcome IS NULL AND rm.visibility NOT LIKE 'public%'").fetchone()[0],
             "needs_tasks": count(["Needs Kelvin"]),
             "blocked": count(["Blocked"]),
             "in_flight": count(["Claimed", "In flight", "In review"]),
-            "done_today": count(["Done"], " AND updated>=?", (day_start,)),
+            "done_today": count(["Done"], " AND t.updated>=?", (day_start,)),
             "stale_agents": len(stale_ids),
         }
         summary = (f"Needs you: {counts['decisions'] + counts['needs_tasks']} · "
                    f"Blocked: {counts['blocked']} · In flight: {counts['in_flight']} · "
                    f"Done today: {counts['done_today']} · Stale agents: {counts['stale_agents']}")
+        from .public_rooms import _ensure as _ensure_public, moderation_queue, public_paused
+        _ensure_public(self)
+        queue = moderation_queue(self, actor)
+        counts["moderation"] = sum(queue["counts"].values())
         return {"generated_at": now, "summary": summary, "counts": counts,
                 "global_paused": bool(g and g[0] == "1"),
+                "public_paused": public_paused(self),
+                "moderation": queue,
                 "decisions": decisions, "needs_tasks": needs_tasks,
                 "in_flight": inflight, "blocked": blocked, "done_today": done,
                 "presence": presence}
@@ -758,6 +847,55 @@ class Room:
         from .automation import automation_tick
         with self.lock: return automation_tick(self, actor)
 
+    # -- public rooms with moderation (see public_rooms.py) -------------------
+    def public_list(self, actor):
+        from .public_rooms import list_public_rooms
+        with self.lock: return list_public_rooms(self, actor)
+    def public_info(self, actor, room_id):
+        from .public_rooms import public_room_info
+        with self.lock: return public_room_info(self, actor, room_id)
+    def public_configure(self, actor, room_id, rules=None, post_policy=None,
+                         rate_limit_per_hour=None, slowmode_seconds=None,
+                         links_allowed=None):
+        from .public_rooms import configure
+        with self.lock:
+            return configure(self, actor, room_id, rules, post_policy,
+                             rate_limit_per_hour, slowmode_seconds, links_allowed)
+    def public_set_visibility(self, actor, room_id, visibility):
+        from .public_rooms import set_visibility
+        with self.lock: return set_visibility(self, actor, room_id, visibility)
+    def public_set_paused(self, actor, paused=True):
+        from .public_rooms import set_public_paused
+        with self.lock: return set_public_paused(self, actor, paused)
+    def public_join_request(self, actor, room_id, reason=""):
+        from .public_rooms import request_join
+        with self.lock: return request_join(self, actor, room_id, reason)
+    def public_review_join(self, actor, request_id, approve=True, note=""):
+        from .public_rooms import review_join
+        with self.lock: return review_join(self, actor, request_id, approve, note)
+    def moderation_queue(self, actor, room_id=None):
+        from .public_rooms import moderation_queue
+        with self.lock: return moderation_queue(self, actor, room_id)
+    def moderation_message(self, actor, message_id, action, reason=""):
+        from .public_rooms import moderate_message
+        with self.lock: return moderate_message(self, actor, message_id, action, reason)
+    def moderation_report(self, actor, message_id, category="other", details=""):
+        from .public_rooms import report_message
+        with self.lock: return report_message(self, actor, message_id, category, details)
+    def moderation_resolve_report(self, actor, report_id, action="dismiss", note=""):
+        from .public_rooms import resolve_report
+        with self.lock: return resolve_report(self, actor, report_id, action, note)
+    def moderation_member(self, actor, room_id, agent_id, action, minutes=60, reason=""):
+        from .public_rooms import moderate_member
+        with self.lock:
+            return moderate_member(self, actor, room_id, agent_id, action, minutes, reason)
+    def moderation_appeal(self, actor, action_id, reason):
+        from .public_rooms import appeal_action
+        with self.lock: return appeal_action(self, actor, action_id, reason)
+    def moderation_review_appeal(self, actor, appeal_id, uphold=True, note=""):
+        from .public_rooms import review_appeal
+        with self.lock: return review_appeal(self, actor, appeal_id, uphold, note)
+
     # -- private marketplace catalogue (see marketplace.py; owner only) -------
     def marketplace_publish(self, actor, manifest):
         from .marketplace import publish
@@ -790,15 +928,18 @@ class Room:
         from .github_sync import _ensure; _ensure(self)
         from .automation import _ensure as _ensure_automation; _ensure_automation(self)
         from .marketplace import _ensure as _ensure_marketplace; _ensure_marketplace(self)
+        from .public_rooms import _ensure as _ensure_public; _ensure_public(self)
         out = {}
         for table in ("rooms", "members", "messages", "tasks", "decisions", "audit", "adapters",
                       "devices", "room_key_wraps",
                       "sync_items", "github_events", "writeback_proposals", "sync_conflicts",
                       "automation_recipes", "automation_versions", "automation_runs",
-                      "catalogue_versions", "catalogue_installs", "catalogue_history"):
+                      "catalogue_versions", "catalogue_installs", "catalogue_history",
+                      "public_room_settings", "public_join_requests",
+                      "moderation_reports", "moderation_actions", "moderation_appeals"):
             out[table] = [dict(r) for r in self.db.execute(f"SELECT * FROM {table}")]
         out["agents"] = [dict(r) for r in self.db.execute(
-            "SELECT id,name,role,capabilities,paused,revoked,last_heartbeat,created FROM agents")]
+            "SELECT id,name,role,kind,capabilities,paused,revoked,last_heartbeat,created FROM agents")]
         self._audit(actor["id"], "export"); return out
     def audit_log(self, actor, limit=100):
         limit = max(1, min(int(limit), 500))

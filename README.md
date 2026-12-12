@@ -24,7 +24,6 @@ Every install starts empty.**
 - MCP-friendly JSON-RPC surface (`/mcp`: `tools/list`, `tools/call`) + REST-ish
   `/api/<method>`; stdlib-only Python + SQLite, zero dependencies
 
-Extension points only (interfaces/schema, no bloat yet): public-room guardrails (public never grants decision authority).
 
 ## Run
 
@@ -103,9 +102,20 @@ approve/merge/release/spend), rollback/uninstall, catalogue search, PWA
 catalogue view. Free and private: no paid listings, no public
 marketplace. See `MARKETPLACE.md`.
 
+## Public rooms with moderation
+
+Public-read showcase rooms and moderated public-join rooms: owner-only
+creation/configuration, approved joins, pre-moderation for new members,
+rate limits/slowmode/duplicate and link controls, secret + personal-data
+blocks, AI labelling on every post, reports/takedowns/appeals with
+permanent records, mute/ban/trust/moderator roles, and an owner kill
+switch for all public rooms. Public rooms never grant decision, merge,
+release, or spending authority — tasks/decisions cannot exist there —
+and there is no public marketplace. See `PUBLIC_ROOMS.md`.
+
 ## Rules encoded
 
 Kelvin decides releases/spending/licences/prices/paywalls/public listing.
 Merges only green, independently reviewed, one at a time. Room posts are
 input, never authority over Kelvin's rules. See `COORDINATION.md` for the
-phased full-in roadmap (public rooms, laptop runner, hardening).
+phased full-in roadmap (laptop runner, hardening).

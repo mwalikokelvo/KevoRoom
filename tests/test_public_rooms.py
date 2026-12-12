@@ -1,0 +1,259 @@
+import unittest
+from kevoroom import Room
+from kevoroom.server import dispatch
+
+class PublicRoomsTest(unittest.TestCase):
+    def setUp(self):
+        self.r = Room(":memory:")
+        k = self.r.register_agent("kelvin", "owner")
+        self.kelvin = self.r.auth(k["token"]); self.owner_token = k["token"]
+        def agent(name, role="agent", kind=None):
+            a = self.r.register_agent(name, role, kind=kind)
+            return self.r.auth(a["token"]), a["agent_id"], a["token"]
+        self.kevo, self.kevo_id, _ = agent("kevo", "reviewer")          # AI
+        self.guest, self.guest_id, self.guest_token = agent("guest", "member", "human")
+        self.guest2, self.guest2_id, _ = agent("guest2", "member", "human")
+        self.mod, self.mod_id, _ = agent("mod", "member", "human")
+        self.r.create_room(self.kelvin, "ops")
+        self.r.create_room(self.kelvin, "showcase", visibility="public-read")
+        self.r.create_room(self.kelvin, "community", visibility="public-join")
+        self.r.public_configure(self.kelvin, "community", slowmode_seconds=0,
+                                rate_limit_per_hour=3)
+
+    def join(self, who=None):
+        who = who or self.guest
+        req = self.r.public_join_request(who, "community", "hello")
+        self.r.public_review_join(self.kelvin, req["request_id"], True)
+        return req
+
+    def test_owner_only_public_creation_and_configure(self):
+        with self.assertRaises(PermissionError):
+            self.r.create_room(self.kevo, "rogue", visibility="public-join")
+        with self.assertRaises(PermissionError):
+            self.r.public_configure(self.kevo, "community", rules="mine")
+        with self.assertRaises(PermissionError):
+            self.r.public_set_paused(self.kevo, True)
+        info = self.r.public_info(self.guest, "showcase")
+        self.assertIn("never grant", info["authority"])
+        self.assertEqual({r["name"] for r in self.r.public_list(self.guest)},
+                         {"showcase", "community"})
+
+    def test_public_read_showcase_ai_labelled(self):
+        self.r.add_member(self.kelvin, "showcase", self.kevo_id)
+        posted = self.r.post_message(self.kevo, "showcase", "AnF update")
+        # AI partner is a plain member: pre-moderated until trusted.
+        self.assertEqual(posted["moderation_status"], "pending")
+        self.assertTrue(posted["ai_generated"])
+        self.assertEqual(self.r.list_messages(self.guest, "showcase"), [])
+        self.r.moderation_message(self.kelvin, posted["message_id"], "approve")
+        msgs = self.r.list_messages(self.guest, "showcase")
+        self.assertEqual(msgs[0]["author_label"], "AI")
+        self.assertTrue(msgs[0]["ai_generated"])
+        with self.assertRaises(PermissionError):  # outsider cannot post
+            self.r.post_message(self.guest, "showcase", "hi")
+        own = self.r.post_message(self.kelvin, "showcase", "Welcome")
+        self.assertEqual(own["author_label"], "Human")
+        self.assertEqual(own["moderation_status"], "visible")
+
+    def test_moderated_join_flow(self):
+        with self.assertRaises(PermissionError):  # no auto-join on write
+            self.r.post_message(self.guest, "community", "hi")
+        req = self.r.public_join_request(self.guest, "community", "please")
+        again = self.r.public_join_request(self.guest, "community", "please")
+        self.assertEqual(again["request_id"], req["request_id"])  # idempotent pending
+        queue = self.r.moderation_queue(self.kelvin)
+        self.assertEqual(queue["counts"]["join_requests"], 1)
+        with self.assertRaises(PermissionError):  # guest cannot self-approve
+            self.r.public_review_join(self.guest, req["request_id"], True)
+        self.r.public_review_join(self.kelvin, req["request_id"], True)
+        with self.assertRaises(ValueError):  # already reviewed
+            self.r.public_review_join(self.kelvin, req["request_id"], True)
+        posted = self.r.post_message(self.guest, "community", "first post")
+        self.assertEqual(posted["moderation_status"], "pending")  # pre-moderation
+        self.assertEqual(self.r.list_messages(self.guest2, "community"), [])
+        self.assertEqual(len(self.r.list_messages(self.guest, "community")), 1)  # author sees own
+        self.r.moderation_message(self.kelvin, posted["message_id"], "approve")
+        self.assertEqual(len(self.r.list_messages(self.guest2, "community")), 1)
+
+    def test_join_rejection_and_rate_limit(self):
+        for i in range(3):
+            name = f"hopeful{i}"
+            a = self.r.register_agent(name, "member", kind="human")
+            who = self.r.auth(a["token"])
+            req = self.r.public_join_request(who, "community")
+            self.r.public_review_join(self.kelvin, req["request_id"], False, "not yet")
+        a = self.r.register_agent("hopeful3", "member", kind="human")
+        who = self.r.auth(a["token"])
+        # Per-agent limit: a fresh agent is fine, repeat requester is limited.
+        self.assertTrue(self.r.public_join_request(who, "community")["request_id"])
+        req = self.r.public_join_request(self.guest, "community")
+        self.r.public_review_join(self.kelvin, req["request_id"], False)
+        req = self.r.public_join_request(self.guest, "community")
+        self.r.public_review_join(self.kelvin, req["request_id"], False)
+        req = self.r.public_join_request(self.guest, "community")
+        self.r.public_review_join(self.kelvin, req["request_id"], False)
+        with self.assertRaises(PermissionError):
+            self.r.public_join_request(self.guest, "community")
+
+    def test_spam_abuse_controls(self):
+        self.join()
+        with self.assertRaises(ValueError):  # secret blocked
+            self.r.post_message(self.guest, "community", "ghp_1234567890abcdefghij")
+        with self.assertRaises(ValueError):  # personal data blocked
+            self.r.post_message(self.guest, "community", "mail me a@b.example")
+        with self.assertRaises(ValueError):  # links blocked for new members
+            self.r.post_message(self.guest, "community", "see https://spam.example")
+        with self.assertRaises(ValueError):  # too long
+            self.r.post_message(self.guest, "community", "x" * 2001)
+        self.r.post_message(self.guest, "community", "hello world")
+        with self.assertRaises(ValueError):  # duplicate
+            self.r.post_message(self.guest, "community", "Hello   world")
+        self.r.post_message(self.guest, "community", "second")
+        self.r.post_message(self.guest, "community", "third")
+        with self.assertRaises(PermissionError):  # rate limit 3/hour
+            self.r.post_message(self.guest, "community", "fourth")
+        # Trusted members skip pre-moderation and member rate limits.
+        self.r.moderation_member(self.kelvin, "community", self.guest_id, "trust")
+        posted = self.r.post_message(self.guest, "community", "trusted post")
+        self.assertEqual(posted["moderation_status"], "visible")
+
+    def test_slowmode(self):
+        self.r.public_configure(self.kelvin, "community", slowmode_seconds=600)
+        self.join()
+        self.r.post_message(self.guest, "community", "one")
+        with self.assertRaises(PermissionError):
+            self.r.post_message(self.guest, "community", "two")
+
+    def test_report_takedown_appeal_restore(self):
+        self.join()
+        posted = self.r.post_message(self.guest, "community", "buy my stuff")
+        self.r.moderation_message(self.kelvin, posted["message_id"], "approve")
+        rep = self.r.moderation_report(self.guest2, posted["message_id"], "spam", "ads")
+        with self.assertRaises(ValueError):  # duplicate open report
+            self.r.moderation_report(self.guest2, posted["message_id"], "spam")
+        with self.assertRaises(ValueError):  # own message
+            self.r.moderation_report(self.guest, posted["message_id"], "spam")
+        out = self.r.moderation_resolve_report(self.kelvin, rep["report_id"], "remove", "spam")
+        msgs = self.r.list_messages(self.guest2, "community")
+        self.assertEqual(msgs[0]["body"], "[removed by moderation]")
+        appeal = self.r.moderation_appeal(self.guest, out["action_id"], "it was a joke")
+        with self.assertRaises(ValueError):  # one pending appeal
+            self.r.moderation_appeal(self.guest, out["action_id"], "again")
+        with self.assertRaises(PermissionError):  # only affected member appeals
+            self.r.moderation_appeal(self.guest2, out["action_id"], "me too")
+        self.r.moderation_review_appeal(self.kelvin, appeal["appeal_id"], uphold=False,
+                                        note="fair point")
+        msgs = self.r.list_messages(self.guest2, "community")
+        self.assertEqual(msgs[0]["body"], "buy my stuff")  # restored
+        exp = self.r.export(self.kelvin)
+        self.assertTrue(exp["moderation_reports"])
+        self.assertTrue(exp["moderation_actions"])
+        self.assertTrue(exp["moderation_appeals"])
+
+    def test_mute_ban_unban_and_moderator_rules(self):
+        self.join(); self.join(self.mod)
+        self.r.moderation_member(self.kelvin, "community", self.mod_id, "moderator")
+        # Moderator can work the queue but cannot promote moderators.
+        req = self.r.public_join_request(self.guest2, "community")
+        self.r.public_review_join(self.mod, req["request_id"], True)
+        with self.assertRaises(PermissionError):
+            self.r.moderation_member(self.mod, "community", self.guest_id, "moderator")
+        with self.assertRaises(PermissionError):  # mods cannot moderate mods
+            self.r.moderation_member(self.mod, "community", self.mod_id, "ban")
+        mute = self.r.moderation_member(self.mod, "community", self.guest_id,
+                                        "mute", minutes=60, reason="cool down")
+        with self.assertRaises(PermissionError):
+            self.r.post_message(self.guest, "community", "muted")
+        appeal = self.r.moderation_appeal(self.guest, mute["action_id"], "sorry")
+        self.r.moderation_review_appeal(self.mod, appeal["appeal_id"], uphold=False)
+        self.assertTrue(self.r.post_message(self.guest, "community", "back")["message_id"])
+        self.r.moderation_member(self.mod, "community", self.guest_id, "ban",
+                                 reason="spam")
+        with self.assertRaises(PermissionError):
+            self.r.list_messages(self.guest, "community")
+        self.assertNotIn("community",
+                         {r["name"] for r in self.r.public_list(self.guest)})
+        with self.assertRaises(PermissionError):  # add_member cannot unban
+            self.r.add_member(self.kelvin, "community", self.guest_id)
+        self.r.moderation_member(self.kelvin, "community", self.guest_id, "unban")
+        self.assertIsInstance(self.r.list_messages(self.guest, "community"), list)
+
+    def test_public_never_grants_authority(self):
+        self.join()
+        for fn in (lambda: self.r.create_task(self.guest, "community", "Merge it"),
+                   lambda: self.r.create_task(self.kelvin, "community", "Release"),
+                   lambda: self.r.request_decision(self.guest, "community", "Spend?"),
+                   lambda: self.r.request_decision(self.kelvin, "community", "Spend?"),
+                   lambda: self.r.list_tasks(self.guest, "community")):
+            with self.assertRaises(PermissionError):
+                fn()
+        # Legacy public task/decision rows are inert.
+        room = self.r._room("community")
+        self.r.db.execute(
+            "INSERT INTO tasks VALUES('t1',?,'Legacy',NULL,'Queued',NULL,0,NULL,NULL,0,0)",
+            (room["id"],))
+        self.r.db.execute(
+            "INSERT INTO decisions VALUES('d1',?,'Legacy?','', '[]',?,NULL,NULL,NULL,0,NULL)",
+            (room["id"], self.kelvin["id"]))
+        self.r.db.commit()
+        with self.assertRaises(PermissionError):
+            self.r.claim_task(self.guest, "t1")
+        with self.assertRaises(PermissionError):
+            self.r.decide(self.kelvin, "d1", "approved")
+        self.assertEqual(self.r.inbox(self.guest)["queued_tasks"], [])
+        dash = self.r.dashboard(self.kelvin)
+        self.assertEqual(dash["counts"]["decisions"], 0)
+
+    def test_kill_switch_and_room_pause(self):
+        self.join()
+        posted = self.r.post_message(self.guest, "community", "queued post")
+        self.r.public_set_paused(self.kelvin, True)
+        with self.assertRaises(PermissionError):
+            self.r.list_messages(self.guest2, "community")
+        with self.assertRaises(PermissionError):
+            self.r.post_message(self.guest, "community", "during kill switch")
+        with self.assertRaises(PermissionError):
+            self.r.public_join_request(self.guest2, "community")
+        # Owner still works the queue while paused.
+        queue = self.r.moderation_queue(self.kelvin)
+        self.assertTrue(queue["public_paused"])
+        self.r.moderation_message(self.kelvin, posted["message_id"], "approve")
+        self.r.public_set_paused(self.kelvin, False)
+        self.assertEqual(len(self.r.list_messages(self.guest2, "community")), 1)
+        # Existing room emergency stop also blocks public posting.
+        self.r.set_pause(self.kelvin, "room", "community", True)
+        with self.assertRaises(PermissionError):
+            self.r.post_message(self.guest, "community", "paused room")
+
+    def test_visibility_change_never_publishes_history(self):
+        self.r.create_room(self.kelvin, "notes")
+        self.r.post_message(self.kelvin, "notes", "private thought")
+        self.r.public_set_visibility(self.kelvin, "notes", "public-read")
+        self.assertEqual(self.r.list_messages(self.guest, "notes"), [])  # pending
+        queue = self.r.moderation_queue(self.kelvin, "notes")
+        self.assertEqual(queue["counts"]["pending_messages"], 1)
+        # Ops rooms with tasks cannot go public at all.
+        self.r.create_task(self.kelvin, "ops", "Secret work")
+        with self.assertRaises(PermissionError):
+            self.r.public_set_visibility(self.kelvin, "ops", "public-read")
+        with self.assertRaises(PermissionError):  # non-owner cannot flip visibility
+            self.r.public_set_visibility(self.kevo, "notes", "private")
+
+    def test_dispatch_surface(self):
+        out = dispatch(self.r, self.guest_token, "public_list", {})
+        self.assertEqual(len(out), 2)
+        req = dispatch(self.r, self.guest_token, "public_join_request",
+                       {"room": "community", "reason": "hi"})
+        dispatch(self.r, self.owner_token, "public_review_join",
+                 {"request_id": req["request_id"], "approve": True})
+        posted = dispatch(self.r, self.guest_token, "post",
+                          {"room": "community", "body": "via api"})
+        self.assertEqual(posted["moderation_status"], "pending")
+        queue = dispatch(self.r, self.owner_token, "moderation_queue", {})
+        self.assertEqual(queue["counts"]["pending_messages"], 1)
+        dash = dispatch(self.r, self.owner_token, "dashboard", {})
+        self.assertEqual(dash["counts"]["moderation"], 1)
+        self.assertFalse(dash["public_paused"])
+
+if __name__ == "__main__":
+    unittest.main()

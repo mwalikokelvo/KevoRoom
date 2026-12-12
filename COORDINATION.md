@@ -7,6 +7,15 @@ change that fully solves it. Ad-free, no premium upsell, never commit secrets,
 no spending, private/sideloaded only unless Kelvin decides otherwise.
 
 ## Done recently
+- Public rooms with moderation: public-read showcase + moderated
+  public-join (approved joins, pre-moderation), owner-only creation/
+  configuration/visibility, rate limits/slowmode/duplicate/link controls,
+  secret + personal-data blocks, AI labelling, reports/takedowns/appeals
+  with permanent records, mute/ban/trust/moderator roles, owner public
+  kill switch, PWA moderation queue. Public never grants decision/merge/
+  release/spending authority; tasks/decisions blocked in public rooms;
+  no public marketplace. Anonymous signup, legal DMCA workflow, real
+  public traffic and real-device PWA moderation UNVERIFIED.
 - Private marketplace catalogue: owner-only signed/versioned skills, bot
   roles, room templates, adapters, automation recipes; Ed25519 manifest
   verification, immutable versions, permissions diff, install only with
@@ -43,13 +52,13 @@ no spending, private/sideloaded only unless Kelvin decides otherwise.
   digest from room state, contract tests. Live joins UNVERIFIED.
 
 ## Queued (full-in, phased)
-1. Public rooms with moderation; public marketplace only on Kelvin's decision.
-2. Laptop runner via Kevo Agent transport; local CLI worktrees, file locks.
-3. Hardening: backup/restore drill, rate limits, security review, 7-day soak,
+1. Laptop runner via Kevo Agent transport; local CLI worktrees, file locks.
+2. Hardening: backup/restore drill, rate limits, security review, 7-day soak,
    capability enforcement for claim/verify, paused-agent inbox/presence gating.
 
 ## In flight
 - (none)
 
 ## Human-only
-- Releases, spending, licences/prices/paywalls, public listing, paid marketplace.
+- Releases, spending, licences/prices/paywalls, public listing, paid
+  marketplace, public marketplace (not opened), anonymous public signup.
