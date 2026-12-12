@@ -79,6 +79,10 @@ def parse_coordination(markdown):
     if len(items) > 1000: raise ValueError("too many coordination items")
     return items
 
+def _real_evidence(task):
+    ev = task["evidence"] or ""
+    return bool(ev) and not ev.startswith(("UNVERIFIED sync:", "UNVERIFIED import:"))
+
 def _conflict(room, key, repo, room_id, detail):
     dup = room.db.execute(
         "SELECT id FROM sync_conflicts WHERE source_key=? AND detail=? AND resolved=0",
@@ -134,6 +138,10 @@ def import_coordination(room, actor, room_id, repo, markdown, ref="main"):
                     conflicts.append(_conflict(room, key, repo, rm["id"],
                         f"import says {status}, room task is {task['status']} "
                         f"(owner={task['owner_id']}); room state kept"))
+                skipped += 1; continue
+            if _real_evidence(task):
+                conflicts.append(_conflict(room, key, repo, rm["id"],
+                    "import ignored: task carries non-sync evidence"))
                 skipped += 1; continue
             cur = room.db.execute(
                 "UPDATE tasks SET title=?,status=?,owner_id=?,evidence=?,updated=? WHERE id=? "
@@ -254,8 +262,7 @@ def handle_github_event(room, actor, room_id, event_type, payload, delivery_id, 
         if task["status"] in PROTECTED and task["status"] != "In review":
             _conflict(room, f"{rm['id']}:{repo}:pr:{number}", repo, rm["id"],
                       f"PR event {action} ignored: task is {task['status']}")
-        elif task["status"] == "In review" and task["evidence"] \
-                and not task["evidence"].startswith(("UNVERIFIED sync:", "UNVERIFIED import:")):
+        elif _real_evidence(task):
             _conflict(room, f"{rm['id']}:{repo}:pr:{number}", repo, rm["id"],
                       "PR event ignored: task has non-sync evidence in review")
         else:
@@ -293,8 +300,7 @@ def handle_github_event(room, actor, room_id, event_type, payload, delivery_id, 
                         "summary": summary, "provenance": url}
             task = room._task(task_id)
             if conclusion in ("failure", "timed_out", "cancelled"):
-                if task["status"] == "In review" and task["evidence"] \
-                        and not task["evidence"].startswith(("UNVERIFIED sync:", "UNVERIFIED import:")):
+                if _real_evidence(task):
                     _conflict(room, f"{rm['id']}:{repo}:pr:{prs[0]['number']}", repo, rm["id"],
                               "check failure ignored: task has non-sync evidence in review")
                 elif task["status"] in ("In review", "Queued", "Proposed"):

@@ -271,5 +271,26 @@ class Round3RegressionTest(unittest.TestCase):
                                                 "html_url": "https://github.com/o/r/pull/7"}}, "r3b")
         self.assertNotEqual(room._task(r["task_id"])["title"], "Other #7abc")
 
+
+class Round4RegressionTest(unittest.TestCase):
+    def test_blocked_real_evidence_cannot_be_laundered(self):
+        room = Room(":memory:")
+        owner = room.auth(room.register_agent("kelvin", "owner", [])["token"])
+        codex = room.auth(room.register_agent("codex", "builder", [])["token"])
+        grok = room.auth(room.register_agent("grok", "builder", [])["token"])
+        rm = room.create_room(owner, "ops")["room_id"]
+        for a in (codex, grok): room.add_member(owner, rm, a["id"])
+        t = room.create_task(codex, rm, "Work #7", repo="mwalikokelvo/KevoRoom")
+        room.claim_task(codex, t["task_id"])
+        room.complete_task(codex, t["task_id"], evidence="real proof")
+        room.verify_task(owner, t["task_id"], approve=False)  # Blocked
+        room.github_event(grok, rm, "pull_request", pr_payload("closed", merged=True), "r4a")
+        task = room._task(t["task_id"])
+        self.assertEqual((task["status"], task["owner_id"], task["evidence"]),
+                         ("Blocked", codex["id"], "real proof"))
+        self.assertTrue(room.github_conflicts(owner, rm))
+        with self.assertRaises(PermissionError):
+            room.verify_task(codex, t["task_id"])  # builder still cannot verify
+
 if __name__ == "__main__":
     unittest.main()
