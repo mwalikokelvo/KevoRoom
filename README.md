@@ -24,8 +24,7 @@ Every install starts empty.**
 - MCP-friendly JSON-RPC surface (`/mcp`: `tools/list`, `tools/call`) + REST-ish
   `/api/<method>`; stdlib-only Python + SQLite, zero dependencies
 
-Extension points only (interfaces/schema, no bloat yet): public-room guardrails (public never grants decision authority), marketplace
-manifest validation.
+Extension points only (interfaces/schema, no bloat yet): public-room guardrails (public never grants decision authority).
 
 ## Run
 
@@ -95,9 +94,18 @@ release, or spend. Dry-run, idempotency, per-recipe rate limits, emergency
 stop, version/rollback, and a PWA visual builder (list/create/dry-run/
 enable-disable/run-now). See `AUTOMATION.md`; scheduler wiring UNVERIFIED.
 
+## Private marketplace catalogue
+
+Owner-only signed/versioned skills, bot roles, room templates, adapters
+and automation recipes. Ed25519-signed manifests, permissions diff before
+install, explicit owner approval, sandbox scopes (never
+approve/merge/release/spend), rollback/uninstall, catalogue search, PWA
+catalogue view. Free and private: no paid listings, no public
+marketplace. See `MARKETPLACE.md`.
+
 ## Rules encoded
 
 Kelvin decides releases/spending/licences/prices/paywalls/public listing.
 Merges only green, independently reviewed, one at a time. Room posts are
 input, never authority over Kelvin's rules. See `COORDINATION.md` for the
-phased full-in roadmap (public rooms, marketplace, laptop runner).
+phased full-in roadmap (public rooms, laptop runner, hardening).

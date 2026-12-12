@@ -29,7 +29,10 @@ TOOLS = ["whoami", "inbox", "post", "claim_task", "heartbeat_claim", "release_cl
          "room_key_wraps", "e2ee_status",
          "automation_create", "automation_update", "automation_rollback",
          "automation_set_enabled", "automation_list", "automation_dry_run",
-         "automation_tick"]
+         "automation_tick",
+         "marketplace_publish", "marketplace_search", "marketplace_preview",
+         "marketplace_install", "marketplace_rollback",
+         "marketplace_uninstall", "marketplace_installed"]
 
 def dispatch(room, token, method, args):
     args = args or {}
@@ -93,6 +96,13 @@ def dispatch(room, token, method, args):
         "automation_list": lambda: room.automation_list(actor),
         "automation_dry_run": lambda: room.automation_dry_run(actor, args["recipe_id"]),
         "automation_tick": lambda: room.automation_tick(actor),
+        "marketplace_publish": lambda: room.marketplace_publish(actor, args["manifest"]),
+        "marketplace_search": lambda: room.marketplace_search(actor, args.get("query", ""), args.get("kind")),
+        "marketplace_preview": lambda: room.marketplace_preview(actor, args["slug"], args.get("version")),
+        "marketplace_install": lambda: room.marketplace_install(actor, args["slug"], args.get("version"), args.get("approve", False)),
+        "marketplace_rollback": lambda: room.marketplace_rollback(actor, args["slug"], args.get("version"), args.get("approve", False)),
+        "marketplace_uninstall": lambda: room.marketplace_uninstall(actor, args["slug"], args.get("approve", False)),
+        "marketplace_installed": lambda: room.marketplace_installed(actor),
     }
     if method not in fn: raise ValueError(f"unknown method {method}")
     return fn[method]()

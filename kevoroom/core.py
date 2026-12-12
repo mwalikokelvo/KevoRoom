@@ -758,16 +758,44 @@ class Room:
         from .automation import automation_tick
         with self.lock: return automation_tick(self, actor)
 
+    # -- private marketplace catalogue (see marketplace.py; owner only) -------
+    def marketplace_publish(self, actor, manifest):
+        from .marketplace import publish
+        with self.lock: return publish(self, actor, manifest)
+    def marketplace_search(self, actor, query="", kind=None):
+        from .marketplace import search
+        with self.lock: return search(self, actor, query, kind)
+    def marketplace_preview(self, actor, slug, version=None):
+        from .marketplace import preview_install
+        with self.lock: return preview_install(self, actor, slug, version)
+    def marketplace_install(self, actor, slug, version=None, approve=False):
+        from .marketplace import install
+        with self.lock: return install(self, actor, slug, version, approve)
+    def marketplace_rollback(self, actor, slug, version=None, approve=False):
+        from .marketplace import rollback
+        with self.lock: return rollback(self, actor, slug, version, approve)
+    def marketplace_uninstall(self, actor, slug, approve=False):
+        from .marketplace import uninstall
+        with self.lock: return uninstall(self, actor, slug, approve)
+    def marketplace_installed(self, actor):
+        from .marketplace import list_installed
+        with self.lock: return list_installed(self, actor)
+    def marketplace_require_scope(self, slug, scope):
+        from .marketplace import require_installed_scope
+        with self.lock: return require_installed_scope(self, slug, scope)
+
     # -- export / audit / allowance -------------------------------------------
     def export(self, actor):
         if actor["role"] != "owner": raise PermissionError("owner only")
         from .github_sync import _ensure; _ensure(self)
         from .automation import _ensure as _ensure_automation; _ensure_automation(self)
+        from .marketplace import _ensure as _ensure_marketplace; _ensure_marketplace(self)
         out = {}
         for table in ("rooms", "members", "messages", "tasks", "decisions", "audit", "adapters",
                       "devices", "room_key_wraps",
                       "sync_items", "github_events", "writeback_proposals", "sync_conflicts",
-                      "automation_recipes", "automation_versions", "automation_runs"):
+                      "automation_recipes", "automation_versions", "automation_runs",
+                      "catalogue_versions", "catalogue_installs", "catalogue_history"):
             out[table] = [dict(r) for r in self.db.execute(f"SELECT * FROM {table}")]
         out["agents"] = [dict(r) for r in self.db.execute(
             "SELECT id,name,role,capabilities,paused,revoked,last_heartbeat,created FROM agents")]
@@ -784,13 +812,16 @@ class Room:
     # -- extension-point validators (interfaces only, no bloat) ----------------
     @staticmethod
     def validate_marketplace_manifest(m):
+        if isinstance(m, dict) and m.get("kind"):
+            from .marketplace import validate_manifest
+            return {"ok": True, **validate_manifest(m)}
         for f in ("name", "version", "scopes", "signature"):
             if not m.get(f): raise ValueError(f"manifest missing {f}")
         if not isinstance(m["scopes"], list) or not set(m["scopes"]) <= ALLOWED_SCOPES:
             raise ValueError(f"scopes must be within {sorted(ALLOWED_SCOPES)}")
         if len(str(m["signature"])) < 16: raise ValueError("signature too short")
         return {"ok": True, "name": m["name"], "version": m["version"], "scopes": m["scopes"],
-                "signature_verified": False}  # verification lands with private marketplace phase
+                "signature_verified": False}  # legacy shape only; signed manifests verify above
     @staticmethod
     def validate_automation_recipe(r):
         for f in ("name", "trigger", "action"):
