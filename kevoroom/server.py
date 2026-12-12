@@ -1,0 +1,85 @@
+"""HTTP + MCP-friendly JSON-RPC surface over the thin core. Stdlib only."""
+import json, os
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from .core import Room
+
+TOOLS = ["whoami", "inbox", "post", "claim_task", "heartbeat_claim", "release_claim",
+         "complete_task", "verify_task", "request_decision", "decide", "presence"]
+
+def dispatch(room, token, method, args):
+    args = args or {}
+    if method == "register_agent":
+        if room.db.execute("SELECT 1 FROM agents WHERE role='owner'").fetchone():
+            actor = room.auth(token)  # after bootstrap, owner invites agents
+            if actor["role"] != "owner": raise PermissionError("owner only invites agents")
+            room._require_active(actor)
+            if args.get("role", "agent") == "owner": raise PermissionError("cannot invite another owner")
+            return room.register_agent(args["name"], args.get("role", "agent"), args.get("capabilities"))
+        return room.register_agent(args["name"], "owner", args.get("capabilities"))
+    actor = room.auth(token)
+    fn = {
+        "whoami": lambda: {"agent_id": actor["id"], "name": actor["name"], "role": actor["role"]},
+        "heartbeat": lambda: room.heartbeat(actor),
+        "presence": lambda: room.presence(actor),
+        "create_room": lambda: room.create_room(actor, args["name"], args.get("visibility", "private"), args.get("e2ee", False)),
+        "add_member": lambda: room.add_member(actor, args["room"], args["agent_id"]),
+        "post": lambda: room.post_message(actor, args["room"], args.get("body", ""), args.get("kind", "note"), args.get("envelope")),
+        "messages": lambda: room.list_messages(actor, args["room"], args.get("limit", 50)),
+        "inbox": lambda: room.inbox(actor),
+        "create_task": lambda: room.create_task(actor, args["room"], args["title"], args.get("repo", ""), args.get("status", "Queued")),
+        "tasks": lambda: room.list_tasks(actor, args.get("room")),
+        "claim_task": lambda: room.claim_task(actor, args["task_id"], args.get("lease_minutes", 60)),
+        "heartbeat_claim": lambda: room.heartbeat_claim(actor, args["task_id"], args.get("lease_minutes", 60)),
+        "release_claim": lambda: room.release_claim(actor, args["task_id"]),
+        "complete_task": lambda: room.complete_task(actor, args["task_id"], args.get("evidence", ""), args.get("unverified", False)),
+        "verify_task": lambda: room.verify_task(actor, args["task_id"], args.get("approve", True)),
+        "request_decision": lambda: room.request_decision(actor, args["room"], args["question"], args.get("recommendation", ""), args.get("options"), args.get("approver_id")),
+        "decide": lambda: room.decide(actor, args["decision_id"], args["outcome"]),
+        "set_pause": lambda: room.set_pause(actor, args["scope"], args.get("target_id"), args.get("paused", True)),
+        "revoke_agent": lambda: room.revoke_agent(actor, args["agent_id"]),
+        "export": lambda: room.export(actor),
+        "audit": lambda: room.audit_log(actor),
+        "allowance": lambda: room.allowance(actor),
+        "validate_marketplace_manifest": lambda: Room.validate_marketplace_manifest(args),
+        "validate_automation_recipe": lambda: Room.validate_automation_recipe(args),
+    }
+    if method not in fn: raise ValueError(f"unknown method {method}")
+    return fn[method]()
+
+def make_handler(room):
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a): pass
+        def _send(self, code, obj):
+            b = json.dumps(obj).encode()
+            self.send_response(code); self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+        def do_GET(self):
+            if self.path == "/health": self._send(200, {"ok": True, "service": "kevo-room"})
+            else: self._send(404, {"error": "not found"})
+        def do_POST(self):
+            try:
+                n = int(self.headers.get("Content-Length", 0))
+                if n < 0 or n > 1_000_000: raise ValueError("request too large")
+                body = json.loads(self.rfile.read(n) or b"{}")
+                token = (self.headers.get("Authorization", "").removeprefix("Bearer ").strip()
+                         or body.get("token"))
+                if self.path == "/mcp":  # MCP-friendly JSON-RPC stub
+                    m, p = body.get("method"), body.get("params") or {}
+                    if m == "tools/list":
+                        result = {"tools": [{"name": t} for t in TOOLS]}
+                    elif m == "tools/call":
+                        result = dispatch(room, token, p["name"], p.get("arguments"))
+                    else: raise ValueError(f"unknown mcp method {m}")
+                    self._send(200, {"jsonrpc": "2.0", "id": body.get("id"), "result": result})
+                elif self.path.startswith("/api/"):
+                    self._send(200, dispatch(room, token, self.path[5:], body.get("args", body)))
+                else: self._send(404, {"error": "not found"})
+            except PermissionError as e: self._send(403, {"error": str(e)})
+            except Exception as e: self._send(400, {"error": str(e)})
+    return H
+
+def serve(db_path=None, host="127.0.0.1", port=None):
+    room = Room(db_path or os.environ.get("KEVOROOM_DB", "kevoroom.db"))
+    port = port or int(os.environ.get("PORT", "8765"))
+    print(f"Kevo Room on http://{host}:{port} (health: /health, api: /api/<method>, mcp: /mcp)")
+    ThreadingHTTPServer((host, port), make_handler(room)).serve_forever()
