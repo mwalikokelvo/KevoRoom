@@ -113,12 +113,11 @@ class CoreTest(unittest.TestCase):
         # self-approver impossible: approver forced to owner
         d = self.r.request_decision(self.codex, "ops", "Merge?", approver_id=self.codex_id)
         self.assertEqual(d["approver_id"], self.kelvin["id"])
-        # emergency stop gates complete/verify/decide
+        # emergency stop gates agents; owner may still decide while paused
         self.r.set_pause(self.kelvin, "global", None, True)
         with self.assertRaises(PermissionError):
             self.r.complete_task(self.codex, t["task_id"], evidence="x")
-        with self.assertRaises(PermissionError):
-            self.r.decide(self.kelvin, d["decision_id"], "approved")
+        self.assertTrue(self.r.decide(self.kelvin, d["decision_id"], "approved")["ok"])
         self.r.set_pause(self.kelvin, "global", None, False)
         self.r.complete_task(self.codex, t["task_id"], evidence="PR green")
         self.r.verify_task(self.kevo, t["task_id"])
