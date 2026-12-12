@@ -8,15 +8,18 @@ TOOLS = ["whoami", "inbox", "post", "claim_task", "heartbeat_claim", "release_cl
 
 def dispatch(room, token, method, args):
     args = args or {}
-    if method == "register_agent":  # bootstrap only while no owner exists
+    if method == "register_agent":
         if room.db.execute("SELECT 1 FROM agents WHERE role='owner'").fetchone():
-            raise PermissionError("registration closed; owner invites agents")
-        return room.register_agent(args["name"], args.get("role", "owner"), args.get("capabilities"))
+            actor = room.auth(token)  # after bootstrap, owner invites agents
+            if actor["role"] != "owner": raise PermissionError("owner only invites agents")
+            if args.get("role", "agent") == "owner": raise PermissionError("cannot invite another owner")
+            return room.register_agent(args["name"], args.get("role", "agent"), args.get("capabilities"))
+        return room.register_agent(args["name"], "owner", args.get("capabilities"))
     actor = room.auth(token)
     fn = {
         "whoami": lambda: {"agent_id": actor["id"], "name": actor["name"], "role": actor["role"]},
         "heartbeat": lambda: room.heartbeat(actor),
-        "presence": lambda: room.presence(),
+        "presence": lambda: room.presence(actor),
         "create_room": lambda: room.create_room(actor, args["name"], args.get("visibility", "private"), args.get("e2ee", False)),
         "add_member": lambda: room.add_member(actor, args["room"], args["agent_id"]),
         "post": lambda: room.post_message(actor, args["room"], args.get("body", ""), args.get("kind", "note"), args.get("envelope")),
@@ -54,7 +57,9 @@ def make_handler(room):
             else: self._send(404, {"error": "not found"})
         def do_POST(self):
             try:
-                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+                n = int(self.headers.get("Content-Length", 0))
+                if n > 1_000_000: raise ValueError("request too large")
+                body = json.loads(self.rfile.read(n) or b"{}")
                 token = (self.headers.get("Authorization", "").removeprefix("Bearer ").strip()
                          or body.get("token"))
                 if self.path == "/mcp":  # MCP-friendly JSON-RPC stub

@@ -5,7 +5,7 @@ from kevoroom.server import dispatch
 class CoreTest(unittest.TestCase):
     def setUp(self):
         self.r = Room(":memory:")
-        k = self.r.register_agent("kelvin", "owner"); self.kelvin = self.r.auth(k["token"])
+        k = self.r.register_agent("kelvin", "owner"); self.kelvin = self.r.auth(k["token"]); self.owner_token = k["token"]
         c = self.r.register_agent("codex", "builder"); self.codex = self.r.auth(c["token"]); self.codex_id = c["agent_id"]
         v = self.r.register_agent("kevo", "reviewer"); self.kevo = self.r.auth(v["token"])
         self.room = self.r.create_room(self.kelvin, "ops")
@@ -81,7 +81,7 @@ class CoreTest(unittest.TestCase):
 
     def test_extension_validators(self):
         self.assertTrue(Room.validate_marketplace_manifest(
-            {"name": "skill", "version": "1", "scopes": ["read"], "signature": "sig"})["ok"])
+            {"name": "skill", "version": "1", "scopes": ["read"], "signature": "sig-0123456789abcdef"})["ok"])
         with self.assertRaises(ValueError):
             Room.validate_marketplace_manifest({"name": "x"})
         self.assertTrue(Room.validate_automation_recipe(
@@ -90,11 +90,48 @@ class CoreTest(unittest.TestCase):
             Room.validate_automation_recipe({"name": "r", "trigger": "x", "action": "merge"})
 
     def test_dispatch_and_mcp_tools(self):
-        tok = self.r.register_agent("dot", "queue")["token"]
-        # registration via dispatch is closed once owner exists
-        with self.assertRaises(PermissionError):
+        with self.assertRaises(PermissionError):  # unauthenticated cannot register
             dispatch(self.r, None, "register_agent", {"name": "mallory"})
-        self.assertEqual(dispatch(self.r, tok, "whoami", {})["name"], "dot")
+        # owner invites a new agent via dispatch
+        invited = dispatch(self.r, self._owner_token(), "register_agent", {"name": "dot", "role": "queue"})
+        self.assertEqual(dispatch(self.r, invited["token"], "whoami", {})["name"], "dot")
+
+    def _owner_token(self):
+        return self.owner_token
+
+    def test_review_bypasses_closed(self):
+        guest = self.r.auth(self.r.register_agent("guest2")["token"])
+        t = self.r.create_task(self.kelvin, "ops", "Gate")
+        with self.assertRaises(Exception):  # non-member cannot verify unclaimed task
+            self.r.verify_task(guest, t["task_id"])
+        with self.assertRaises(ValueError):  # cannot create already-Done
+            self.r.create_task(self.kelvin, "ops", "Fake", status="Done")
+        self.r.claim_task(self.codex, t["task_id"])
+        with self.assertRaises(ValueError):  # not in review yet
+            self.r.verify_task(self.kevo, t["task_id"])
+        # self-approver impossible: approver forced to owner
+        d = self.r.request_decision(self.codex, "ops", "Merge?", approver_id=self.codex_id)
+        self.assertEqual(d["approver_id"], self.kelvin["id"])
+        # emergency stop gates complete/verify/decide
+        self.r.set_pause(self.kelvin, "global", None, True)
+        with self.assertRaises(PermissionError):
+            self.r.complete_task(self.codex, t["task_id"], evidence="x")
+        with self.assertRaises(PermissionError):
+            self.r.decide(self.kelvin, d["decision_id"], "approved")
+        self.r.set_pause(self.kelvin, "global", None, False)
+        self.r.complete_task(self.codex, t["task_id"], evidence="PR green")
+        self.r.verify_task(self.kevo, t["task_id"])
+        with self.assertRaises(PermissionError):  # terminal task cannot be reclaimed
+            self.r.claim_task(self.codex, t["task_id"])
+        # validators allowlist
+        with self.assertRaises(ValueError):
+            Room.validate_automation_recipe({"name": "r", "trigger": "x", "action": "merge_pr"})
+        with self.assertRaises(ValueError):
+            Room.validate_marketplace_manifest({"name": "s", "version": "1", "scopes": ["merge"],
+                                                "signature": "sig-0123456789abcdef"})
+        # inbox does not leak private-room mentions to non-members
+        self.r.post_message(self.kelvin, "ops", "@guest2 secret plan")
+        self.assertEqual(self.r.inbox(guest)["mentions"], [])
 
 if __name__ == "__main__":
     unittest.main()

@@ -5,13 +5,18 @@ public-room visibility levels, marketplace manifest validation, automation
 recipe validation. No secrets or personal memory are bundled; every install
 starts empty.
 """
-import hashlib, json, re, secrets, sqlite3, time, uuid
+import hashlib, json, re, secrets, sqlite3, threading, time, uuid
 
 VISIBILITIES = {"private", "invite-only", "public-read", "public-join"}
 TASK_STATUSES = {"Proposed","Queued","Claimed","In flight","Blocked","Needs Kelvin",
                  "In review","Verified","Done","Rejected"}
-SECRET_RE = re.compile(r"(ghp_|gho_|github_pat_|sk-[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----)")
-FORBIDDEN_AUTOMATION = {"approve", "merge", "release", "spend", "pay"}
+SECRET_RE = re.compile(r"(ghp_|gho_|github_pat_|glpat-|xox[baprs]-|sk-[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}|(?:password|passwd|api[_-]?key|secret|token)\s*[:=]\s*\S{8,})", re.I)
+ALLOWED_AUTOMATION = {"create_verify_task", "create_task", "post_digest", "request_decision", "notify", "heartbeat_check"}
+ALLOWED_SCOPES = {"read", "post", "claim", "verify", "create_task"}
+def _scan(*texts):
+    for t in texts:
+        if t and SECRET_RE.search(str(t)):
+            raise ValueError("secret-like string blocked; never post secrets in the room")
 
 def _id(): return uuid.uuid4().hex[:16]
 def _now(): return int(time.time())
@@ -40,7 +45,7 @@ CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
 class Room:
     def __init__(self, db_path="kevoroom.db"):
         self.db = sqlite3.connect(db_path, check_same_thread=False)
-        self.db.row_factory = sqlite3.Row
+        self.db.row_factory = sqlite3.Row; self.lock = threading.RLock()
         self.db.executescript(SCHEMA); self.db.commit()
 
     # -- helpers ---------------------------------------------------------
@@ -76,6 +81,7 @@ class Room:
 
     # -- identity / presence ---------------------------------------------
     def register_agent(self, name, role="agent", capabilities=None):
+        _scan(name)
         tok = secrets.token_urlsafe(32); aid = _id()
         self.db.execute("INSERT INTO agents VALUES(?,?,?,?,?,0,0,0,?)",
                         (aid, name, role, json.dumps(capabilities or []), _hash(tok), _now()))
@@ -88,16 +94,19 @@ class Room:
     def heartbeat(self, agent):
         self.db.execute("UPDATE agents SET last_heartbeat=? WHERE id=?", (_now(), agent["id"]))
         self.db.commit(); return {"ok": True, "at": _now()}
-    def presence(self):
+    def presence(self, actor=None):
         out = []
         for r in self.db.execute("SELECT id,name,role,paused,revoked,last_heartbeat FROM agents"):
             d = dict(r); d["online"] = _now() - d["last_heartbeat"] < 300
-            t = self.db.execute("SELECT title FROM tasks WHERE owner_id=? AND status IN ('Claimed','In flight')",
+            t = self.db.execute("SELECT t.title,t.room_id FROM tasks t WHERE t.owner_id=? AND t.status IN ('Claimed','In flight')",
                                 (d["id"],)).fetchone()
-            d["current_claim"] = t[0] if t else None; out.append(d)
+            visible = t and actor and (actor["role"] == "owner" or actor["id"] == d["id"] or self._is_member(t[1], actor["id"]))
+            d["current_claim"] = t[0] if visible else None; out.append(d)
         return out
     def revoke_agent(self, actor, agent_id):
         if actor["role"] != "owner": raise PermissionError("owner only")
+        if agent_id == actor["id"]: raise PermissionError("owner cannot revoke themselves")
+        self._agent(agent_id)
         self.db.execute("UPDATE agents SET revoked=1 WHERE id=?", (agent_id,)); self.db.commit()
         self._audit(actor["id"], "revoke", agent_id); return {"ok": True}
 
@@ -117,7 +126,7 @@ class Room:
 
     # -- rooms / messages --------------------------------------------------
     def create_room(self, actor, name, visibility="private", e2ee=False):
-        self._require_active(actor)
+        self._require_active(actor); _scan(name)
         if visibility not in VISIBILITIES: raise ValueError("bad visibility")
         rid = _id()
         self.db.execute("INSERT INTO rooms VALUES(?,?,?,?,0,?,?)",
@@ -126,7 +135,7 @@ class Room:
         self._audit(actor["id"], "create_room", name)
         return {"room_id": rid, "name": name, "visibility": visibility, "e2ee": bool(e2ee)}
     def add_member(self, actor, room_id, agent_id):
-        room = self._room(room_id)
+        room = self._room(room_id); self._require_active(actor, room); self._agent(agent_id)
         if actor["role"] != "owner" and room["created_by"] != actor["id"]:
             raise PermissionError("owner or room creator only")
         self.db.execute("INSERT OR IGNORE INTO members VALUES(?,?)", (room["id"], agent_id))
@@ -138,15 +147,17 @@ class Room:
         if room["e2ee"]:
             if not envelope or "ciphertext" not in envelope:
                 raise ValueError("E2EE room requires envelope with ciphertext")
+            _scan(json.dumps({k: v for k, v in envelope.items() if k != "ciphertext"}))
             body = ""
-        elif SECRET_RE.search(body or ""):
-            raise ValueError("secret-like string blocked; never post secrets in the room")
+        else:
+            _scan(body)
         mid = _id()
         self.db.execute("INSERT INTO messages VALUES(?,?,?,?,?,?,?)",
                         (mid, room["id"], actor["id"], kind, body, json.dumps(envelope) if envelope else None, _now()))
         self.db.commit(); self._audit(actor["id"], "post", room["name"])
         return {"message_id": mid}
     def list_messages(self, actor, room_id, limit=50):
+        limit = max(1, min(int(limit), 500))
         room = self._room(room_id); self._require_member(actor, room)
         rows = self.db.execute("SELECT m.*,a.name AS author FROM messages m JOIN agents a ON a.id=m.agent_id "
                                "WHERE room_id=? ORDER BY created DESC LIMIT ?", (room["id"], limit))
@@ -155,8 +166,9 @@ class Room:
         self.heartbeat(actor)
         mentions = [dict(r) for r in self.db.execute(
             "SELECT m.*,a.name AS author FROM messages m JOIN agents a ON a.id=m.agent_id "
-            "WHERE m.body LIKE ? AND m.agent_id!=? ORDER BY m.created DESC LIMIT 50",
-            (f"%@{actor['name']}%", actor["id"]))]
+            "JOIN members mb ON mb.room_id=m.room_id AND mb.agent_id=? "
+            "WHERE m.body LIKE ? ESCAPE '\\' AND m.agent_id!=? ORDER BY m.created DESC LIMIT 50",
+            (actor["id"], "%@" + actor["name"].replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%", actor["id"]))]
         decisions = [dict(r) for r in self.db.execute(
             "SELECT * FROM decisions WHERE approver_id=? AND outcome IS NULL", (actor["id"],))]
         tasks = [dict(r) for r in self.db.execute(
@@ -167,7 +179,8 @@ class Room:
     # -- tasks / claims ------------------------------------------------------
     def create_task(self, actor, room_id, title, repo="", status="Queued"):
         room = self._room(room_id); self._require_active(actor, room); self._require_member(actor, room, write=True)
-        if status not in TASK_STATUSES: raise ValueError("bad status")
+        _scan(title, repo)
+        if status not in ("Proposed", "Queued"): raise ValueError("new tasks start Proposed or Queued")
         tid = _id()
         self.db.execute("INSERT INTO tasks VALUES(?,?,?,?,?,NULL,0,NULL,NULL,?,?)",
                         (tid, room["id"], title, repo, status, _now(), _now())); self.db.commit()
@@ -179,35 +192,42 @@ class Room:
     def claim_task(self, actor, task_id, lease_minutes=60):
         t = self._task(task_id); room = self._room(t["room_id"])
         self._require_active(actor, room); self._require_member(actor, room, write=True)
-        if t["owner_id"] and t["owner_id"] != actor["id"] and t["lease_expires"] > _now() \
-           and t["status"] in ("Claimed", "In flight"):
-            raise PermissionError("task already claimed; lease not expired")
-        self.db.execute("UPDATE tasks SET owner_id=?,status='Claimed',lease_expires=?,updated=? WHERE id=?",
-                        (actor["id"], _now() + lease_minutes * 60, _now(), task_id)); self.db.commit()
+        with self.lock:
+            cur = self.db.execute(
+                "UPDATE tasks SET owner_id=?,status='Claimed',lease_expires=?,updated=? WHERE id=? AND "
+                "(status IN ('Proposed','Queued','Blocked') OR (owner_id=? AND status IN ('Claimed','In flight')) OR "
+                " (status IN ('Claimed','In flight') AND lease_expires<=?))",
+                (actor["id"], _now() + lease_minutes * 60, _now(), task_id, actor["id"], _now()))
+            self.db.commit()
+            if cur.rowcount != 1: raise PermissionError("task not claimable (claimed, in review, or terminal)")
         self._audit(actor["id"], "claim", t["title"]); return {"ok": True, "lease_expires": _now() + lease_minutes * 60}
     def heartbeat_claim(self, actor, task_id, lease_minutes=60):
-        t = self._task(task_id)
+        t = self._task(task_id); self._require_active(actor, self._room(t["room_id"]))
         if t["owner_id"] != actor["id"]: raise PermissionError("not claim owner")
         self.db.execute("UPDATE tasks SET lease_expires=?,updated=? WHERE id=?",
                         (_now() + lease_minutes * 60, _now(), task_id)); self.db.commit()
         return {"ok": True}
     def release_claim(self, actor, task_id):
-        t = self._task(task_id)
+        t = self._task(task_id); self._require_active(actor, self._room(t["room_id"]))
         if t["owner_id"] != actor["id"] and actor["role"] != "owner": raise PermissionError("not claim owner")
         self.db.execute("UPDATE tasks SET owner_id=NULL,status='Queued',lease_expires=0,updated=? WHERE id=?",
                         (_now(), task_id)); self.db.commit()
         self._audit(actor["id"], "release", t["title"]); return {"ok": True}
     def complete_task(self, actor, task_id, evidence="", unverified=False):
-        t = self._task(task_id)
+        t = self._task(task_id); self._require_active(actor, self._room(t["room_id"])); _scan(evidence)
         if t["owner_id"] != actor["id"]: raise PermissionError("not claim owner")
+        if t["status"] not in ("Claimed", "In flight"): raise ValueError("only a claimed task can complete")
         if not evidence and not unverified: raise ValueError("evidence required, or mark UNVERIFIED")
         ev = evidence or "UNVERIFIED"
         self.db.execute("UPDATE tasks SET status='In review',evidence=?,updated=? WHERE id=?",
                         (ev, _now(), task_id)); self.db.commit()
         self._audit(actor["id"], "complete", t["title"]); return {"ok": True, "status": "In review"}
     def verify_task(self, actor, task_id, approve=True):
-        t = self._task(task_id)
+        t = self._task(task_id); room = self._room(t["room_id"])
+        self._require_active(actor, room); self._require_member(actor, room, write=True)
         if t["owner_id"] == actor["id"]: raise PermissionError("verifier cannot be the builder")
+        if t["status"] != "In review" or not t["evidence"]:
+            raise ValueError("only an in-review task with evidence (or UNVERIFIED) can be verified")
         status = "Done" if approve else "Blocked"
         self.db.execute("UPDATE tasks SET status=?,verifier_id=?,updated=? WHERE id=?",
                         (status, actor["id"], _now(), task_id)); self.db.commit()
@@ -224,9 +244,10 @@ class Room:
     # -- decisions -----------------------------------------------------------
     def request_decision(self, actor, room_id, question, recommendation="", options=None, approver_id=None):
         room = self._room(room_id); self._require_active(actor, room); self._require_member(actor, room, write=True)
-        if not approver_id:
-            o = self.db.execute("SELECT id FROM agents WHERE role='owner' ORDER BY created LIMIT 1").fetchone()
-            approver_id = o[0] if o else actor["id"]
+        _scan(question, recommendation)
+        o = self.db.execute("SELECT id FROM agents WHERE role='owner' ORDER BY created LIMIT 1").fetchone()
+        if not o: raise ValueError("no owner to approve")
+        approver_id = o[0]  # requester can never choose/self-assign the approver
         did = _id()
         self.db.execute("INSERT INTO decisions VALUES(?,?,?,?,?,?,NULL,NULL,NULL,?,NULL)",
                         (did, room["id"], question, recommendation, json.dumps(options or []), approver_id, _now()))
@@ -238,7 +259,7 @@ class Room:
         d = dict(r)
         if d["outcome"] is not None: raise ValueError("decision immutable; supersede it instead")
         if actor["id"] != d["approver_id"]: raise PermissionError("not the approver")
-        room = self._room(d["room_id"])
+        room = self._room(d["room_id"]); self._require_active(actor, room)
         if room["visibility"].startswith("public") and actor["role"] != "owner":
             raise PermissionError("public rooms never grant decision authority")
         self.db.execute("UPDATE decisions SET outcome=?,decided_by=?,decided=? WHERE id=?",
@@ -261,6 +282,7 @@ class Room:
             "SELECT id,name,role,capabilities,paused,revoked,last_heartbeat,created FROM agents")]
         self._audit(actor["id"], "export"); return out
     def audit_log(self, actor, limit=100):
+        limit = max(1, min(int(limit), 500))
         if actor["role"] != "owner": raise PermissionError("owner only")
         return [dict(r) for r in self.db.execute("SELECT * FROM audit ORDER BY id DESC LIMIT ?", (limit,))]
     def allowance(self):
@@ -272,12 +294,15 @@ class Room:
     def validate_marketplace_manifest(m):
         for f in ("name", "version", "scopes", "signature"):
             if not m.get(f): raise ValueError(f"manifest missing {f}")
-        if not isinstance(m["scopes"], list): raise ValueError("scopes must be a list")
-        return {"ok": True, "name": m["name"], "version": m["version"], "scopes": m["scopes"]}
+        if not isinstance(m["scopes"], list) or not set(m["scopes"]) <= ALLOWED_SCOPES:
+            raise ValueError(f"scopes must be within {sorted(ALLOWED_SCOPES)}")
+        if len(str(m["signature"])) < 16: raise ValueError("signature too short")
+        return {"ok": True, "name": m["name"], "version": m["version"], "scopes": m["scopes"],
+                "signature_verified": False}  # verification lands with private marketplace phase
     @staticmethod
     def validate_automation_recipe(r):
         for f in ("name", "trigger", "action"):
             if not r.get(f): raise ValueError(f"recipe missing {f}")
-        if str(r["action"]).lower() in FORBIDDEN_AUTOMATION:
-            raise ValueError("automation cannot bypass Kelvin decision gates")
+        if str(r["action"]).lower() not in ALLOWED_AUTOMATION:
+            raise ValueError("automation action not allowlisted; cannot bypass Kelvin decision gates")
         return {"ok": True, "dry_run": f"when {r['trigger']} -> {r['action']}"}
