@@ -466,3 +466,56 @@ class PublicRoomsReviewRound3Test(unittest.TestCase):
                                  "mute", minutes=60)
         with self.assertRaises(ValueError):  # unban does not lift a mute
             self.r.moderation_member(self.kelvin, "community", self.guest_id, "unban")
+
+class PublicRoomsReviewRound4Test(unittest.TestCase):
+    def setUp(self):
+        self.r = Room(":memory:")
+        k = self.r.register_agent("kelvin", "owner")
+        self.kelvin = self.r.auth(k["token"])
+        def agent(name):
+            a = self.r.register_agent(name, "member", kind="human")
+            return self.r.auth(a["token"]), a["agent_id"]
+        self.guest, self.guest_id = agent("guest")
+        self.mod, self.mod_id = agent("mod")
+        self.mod2, self.mod2_id = agent("mod2")
+        self.r.create_room(self.kelvin, "community", visibility="public-join")
+        self.r.public_configure(self.kelvin, "community", slowmode_seconds=0,
+                                post_policy="members")
+        for who in (self.guest, self.mod, self.mod2):
+            req = self.r.public_join_request(who, "community")
+            self.r.public_review_join(self.kelvin, req["request_id"], True)
+        for mid in (self.mod_id, self.mod2_id):
+            self.r.moderation_member(self.kelvin, "community", mid, "moderator")
+
+    def test_moderator_cannot_shield_own_or_fellow_mod_posts(self):
+        mine = self.r.post_message(self.mod, "community", "mod announcement")
+        rep = self.r.moderation_report(self.guest, mine["message_id"], "spam")
+        with self.assertRaises(PermissionError):  # cannot dismiss own report
+            self.r.moderation_resolve_report(self.mod, rep["report_id"], "dismiss")
+        with self.assertRaises(PermissionError):  # fellow mod cannot either
+            self.r.moderation_resolve_report(self.mod2, rep["report_id"], "remove")
+        with self.assertRaises(PermissionError):
+            self.r.moderation_message(self.mod2, mine["message_id"], "remove")
+        # Owner still can; queue kept the report until then.
+        self.assertEqual(self.r.moderation_queue(self.kelvin)["counts"]["open_reports"], 1)
+        self.r.moderation_resolve_report(self.kelvin, rep["report_id"], "remove")
+        msgs = self.r.list_messages(self.guest, "community")
+        self.assertEqual(msgs[0]["body"], "[removed by moderation]")
+
+    def test_expired_mute_restores_moderator(self):
+        self.r.moderation_member(self.kelvin, "community", self.mod_id,
+                                 "mute", minutes=1)
+        with self.assertRaises(PermissionError):
+            self.r.moderation_queue(self.mod, "community")
+        self.r.db.execute(
+            "UPDATE members SET muted_until=0 WHERE agent_id=?", (self.mod_id,))
+        self.r.db.commit()
+        queue = self.r.moderation_queue(self.mod, "community")  # powers back
+        self.assertIn("counts", queue)
+        info = self.r.public_info(self.mod, "community")
+        self.assertEqual(info["your_status"], "active")
+        # Explicit unmute transition.
+        self.r.moderation_member(self.kelvin, "community", self.guest_id,
+                                 "mute", minutes=60)
+        self.r.moderation_member(self.kelvin, "community", self.guest_id, "unmute")
+        self.assertTrue(self.r.post_message(self.guest, "community", "free")["message_id"])

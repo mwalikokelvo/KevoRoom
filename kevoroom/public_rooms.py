@@ -109,12 +109,17 @@ def _owner(room, actor):
         raise PermissionError("owner only")
     return agent
 
+def effective_status(m):
+    if m and m["status"] == "muted" and (m["muted_until"] or 0) <= _now():
+        return "active"  # expired mute: privileges and posting agree again
+    return m["status"] if m else None
+
 def is_moderator(room, actor, rm):
     agent = room._agent(actor["id"])
     if agent["role"] == "owner":
         return True
     m = membership(room, rm["id"], actor["id"])
-    return bool(m and m["role"] == "moderator" and m["status"] == "active")
+    return bool(m and m["role"] == "moderator" and effective_status(m) == "active")
 
 def _require_moderator(room, actor, rm):
     agent = _fresh(room, actor)
@@ -274,7 +279,7 @@ def public_room_info(room, actor, room_id):
             "links_allowed": bool(s["links_allowed"]),
             "paused": bool(rm["paused"]), "public_paused": public_paused(room),
             "your_role": m["role"] if m else None,
-            "your_status": m["status"] if m else None,
+            "your_status": effective_status(m) if m else None,
             "members": room.db.execute(
                 "SELECT COUNT(*) FROM members WHERE room_id=? AND status!='banned'",
                 (rm["id"],)).fetchone()[0],
@@ -363,7 +368,7 @@ def guard_post(room, actor, rm, body, kind):
                 "public-join needs an approved join request")
         if m["status"] == "banned":
             raise PermissionError("banned from this room")
-        if m["status"] == "muted" and (m["muted_until"] or 0) > _now():
+        if effective_status(m) == "muted":
             raise PermissionError("muted in this room")
     s = _settings(room, rm["id"])
     role = "moderator" if agent["role"] == "owner" else (m["role"] if m else "member")
@@ -420,7 +425,7 @@ def request_join(room, actor, room_id, reason=""):
     m = membership(room, rm["id"], agent["id"])
     if m and m["status"] == "banned":
         raise PermissionError("banned from this room")
-    if m and m["status"] in ("active", "muted"):
+    if m and effective_status(m) in ("active", "muted"):
         return {"ok": True, "status": "already_member", "room": rm["name"]}
     recent = room.db.execute(
         "SELECT COUNT(*) FROM public_join_requests WHERE agent_id=? AND created>?",
@@ -455,9 +460,9 @@ def review_join(room, actor, request_id, approve=True, note=""):
         current = membership(room, rm["id"], req["agent_id"])
         if current and current["status"] == "banned":
             raise PermissionError("applicant is banned; unban through moderation first")
-        if current and current["status"] == "muted" and (current["muted_until"] or 0) > _now():
+        if current and effective_status(current) == "muted":
             raise PermissionError("applicant is muted; join approval refused")
-        if current and current["status"] in ("active", "muted"):
+        if current and effective_status(current) in ("active", "muted"):
             raise ValueError("applicant is already a member")
     note = _text(note or "", "note", 500, required=False)
     status = "approved" if approve else "rejected"
@@ -526,10 +531,15 @@ def resolve_report(room, actor, report_id, action="dismiss", note=""):
         raise ValueError("report already resolved")
     if action not in ("dismiss", "remove"):
         raise ValueError("action must be dismiss or remove")
-    if action == "remove" and actor["role"] != "owner":
+    if actor["role"] != "owner":
         target_msg = _message(room, rep["message_id"])
         if room._agent(target_msg["agent_id"])["role"] == "owner":
-            raise PermissionError("only the owner removes owner posts")
+            raise PermissionError("only the owner moderates owner posts")
+        if target_msg["agent_id"] == actor["id"]:
+            raise PermissionError("moderators cannot resolve reports on their own posts")
+        author_m = membership(room, rm["id"], target_msg["agent_id"])
+        if author_m and author_m["role"] == "moderator":
+            raise PermissionError("only the owner moderates moderators' posts")
     note = _text(note or "", "note", 500, required=False)
     status = "dismissed" if action == "dismiss" else "actioned"
     cur = room.db.execute(
@@ -569,6 +579,9 @@ def moderate_message(room, actor, message_id, action, reason=""):
             raise PermissionError("only the owner moderates owner posts")
         if msg["agent_id"] == actor["id"] and action in ("approve", "reject", "restore"):
             raise PermissionError("moderators cannot approve/restore their own posts")
+        author_m = membership(room, rm["id"], msg["agent_id"])
+        if author_m and author_m["role"] == "moderator" and msg["agent_id"] != actor["id"]:
+            raise PermissionError("only the owner moderates moderators' posts")
     if action == "restore" and msg["body"] == "[purged]":
         raise ValueError("purged content cannot be restored")
     if action == "purge":
@@ -598,7 +611,7 @@ def moderate_message(room, actor, message_id, action, reason=""):
     return {"ok": True, "action": action, "moderation_status": want[1], "action_id": aid}
 
 def moderate_member(room, actor, room_id, agent_id, action, minutes=60, reason=""):
-    """mute | ban | unban | trust | moderator | member (demote)."""
+    """mute | ban | unban | unmute | trust | moderator | member (demote)."""
     _ensure(room)
     rm = room._room(room_id)
     agent = _require_moderator(room, actor, rm)
@@ -613,13 +626,15 @@ def moderate_member(room, actor, room_id, agent_id, action, minutes=60, reason="
     if m["role"] == "moderator" and agent["role"] != "owner":
         raise PermissionError("only the owner moderates moderators")
     reason = _text(reason or "", "reason", 500, required=False)
-    status = m["status"]
+    status = effective_status(m)
     if action == "mute" and status not in ("active", "muted"):
         raise ValueError(f"cannot mute a {status} member (ban is not lifted by mute)")
     if action == "ban" and status == "banned":
         raise ValueError("member is already banned")
     if action == "unban" and status != "banned":
         raise ValueError("only a banned member can be unbanned")
+    if action == "unmute" and status != "muted":
+        raise ValueError("only a muted member can be unmuted")
     if action in ("trust", "moderator", "member") and status == "banned":
         raise ValueError("cannot change the role of a banned member; unban first")
     if action == "mute":
@@ -631,7 +646,7 @@ def moderate_member(room, actor, room_id, agent_id, action, minutes=60, reason="
         room.db.execute(
             "UPDATE members SET status='banned',muted_until=0 WHERE room_id=? AND agent_id=?",
             (rm["id"], agent_id))
-    elif action == "unban":
+    elif action in ("unban", "unmute"):
         room.db.execute(
             "UPDATE members SET status='active',muted_until=0 WHERE room_id=? AND agent_id=?",
             (rm["id"], agent_id))
@@ -643,7 +658,7 @@ def moderate_member(room, actor, room_id, agent_id, action, minutes=60, reason="
             "UPDATE members SET role=? WHERE room_id=? AND agent_id=?",
             (role, rm["id"], agent_id))
     else:
-        raise ValueError("action must be mute/ban/unban/trust/moderator/member")
+        raise ValueError("action must be mute/ban/unban/unmute/trust/moderator/member")
     room.db.commit()
     aid = _record(room, rm, actor["id"], action, target=agent_id, reason=reason)
     return {"ok": True, "action": action, "action_id": aid,

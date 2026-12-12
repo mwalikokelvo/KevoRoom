@@ -228,7 +228,9 @@ class Room:
     def _add_member(self, actor, room_id, agent_id):
         room = self._room(room_id); self._require_active(actor, room); self._agent(agent_id)
         if room["visibility"].startswith("public"):
-            from .public_rooms import is_moderator, membership
+            from .public_rooms import is_moderator, membership, public_paused
+            if public_paused(self) and actor["role"] != "owner":
+                raise PermissionError("public rooms are paused by the owner")
             if not is_moderator(self, actor, room):
                 raise PermissionError("public room members are added by moderators or approved joins")
             existing = membership(self, room["id"], agent_id)
