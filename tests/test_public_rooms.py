@@ -562,3 +562,51 @@ class PublicRoomsReviewRound5Test(unittest.TestCase):
         self.r.public_set_paused(self.kelvin, True)
         names = {r["name"] for r in self.r.public_list(self.mod)}
         self.assertIn("community", names)  # kill-switch listing sees mod room
+
+class PublicRoomsReviewRound6Test(unittest.TestCase):
+    def setUp(self):
+        self.r = Room(":memory:")
+        k = self.r.register_agent("kelvin", "owner")
+        self.kelvin = self.r.auth(k["token"])
+        def agent(name):
+            a = self.r.register_agent(name, "member", kind="human")
+            return self.r.auth(a["token"]), a["agent_id"]
+        self.guest, self.guest_id = agent("guest")
+        self.mod, self.mod_id = agent("mod")
+        self.r.create_room(self.kelvin, "community", visibility="public-join")
+        self.r.public_configure(self.kelvin, "community", slowmode_seconds=0,
+                                post_policy="members")
+        for who in (self.guest, self.mod):
+            req = self.r.public_join_request(who, "community")
+            self.r.public_review_join(self.kelvin, req["request_id"], True)
+        self.r.moderation_member(self.kelvin, "community", self.mod_id, "moderator")
+
+    def test_mod_cannot_reverse_owner_takedown_or_ban(self):
+        posted = self.r.post_message(self.guest, "community", "spammy")
+        removed = self.r.moderation_message(self.kelvin, posted["message_id"],
+                                            "remove", "spam")
+        appeal = self.r.moderation_appeal(self.guest, removed["action_id"], "please")
+        self.r.moderation_review_appeal(self.kelvin, appeal["appeal_id"], uphold=True)
+        with self.assertRaises(PermissionError):
+            self.r.moderation_message(self.mod, posted["message_id"], "restore")
+        self.r.moderation_member(self.kelvin, "community", self.guest_id, "ban")
+        with self.assertRaises(PermissionError):
+            self.r.moderation_member(self.mod, "community", self.guest_id, "unban")
+        # Owner reversal still works; mod reversing mod still works.
+        self.r.moderation_member(self.kelvin, "community", self.guest_id, "unban")
+        self.r.moderation_member(self.mod, "community", self.guest_id, "mute",
+                                 minutes=60)
+        self.r.moderation_member(self.mod, "community", self.guest_id, "unmute")
+
+    def test_mod_cannot_approve_or_add_owner_rejected(self):
+        a = self.r.register_agent("hopeful", "member", kind="human")
+        hopeful, hopeful_id = self.r.auth(a["token"]), a["agent_id"]
+        req = self.r.public_join_request(hopeful, "community")
+        self.r.public_review_join(self.kelvin, req["request_id"], False, "not yet")
+        req2 = self.r.public_join_request(hopeful, "community")
+        with self.assertRaises(PermissionError):
+            self.r.public_review_join(self.mod, req2["request_id"], True)
+        with self.assertRaises(PermissionError):
+            self.r.add_member(self.mod, "community", hopeful_id)
+        # Owner can still approve the re-request.
+        self.r.public_review_join(self.kelvin, req2["request_id"], True)

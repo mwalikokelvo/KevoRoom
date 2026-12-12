@@ -160,6 +160,34 @@ def _int(value, lo, hi, field):
         raise ValueError(f"{field} must be {lo}..{hi}")
     return value
 
+def _latest_action_by_owner(room, rm, actions, message_id=None, target=None):
+    """True when the latest relevant restrictive action was the owner's.
+    Lenient reversals of owner actions are owner-only; stricter moderator
+    actions stay allowed."""
+    q = ",".join("?" * len(actions))
+    sql = (f"SELECT ac.actor_id,a.role FROM moderation_actions ac "
+           f"JOIN agents a ON a.id=ac.actor_id WHERE ac.room_id=? "
+           f"AND ac.action IN ({q})")
+    params = [rm["id"], *actions]
+    if message_id is not None:
+        sql += " AND ac.message_id=?"; params.append(message_id)
+    if target is not None:
+        sql += " AND ac.target_agent_id=?"; params.append(target)
+    row = room.db.execute(sql + " ORDER BY ac.rowid DESC LIMIT 1", params).fetchone()
+    return bool(row and row[1] == "owner")
+
+def owner_join_rejected(room, rm, agent_id):
+    return _latest_action_by_owner(
+        room, rm, ("join_rejected", "join_approved"), target=agent_id) and \
+        _latest_join_was_rejection(room, rm, agent_id)
+
+def _latest_join_was_rejection(room, rm, agent_id):
+    row = room.db.execute(
+        "SELECT action FROM moderation_actions WHERE room_id=? "
+        "AND target_agent_id=? AND action IN ('join_rejected','join_approved') "
+        "ORDER BY rowid DESC LIMIT 1", (rm["id"], agent_id)).fetchone()
+    return bool(row and row[0] == "join_rejected")
+
 def _record(room, rm, actor_id, action, message_id=None, target=None,
             category=None, reason=""):
     aid = _id()
@@ -457,6 +485,9 @@ def review_join(room, actor, request_id, approve=True, note=""):
     if req["status"] != "pending":
         raise ValueError("join request already reviewed")
     if approve:
+        if actor["role"] != "owner" and owner_join_rejected(room, rm, req["agent_id"]):
+            raise PermissionError(
+                "the owner rejected this applicant; only the owner can approve them")
         if rm["visibility"] != "public-join":
             raise ValueError("room is no longer public-join; join approval refused")
         current = membership(room, rm["id"], req["agent_id"])
@@ -584,6 +615,9 @@ def moderate_message(room, actor, message_id, action, reason=""):
         author_m = membership(room, rm["id"], msg["agent_id"])
         if author_m and author_m["role"] == "moderator" and msg["agent_id"] != actor["id"]:
             raise PermissionError("only the owner moderates moderators' posts")
+    if action == "restore" and actor["role"] != "owner" and _latest_action_by_owner(
+            room, rm, ("remove", "reject", "appeal_upheld"), message_id=message_id):
+        raise PermissionError("only the owner reverses an owner takedown")
     if action == "restore" and msg["body"] == "[purged]":
         raise ValueError("purged content cannot be restored")
     if action == "purge":
@@ -637,6 +671,14 @@ def moderate_member(room, actor, room_id, agent_id, action, minutes=60, reason="
         raise ValueError("only a banned member can be unbanned")
     if action == "unmute" and status != "muted":
         raise ValueError("only a muted member can be unmuted")
+    if action in ("unban", "unmute") and agent["role"] != "owner" and \
+            _latest_action_by_owner(room, rm, ("ban", "mute", "appeal_upheld"),
+                                    target=agent_id):
+        raise PermissionError("only the owner reverses an owner ban/mute")
+    if action == "trust" and agent["role"] != "owner" and \
+            owner_join_rejected(room, rm, agent_id):
+        raise PermissionError(
+            "the owner rejected this applicant; only the owner can trust them")
     if action in ("trust", "moderator", "member") and status == "banned":
         raise ValueError("cannot change the role of a banned member; unban first")
     if action == "mute":

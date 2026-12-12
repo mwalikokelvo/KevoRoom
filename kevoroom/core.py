@@ -233,6 +233,10 @@ class Room:
                 raise PermissionError("public rooms are paused by the owner")
             if not is_moderator(self, actor, room):
                 raise PermissionError("public room members are added by moderators or approved joins")
+            from .public_rooms import owner_join_rejected
+            if actor["role"] != "owner" and owner_join_rejected(self, room, agent_id):
+                raise PermissionError(
+                    "the owner rejected this applicant; only the owner can add them")
             existing = membership(self, room["id"], agent_id)
             if existing and existing["status"] == "banned":
                 raise PermissionError("banned member must be unbanned through moderation")
