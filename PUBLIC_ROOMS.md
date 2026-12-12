@@ -20,7 +20,10 @@ ops. Two kinds, phased public-read first:
   rooms, changes visibility, configures rules/limits, promotes
   moderators, or flips the public kill switch. Converting a private room
   to public never publishes history (prior posts become pending) and a
-  room with tasks/decisions cannot go public at all.
+  room with tasks/decisions cannot go public at all. Existing members
+  carry over as plain public members (pre-moderation still applies;
+  nobody is auto-promoted to moderator). Converting back to private
+  drops every non-owner member.
 - **No private memory/secrets.** Secret scanner, email/phone blocks,
   2,000-character cap, fixed message kinds. E2EE rooms are never public.
 - **AI labelling.** Every message snapshots whether its author is AI or

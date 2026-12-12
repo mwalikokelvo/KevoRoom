@@ -299,6 +299,9 @@ class Room:
         return out[::-1]
     def inbox(self, actor):
         self.heartbeat(actor)
+        agent = self._agent(actor["id"])
+        if agent["role"] != "owner" and self._paused(agent):
+            return {"mentions": [], "decisions": [], "queued_tasks": []}
         from .public_rooms import public_paused as _pp
         mentions = [dict(r) for r in self.db.execute(
             "SELECT m.*,a.name AS author FROM messages m JOIN agents a ON a.id=m.agent_id "
@@ -320,6 +323,9 @@ class Room:
             "JOIN rooms rm ON rm.id=t.room_id "
             "WHERE mb.agent_id=? AND t.status='Queued' AND rm.visibility NOT LIKE 'public%'",
             (actor["id"],))]
+        for d in mentions:
+            d["ai_generated"] = bool(d.get("ai_generated"))
+            d["author_label"] = "AI" if d["ai_generated"] else "Human"
         return {"mentions": mentions, "decisions": decisions, "queued_tasks": tasks}
 
 

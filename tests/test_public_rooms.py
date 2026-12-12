@@ -356,3 +356,58 @@ class PublicRoomsReviewFixesTest(unittest.TestCase):
         self.r.moderation_message(self.kelvin, mine["message_id"], "remove")
         with self.assertRaises(PermissionError):  # cannot restore own
             self.r.moderation_message(self.mod, mine["message_id"], "restore")
+
+class PublicRoomsReviewRound2Test(unittest.TestCase):
+    def setUp(self):
+        self.r = Room(":memory:")
+        k = self.r.register_agent("kelvin", "owner")
+        self.kelvin = self.r.auth(k["token"])
+        def agent(name):
+            a = self.r.register_agent(name, "member", kind="human")
+            return self.r.auth(a["token"]), a["agent_id"]
+        self.guest, self.guest_id = agent("guest")
+        self.guest2, self.guest2_id = agent("guest2")
+        self.mod, self.mod_id = agent("mod")
+        self.r.create_room(self.kelvin, "community", visibility="public-join")
+        self.r.public_configure(self.kelvin, "community", slowmode_seconds=0)
+        for who in (self.guest, self.mod):
+            req = self.r.public_join_request(who, "community")
+            self.r.public_review_join(self.kelvin, req["request_id"], True)
+        self.r.moderation_member(self.kelvin, "community", self.mod_id, "moderator")
+
+    def test_double_takedown_cannot_resurrect(self):
+        posted = self.r.post_message(self.guest, "community", "spammy post")
+        self.r.moderation_message(self.kelvin, posted["message_id"], "approve")
+        rep = self.r.moderation_report(self.guest2, posted["message_id"], "spam")
+        self.r.moderation_message(self.mod, posted["message_id"], "remove", "spam")
+        with self.assertRaises(ValueError):  # no second takedown action minted
+            self.r.moderation_resolve_report(self.kelvin, rep["report_id"], "remove")
+        # Report can still be dismissed; content stays removed.
+        self.r.moderation_resolve_report(self.kelvin, rep["report_id"], "dismiss",
+                                         "already removed")
+        msgs = self.r.list_messages(self.guest2, "community")
+        self.assertEqual(msgs[0]["body"], "[removed by moderation]")
+        # Purge is terminal.
+        self.r.moderation_message(self.kelvin, posted["message_id"], "purge")
+        with self.assertRaises(ValueError):
+            self.r.moderation_message(self.kelvin, posted["message_id"], "restore")
+
+    def test_emergency_stop_queue_and_inbox(self):
+        posted = self.r.post_message(self.guest, "community", "@mod look here")
+        self.r.set_pause(self.kelvin, "global", None, True)
+        with self.assertRaises(PermissionError):
+            self.r.moderation_queue(self.mod)  # no-room branch gated too
+        with self.assertRaises(PermissionError):
+            self.r.public_list(self.guest)
+        self.assertEqual(self.r.inbox(self.mod)["mentions"], [])
+        self.r.set_pause(self.kelvin, "global", None, False)
+        self.r.moderation_message(self.kelvin, posted["message_id"], "approve")
+        mentions = self.r.inbox(self.mod)["mentions"]
+        self.assertEqual(mentions[0]["author_label"], "Human")
+
+    def test_link_block_any_host(self):
+        self.r.public_configure(self.kelvin, "community", post_policy="members",
+                                links_allowed=False)
+        for body in ("go bit.ly/abc", "see spam.ru/x", "visit 1.2.3.4/x"):
+            with self.assertRaises(ValueError, msg=body):
+                self.r.post_message(self.guest, "community", body)
