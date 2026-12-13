@@ -57,7 +57,8 @@ TOOLS = ["whoami", "inbox", "post", "claim_task", "heartbeat_claim", "release_cl
          "runner_release_locks", "runner_start_run", "runner_run_heartbeat",
          "runner_finish_run", "registry_add", "registry_list", "registry_update",
          "harvest_check", "registry_audit", "add_rule", "list_rules",
-         "attach_prompt_gate", "validate_prompt_gate"]
+         "attach_prompt_gate", "validate_prompt_gate",
+         "teachback_start", "teachback_check"]
 
 E2EE_READ_METHODS = {"messages", "inbox", "list_devices", "room_key_wraps",
                      "e2ee_status", "export", "presence"}
@@ -102,6 +103,8 @@ def _dispatch(room, token, method, args):
         "create_task": lambda: room.create_task(actor, args["room"], args["title"], args.get("repo", ""), args.get("status", "Queued"), args.get("gate")),
         "attach_prompt_gate": lambda: room.attach_prompt_gate(actor, args["task_id"], args.get("gate")),
         "validate_prompt_gate": lambda: room.validate_prompt_gate(actor, args.get("gate")),
+        "teachback_start": lambda: __import__("kevoroom.teachback", fromlist=["start"]).start(args.get("source", ""), args.get("mode", "anf")),
+        "teachback_check": lambda: __import__("kevoroom.teachback", fromlist=["check"]).check(args.get("source", ""), args.get("explanation", ""), args.get("mode", "anf")),
         "tasks": lambda: room.list_tasks(actor, args.get("room")),
         "claim_task": lambda: room.claim_task(actor, args["task_id"], args.get("lease_minutes", 60)),
         "heartbeat_claim": lambda: room.heartbeat_claim(actor, args["task_id"], args.get("lease_minutes", 60)),

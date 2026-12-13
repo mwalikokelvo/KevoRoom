@@ -23,6 +23,13 @@ Template for every new task/PR:
     questions + Kelvin answers> · Examples: <1-3 real examples>
 
 ## Done recently
+- Teach-back mode (Kelvin video Dec 13, fluency illusion): shared
+  deterministic engine `kevoroom/teachback.py` + API + UI section.
+  User teaches, app keeps asking on vague/incomplete, gaps listed,
+  honest confidence (unaided coverage, not a grade), homework refused.
+  QUEUED slices: AnF study notes/slides local (post-0.1.67, never
+  blocks gate), AnFBooks after-chapter, AnFSpanish explain in Spanish.
+  See TEACHBACK.md. Registry capability + rule 10 added.
 - Email alias guard (Kelvin video Dec 13): audit found no email signup/
   accounts in KevoRoom (owner-invited only, no anonymous signup, private
   marketplace), AnF, AnFBooks or AnFSpanish — nothing to farm today.

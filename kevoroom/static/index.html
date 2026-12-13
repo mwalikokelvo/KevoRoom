@@ -236,6 +236,28 @@
   <section aria-labelledby="digest-h"><h2 id="digest-h">Digest</h2><p id="digest">No digest loaded yet.</p></section>
   <section aria-labelledby="presence-h"><h2 id="presence-h">Partners</h2><div id="presence" class="partner-grid"></div></section>
 
+  <section aria-labelledby="teachback-h">
+    <h2 id="teachback-h">Teach-back</h2>
+    <p>Recognition is not production. You teach, I am the student: paste
+    your notes or chapter, explain it in your own words, and I keep asking
+    about what is vague or missing. Gaps are listed honestly at the end.
+    Nothing leaves this device.</p>
+    <label for="tb-mode">Mode</label>
+    <select id="tb-mode">
+      <option value="anf">AnF study notes</option>
+      <option value="anfbooks">AnFBooks chapter</option>
+      <option value="anfspanish">AnFSpanish — Spanish material, explain in Spanish</option>
+    </select>
+    <label for="tb-source" id="tb-source-label">Your material (notes, slides, chapter)</label>
+    <textarea id="tb-source" rows="4"></textarea>
+    <div class="row"><button id="tb-start" type="button">Start teaching</button></div>
+    <p id="tb-prompt" aria-live="polite"></p>
+    <label for="tb-explain">Your explanation</label>
+    <textarea id="tb-explain" rows="4"></textarea>
+    <div class="row"><button id="tb-check" type="button" class="secondary">Check my teaching</button></div>
+    <div id="tb-result" aria-live="polite"></div>
+  </section>
+
   <section aria-labelledby="automation-h">
     <h2 id="automation-h">Automation builder</h2>
     <p>Recipes can only queue a task, post a digest, or notify Needs Kelvin. They can never approve, merge, release, or spend.</p>
