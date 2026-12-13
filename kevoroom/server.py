@@ -39,7 +39,7 @@ TOOLS = ["whoami", "inbox", "post", "claim_task", "heartbeat_claim", "release_cl
          "moderation_report", "moderation_resolve_report", "moderation_member",
          "moderation_my_actions", "moderation_appeal", "moderation_review_appeal",
          "runner_register", "runner_heartbeat", "runner_list", "runner_set_paused",
-         "runner_revoke", "runner_claim", "runner_acquire_locks",
+         "runner_revoke", "runner_attest_transport", "runner_claim", "runner_acquire_locks",
          "runner_release_locks", "runner_start_run", "runner_run_heartbeat",
          "runner_finish_run"]
 
@@ -154,6 +154,8 @@ def dispatch(room, token, method, args):
         "runner_set_paused": lambda: room.runner_set_paused(
             actor, args["agent_id"], args.get("paused", True)),
         "runner_revoke": lambda: room.runner_revoke(actor, args["agent_id"]),
+        "runner_attest_transport": lambda: room.runner_attest_transport(
+            actor, args["agent_id"], args["fingerprint"], args.get("minutes", 70)),
         "runner_claim": lambda: room.runner_claim(
             actor, args["task_id"], args.get("lease_minutes", 60)),
         "runner_acquire_locks": lambda: room.runner_acquire_locks(

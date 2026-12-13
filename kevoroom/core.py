@@ -124,6 +124,11 @@ class Room:
         if room: room = self._room(room["id"])
         if agent["revoked"]: raise PermissionError("agent revoked")
         if self._paused(agent, room): raise PermissionError("paused by emergency stop")
+        if self.db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='runners'").fetchone():
+            r = self.db.execute("SELECT paused,revoked FROM runners WHERE agent_id=?",
+                                (agent["id"],)).fetchone()
+            if r and r["revoked"]: raise PermissionError("runner revoked")
+            if r and r["paused"]: raise PermissionError("runner paused by emergency stop")
     def _require_member(self, agent, room, write=False):
         m = self.db.execute("SELECT * FROM members WHERE room_id=? AND agent_id=?",
                             (room["id"], agent["id"])).fetchone()
@@ -182,6 +187,12 @@ class Room:
         self.db.execute("UPDATE devices SET revoked=1 WHERE agent_id=?", (agent_id,))
         self.db.execute("UPDATE rooms SET key_pending=1 WHERE e2ee=1 AND id IN "
                         "(SELECT room_id FROM members WHERE agent_id=?)", (agent_id,))
+        if self.db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='runners'").fetchone():
+            now = _now()
+            self.db.execute("UPDATE runners SET revoked=1,paused=1,transport_status='offline',updated=? WHERE agent_id=?", (now, agent_id))
+            self.db.execute("DELETE FROM runner_file_locks WHERE agent_id=?", (agent_id,))
+            self.db.execute("UPDATE runner_runs SET status='aborted',finished=? WHERE agent_id=? AND status IN ('running','abort_requested')", (now, agent_id))
+            self.db.execute("UPDATE tasks SET owner_id=NULL,status='Queued',lease_expires=0,updated=? WHERE owner_id=? AND status IN ('Claimed','In flight')", (now, agent_id))
         self.db.commit()
         self._audit(actor["id"], "revoke", agent_id); return {"ok": True}
 
@@ -1032,6 +1043,9 @@ class Room:
     def runner_heartbeat(self, actor, transport_status="online", detail=""):
         from .runner import runner_heartbeat
         with self.lock: return runner_heartbeat(self, actor, transport_status, detail)
+    def runner_attest_transport(self, actor, agent_id, fingerprint, minutes=70):
+        from .runner import runner_attest_transport
+        with self.lock: return runner_attest_transport(self, actor, agent_id, fingerprint, minutes)
     def runner_list(self, actor):
         from .runner import runner_list
         with self.lock: return runner_list(self, actor)

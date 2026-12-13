@@ -54,6 +54,10 @@ CREATE TABLE IF NOT EXISTS runner_file_locks(repo TEXT, path TEXT,
  agent_id TEXT, task_id TEXT, expires INTEGER, created INTEGER,
  PRIMARY KEY(repo, path));
 """)
+    cols = {r[1] for r in room.db.execute("PRAGMA table_info(runners)")}
+    for col, ddl in (("attested_until", "ALTER TABLE runners ADD COLUMN attested_until INTEGER DEFAULT 0"),
+                     ("attested_fingerprint", "ALTER TABLE runners ADD COLUMN attested_fingerprint TEXT DEFAULT ''")):
+        if col not in cols: room.db.execute(ddl)
     room.db.commit()
 
 def _runner(room, agent_id):
@@ -77,6 +81,10 @@ def _public_runner(room, r):
     elif d["paused"]: status = "paused"
     elif age is None: status = "unknown"
     elif age > 300: status = "offline"
+    elif d["transport"] != "local" and not (
+            d.get("attested_until", 0) > _now() and
+            d.get("attested_fingerprint") == d["host_fingerprint"]):
+        status = "degraded"  # self-reported online is never trust
     elif d["transport_status"] != "online": status = "degraded"
     else: status = "online"
     d["health"] = status
@@ -110,7 +118,8 @@ def _manifest(room, runner, task):
             "branch": f"kevo/{slug}", "worktree": slug,
             "command_profiles": json.loads(runner["command_profiles"] or "[]"),
             "max_runtime_seconds": runner["max_runtime_seconds"],
-            "max_output_bytes": MAX_OUTPUT_CAP, "shell": False, "network": False,
+            "max_output_bytes": MAX_OUTPUT_CAP, "shell": False,
+            "network_policy": "no-network-by-policy", "network_enforced": False,
             "environment": "scrubbed-allowlist",
             "sandbox": "assigned-worktree-only; trusted tasks only, not an OS sandbox"}
 
@@ -135,6 +144,10 @@ def register_runner(room, actor, agent_id, name, transport="pinggy-fallback",
         raise ValueError(f"command_profiles must be a non-empty subset of {sorted(COMMAND_PROFILES)}")
     max_runtime_seconds = max(10, min(int(max_runtime_seconds), MAX_RUNTIME_CAP))
     _ensure(room); now = _now()
+    existing = room.db.execute("SELECT * FROM runners WHERE agent_id=?", (agent_id,)).fetchone()
+    if existing:
+        room.db.execute("UPDATE runner_runs SET status='abort_requested' WHERE agent_id=? AND status='running'", (agent_id,))
+        room.db.execute("DELETE FROM runner_file_locks WHERE agent_id=?", (agent_id,))
     room.db.execute(
         "INSERT INTO runners(agent_id,name,transport,host_fingerprint,repos,command_profiles,"
         "max_runtime_seconds,paused,revoked,transport_status,health_detail,last_heartbeat,created,updated) "
@@ -142,7 +155,7 @@ def register_runner(room, actor, agent_id, name, transport="pinggy-fallback",
         "ON CONFLICT(agent_id) DO UPDATE SET name=excluded.name,transport=excluded.transport,"
         "host_fingerprint=excluded.host_fingerprint,repos=excluded.repos,"
         "command_profiles=excluded.command_profiles,max_runtime_seconds=excluded.max_runtime_seconds,"
-        "paused=0,revoked=0,updated=excluded.updated",
+        "revoked=0,attested_until=0,attested_fingerprint='',updated=excluded.updated",
         (agent_id, name, transport, host_fingerprint, json.dumps(repos),
          json.dumps(profiles), max_runtime_seconds, now, now))
     room.db.commit()
@@ -157,13 +170,29 @@ def runner_heartbeat(room, actor, transport_status="online", detail=""):
     if transport_status not in TRANSPORT_STATUSES:
         raise ValueError("transport_status must be online|degraded|offline")
     _scan(detail)
+    if detail not in ("", "local", "watcher verified", "fingerprint not yet verified",
+                      "endpoint unreachable", "stable relay unavailable"):
+        raise ValueError("health detail must be a fixed code; addresses are never stored")
     room.db.execute("UPDATE runners SET transport_status=?,health_detail=?,last_heartbeat=?,updated=? WHERE agent_id=?",
-                    (transport_status, str(detail)[:200], _now(), _now(), actor["id"]))
+                    (transport_status, detail, _now(), _now(), actor["id"]))
     room.db.commit(); room.heartbeat(actor)
     out = _public_runner(room, _runner(room, actor["id"]))
     out["abort_requested"] = bool(out["active_run"] and
                                   out["active_run"]["status"] == "abort_requested")
     return out
+
+def runner_attest_transport(room, actor, agent_id, fingerprint, minutes=70):
+    """Owner/watcher attestation that the pinned SSH fingerprint was verified
+    for the current transport address. The runner cannot attest itself."""
+    if actor["role"] != "owner": raise PermissionError("owner/watcher only attests transport")
+    r = _runner(room, agent_id)
+    if fingerprint != r["host_fingerprint"]:
+        raise PermissionError("attested fingerprint does not match the pinned fingerprint")
+    minutes = max(1, min(int(minutes), 1440))
+    room.db.execute("UPDATE runners SET attested_until=?,attested_fingerprint=?,updated=? WHERE agent_id=?",
+                    (_now() + minutes * 60, fingerprint, _now(), agent_id))
+    room.db.commit(); room._audit(actor["id"], "runner_attest", agent_id)
+    return _public_runner(room, _runner(room, agent_id))
 
 def runner_list(room, actor):
     _ensure(room)
@@ -179,6 +208,9 @@ def runner_set_paused(room, actor, agent_id, paused=True):
     if paused:
         room.db.execute("UPDATE runner_runs SET status='abort_requested' "
                         "WHERE agent_id=? AND status='running'", (agent_id,))
+    else:
+        room.db.execute("UPDATE runner_runs SET status='running' "
+                        "WHERE agent_id=? AND status='abort_requested'", (agent_id,))
     room.db.commit()
     room._audit(actor["id"], "runner_pause" if paused else "runner_unpause", agent_id)
     return _public_runner(room, _runner(room, agent_id))
@@ -213,8 +245,9 @@ def _norm_lock_path(path):
     p = str(path).replace("\\", "/").strip()
     if not p or p.startswith("/") or re.match(r"^[A-Za-z]:", p):
         raise ValueError("lock paths must be repo-relative")
-    parts = [x for x in p.split("/") if x not in ("", ".")]
-    if not parts or ".." in parts or parts[0] == ".git":
+    if ":" in p: raise ValueError("lock paths must not contain ':' (drive/ADS)")
+    parts = [x.strip().rstrip(". ").casefold() for x in p.split("/") if x not in ("", ".")]
+    if not parts or ".." in parts or ".git" in parts or any(not x for x in parts):
         raise ValueError("lock paths must stay inside the worktree (never .git)")
     return "/".join(parts)
 
@@ -233,7 +266,7 @@ def runner_acquire_locks(room, actor, task_id, paths, lease_minutes=60):
     lease_minutes = max(1, min(int(lease_minutes), 1440))
     expires = min(_now() + lease_minutes * 60, task["lease_expires"] or _now())
     if expires <= _now(): raise PermissionError("task claim lease has expired")
-    repo = task["repo"].lower(); now = _now()
+    repo = task["repo"].strip().lower().rsplit("/", 1)[-1]; now = _now()
     room.db.execute("DELETE FROM runner_file_locks WHERE expires<=?", (now,))
     for row in room.db.execute("SELECT * FROM runner_file_locks WHERE repo=?", (repo,)):
         if row["agent_id"] == actor["id"] and row["task_id"] == task_id: continue
@@ -266,6 +299,10 @@ def runner_start_run(room, actor, task_id, profile):
     task = room._task(task_id)
     if task["owner_id"] != actor["id"] or task["status"] not in ("Claimed", "In flight"):
         raise PermissionError("runs require holding the task claim")
+    if not _repo_allowed(json.loads(r["repos"] or "[]"), task["repo"]):
+        raise PermissionError("task repo is not in this runner's allowlist")
+    if task["lease_expires"] <= _now():
+        raise PermissionError("task claim lease has expired")
     if room.db.execute("SELECT 1 FROM runner_runs WHERE agent_id=? AND "
                        "status IN ('running','abort_requested')", (actor["id"],)).fetchone():
         raise PermissionError("runner already has an active run")
@@ -286,10 +323,12 @@ def runner_run_heartbeat(room, actor, run_id, lease_minutes=60):
         raise ValueError("run is not active")
     room.db.execute("UPDATE runner_runs SET heartbeat=? WHERE id=?", (_now(), run_id))
     room.db.commit()
-    try:
+    health0 = _public_runner(room, _runner(room, actor["id"]))
+    if not health0["paused"]:
         room.heartbeat_claim(actor, run["task_id"], lease_minutes)
-    except PermissionError:
-        pass  # paused: heartbeat still recorded; abort flag below tells CLI to stop
+        task = room._task(run["task_id"])
+        room.db.execute("UPDATE runner_file_locks SET expires=? WHERE agent_id=? AND task_id=?",
+                        (task["lease_expires"], actor["id"], run["task_id"])); room.db.commit()
     health = runner_heartbeat(room, actor)
     return {"ok": True, "abort_requested": run["status"] == "abort_requested" or health["paused"],
             "paused": health["paused"], "health": health["health"]}
@@ -304,6 +343,8 @@ def runner_finish_run(room, actor, run_id, status="completed", exit_code=0,
         raise ValueError("run already finished")
     if status not in ("completed", "failed", "aborted"):
         raise ValueError("status must be completed|failed|aborted")
+    if run["status"] == "abort_requested" and status == "completed":
+        raise ValueError("abort was requested; finish as aborted or failed, not completed")
     _scan(summary)
     room.db.execute("UPDATE runner_runs SET status=?,exit_code=?,summary=?,output_bytes=?,finished=? WHERE id=?",
                     (status, int(exit_code), str(summary)[:2000],
@@ -382,11 +423,16 @@ class RunnerState:
     def __init__(self, path):
         self.path = Path(path)
     def _load(self):
-        try: return json.loads(self.path.read_text())
-        except Exception: return {"paused": False, "revoked": False}
+        if not self.path.exists(): return {"paused": False, "revoked": False}
+        try:
+            s = json.loads(self.path.read_text())
+            return {"paused": bool(s["paused"]), "revoked": bool(s["revoked"])}
+        except Exception:
+            return {"paused": True, "revoked": True}  # corrupt state fails closed
     def _save(self, state):
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps(state))
+        tmp = self.path.with_suffix(self.path.suffix + ".tmp")
+        tmp.write_text(json.dumps(state)); os.replace(tmp, self.path)
     def status(self): return self._load()
     def set_paused(self, paused=True):
         s = self._load(); s["paused"] = bool(paused); self._save(s); return s
@@ -408,6 +454,15 @@ class LocalFileLock:
         self.file = self.dir / f"{name}.lock"
     def acquire(self):
         self.dir.mkdir(parents=True, exist_ok=True)
+        for other in self.dir.glob("*.lock"):
+            if other == self.file: continue
+            try: cur = json.loads(other.read_text())
+            except Exception: continue
+            if (cur.get("repo", "").lower().rsplit("/", 1)[-1] ==
+                    self.repo.lower().rsplit("/", 1)[-1]
+                    and cur.get("expires", 0) > _now()
+                    and _paths_overlap(self.path, cur.get("path", ""))):
+                raise PermissionError(f"local file lock held: {cur.get('path')}")
         payload = json.dumps({"repo": self.repo, "path": self.path, "owner": self.owner,
                               "task_id": self.task_id, "token": self.token,
                               "expires": _now() + self.ttl})
@@ -418,10 +473,17 @@ class LocalFileLock:
                 return self
             except FileExistsError:
                 try: cur = json.loads(self.file.read_text())
-                except Exception: cur = {}
+                except Exception:
+                    # Crash-emptied/corrupt lock: held until its mtime ages out.
+                    if _now() - self.file.stat().st_mtime < self.ttl:
+                        raise PermissionError(f"local file lock held: {self.path}")
+                    cur = {}
                 if cur.get("expires", 0) > _now():
                     raise PermissionError(f"local file lock held: {self.path}")
-                self.file.unlink(missing_ok=True)  # expired: steal once, retry O_EXCL
+                trash = self.file.with_name(self.file.name + f".steal-{self.token}")
+                try: os.rename(self.file, trash)  # only one stealer wins the rename
+                except OSError: raise PermissionError(f"local file lock held: {self.path}")
+                trash.unlink(missing_ok=True)
         raise PermissionError(f"local file lock held: {self.path}")
     def release(self):
         try: cur = json.loads(self.file.read_text())
@@ -432,7 +494,8 @@ class LocalFileLock:
     def __exit__(self, *a): self.release()
 
 def _scrubbed_env(home):
-    keep = ("PATH", "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "LANG", "LC_ALL")
+    keep = ("PATH", "PATHEXT", "COMSPEC", "APPDATA", "LOCALAPPDATA",
+            "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "LANG", "LC_ALL")
     env = {k: os.environ[k] for k in keep if k in os.environ}
     env.update({"HOME": str(home), "USERPROFILE": str(home),
                 "PYTHONDONTWRITEBYTECODE": "1", "GIT_CONFIG_NOSYSTEM": "1",
@@ -452,7 +515,9 @@ class WorktreeManager:
                               env=_scrubbed_env(self.root), capture_output=True,
                               text=True, timeout=120)
     def create(self, task_id, title, base_ref="HEAD"):
-        slug = f"{str(task_id)[:8]}-{_slug(title)}"
+        if not re.match(r"^[A-Za-z0-9][A-Za-z0-9._/-]*$", str(base_ref)) or ".." in str(base_ref):
+            raise ValueError("invalid base_ref")
+        slug = f"{_slug(task_id, 8)}-{_slug(title)}"
         branch, path = f"kevo/{slug}", self.root / slug
         if path.exists(): raise PermissionError(f"worktree already exists: {slug}")
         self.root.mkdir(parents=True, exist_ok=True)
@@ -472,48 +537,98 @@ class WorktreeManager:
 
 class SandboxExecutor:
     """Allowlisted argv execution inside one assigned worktree. No shell,
-    no caller arguments, scrubbed env, timeout + output caps, local audit."""
+    no caller arguments, scrubbed env, timeout + output caps, local audit.
+    When a manifest is supplied, the profile must be in the manifest subset
+    and the worktree/branch must match the manifest assignment."""
     def __init__(self, worktree, audit_path, state=None,
-                 max_runtime_seconds=1800, max_output_bytes=MAX_OUTPUT_CAP):
+                 max_runtime_seconds=1800, max_output_bytes=MAX_OUTPUT_CAP,
+                 allowed_profiles=None, manifest=None, abort_check=None):
         self.worktree = Path(worktree).resolve()
         if not self.worktree.is_dir(): raise ValueError("worktree does not exist")
         self.audit_path = Path(audit_path); self.state = state
         self.max_runtime = max(1, min(int(max_runtime_seconds), MAX_RUNTIME_CAP))
         self.max_output = max(1024, min(int(max_output_bytes), MAX_OUTPUT_CAP))
+        self.manifest = manifest; self.abort_check = abort_check
+        if manifest:
+            if self.worktree.name != manifest.get("worktree"):
+                raise PermissionError("worktree does not match the claim manifest")
+            allowed_profiles = manifest.get("command_profiles") or []
+            self.max_runtime = min(self.max_runtime,
+                                   int(manifest.get("max_runtime_seconds", self.max_runtime)))
+            self.max_output = min(self.max_output,
+                                  int(manifest.get("max_output_bytes", self.max_output)))
+        self.allowed = set(allowed_profiles) if allowed_profiles is not None else set(COMMAND_PROFILES)
+        if not self.allowed or not self.allowed <= set(COMMAND_PROFILES):
+            raise ValueError("allowed_profiles must be a non-empty allowlist subset")
     def _audit(self, record):
         self.audit_path.parent.mkdir(parents=True, exist_ok=True)
         with self.audit_path.open("a") as f:
             f.write(json.dumps({"at": _now(), **record}) + "\n")
+    def _check_branch(self):
+        if not self.manifest: return
+        r = subprocess.run(["git", "branch", "--show-current"], cwd=self.worktree,
+                           shell=False, env=_scrubbed_env(self.audit_path.parent),
+                           capture_output=True, text=True, timeout=30)
+        if r.stdout.strip() != self.manifest.get("branch"):
+            raise PermissionError("worktree branch does not match the claim manifest")
+    @staticmethod
+    def _kill_tree(proc):
+        try:
+            if os.name == "nt":
+                subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"],
+                               capture_output=True, timeout=15)
+            else:
+                os.killpg(os.getpgid(proc.pid), 9)
+        except Exception:
+            try: proc.kill()
+            except Exception: pass
     def run(self, profile, timeout_seconds=None):
-        if profile not in COMMAND_PROFILES:
-            raise PermissionError(f"command profile not allowlisted: {profile}")
+        if profile not in COMMAND_PROFILES or profile not in self.allowed:
+            raise PermissionError(f"command profile not allowlisted for this runner: {profile}")
         if self.state: self.state.assert_can_execute()
+        self._check_branch()
         argv = [sys.executable if a == "{python}" else a for a in COMMAND_PROFILES[profile]]
         timeout = max(1, min(int(timeout_seconds or self.max_runtime), self.max_runtime))
-        started = time.time(); timed_out = capped = False
+        started = time.time(); timed_out = capped = aborted = False
+        self._audit({"action": "run_start", "profile": profile})
         with tempfile.TemporaryFile() as out:
-            proc = subprocess.Popen(argv, cwd=self.worktree, shell=False,
-                                    env=_scrubbed_env(self.audit_path.parent),
-                                    stdout=out, stderr=subprocess.STDOUT)
+            try:
+                proc = subprocess.Popen(argv, cwd=self.worktree, shell=False,
+                                        env=_scrubbed_env(self.audit_path.parent),
+                                        stdout=out, stderr=subprocess.STDOUT,
+                                        start_new_session=(os.name != "nt"))
+            except Exception as e:
+                self._audit({"action": "run_spawn_failed", "profile": profile,
+                             "error": type(e).__name__})
+                raise
+            last_abort_poll = 0.0
             try:
                 while proc.poll() is None:
-                    if time.time() - started > timeout:
-                        timed_out = True; proc.kill(); break
-                    if out.tell() > self.max_output:
-                        capped = True; proc.kill(); break
+                    now = time.time()
+                    if now - started > timeout:
+                        timed_out = True; self._kill_tree(proc); break
+                    if os.fstat(out.fileno()).st_size > self.max_output:
+                        capped = True; self._kill_tree(proc); break
+                    if self.abort_check and now - last_abort_poll > 2:
+                        last_abort_poll = now
+                        try: stop = bool(self.abort_check())
+                        except Exception: stop = True  # lost contact with room: fail closed
+                        if stop:
+                            aborted = True; self._kill_tree(proc); break
                     time.sleep(0.02)
-                proc.wait(timeout=10)
+                proc.wait(timeout=15)
             except Exception:
-                proc.kill(); proc.wait(timeout=10); raise
-            size = out.tell(); out.seek(0)
+                self._kill_tree(proc); proc.wait(timeout=15); raise
+            size = os.fstat(out.fileno()).st_size; out.seek(0)
             output = out.read(self.max_output).decode("utf-8", "replace")
         result = {"profile": profile, "exit_code": proc.returncode,
                   "duration_seconds": round(time.time() - started, 3),
                   "output": output, "output_bytes": min(size, self.max_output),
-                  "timed_out": timed_out, "output_capped": capped, "shell": False}
-        self._audit({k: result[k] for k in
+                  "timed_out": timed_out, "output_capped": capped,
+                  "aborted": aborted, "shell": False}
+        self._audit({"action": "run_finish", **{k: result[k] for k in
                      ("profile", "exit_code", "duration_seconds", "output_bytes",
-                      "timed_out", "output_capped")})
+                      "timed_out", "output_capped", "aborted")}})
         return result
 
 class RoomClient:
@@ -531,7 +646,10 @@ class RoomClient:
             f"{self.base}/api/{method}", data=json.dumps({"args": args}).encode(),
             headers={"Content-Type": "application/json",
                      "Authorization": f"Bearer {self.token}"}, method="POST")
-        with urllib.request.urlopen(req, timeout=30) as r:
+        class _NoRedirect(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, *a, **k): return None
+        opener = urllib.request.build_opener(_NoRedirect)
+        with opener.open(req, timeout=30) as r:
             return json.loads(r.read() or b"{}")
     def heartbeat(self, transport_status="online", detail=""):
         return self.call("runner_heartbeat", transport_status=transport_status, detail=detail)
@@ -541,31 +659,68 @@ class RoomClient:
 def main(argv=None):
     p = argparse.ArgumentParser(prog="kevoroom-runner",
         description="Kevo Room laptop runner (foundation; installs nothing)")
-    p.add_argument("--state", default="kevoroom-runner-state.json")
-    p.add_argument("--audit", default="kevoroom-runner-audit.jsonl")
+    home_state = Path.home() / ".kevoroom"
+    p.add_argument("--state", default=str(home_state / "runner-state.json"))
+    p.add_argument("--audit", default=str(home_state / "runner-audit.jsonl"))
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("health"); sub.add_parser("pause"); sub.add_parser("resume")
     sub.add_parser("revoke-local"); sub.add_parser("heartbeat")
     c = sub.add_parser("claim"); c.add_argument("task_id")
+    hb = sub.parsers["heartbeat"]
+    hb.add_argument("--transport", default="local",
+                    choices=["local", "pinggy-fallback", "stable-relay"])
+    hb.add_argument("--fingerprint", default="")
     r = sub.add_parser("run"); r.add_argument("profile", choices=sorted(COMMAND_PROFILES))
     r.add_argument("--worktree", required=True); r.add_argument("--timeout", type=int)
+    r.add_argument("--manifest", required=True, help="claim manifest JSON file")
+    r.add_argument("--run-id", default="", help="poll room for abort_requested")
     w = sub.add_parser("worktree-create")
     w.add_argument("--repo", required=True); w.add_argument("--root", required=True)
     w.add_argument("--task-id", required=True); w.add_argument("--title", required=True)
     a = p.parse_args(argv); state = RunnerState(a.state)
+    def audit(action):
+        Path(a.audit).parent.mkdir(parents=True, exist_ok=True)
+        with Path(a.audit).open("a") as f:
+            f.write(json.dumps({"at": _now(), "action": action}) + "\n")
     if a.cmd == "health":
         out = {"state": state.status(), "transport": LocalTransport().health(),
                "profiles": sorted(COMMAND_PROFILES)}
-    elif a.cmd == "pause": out = state.set_paused(True)
-    elif a.cmd == "resume": out = state.set_paused(False)
-    elif a.cmd == "revoke-local": out = state.revoke()
+    elif a.cmd == "pause": out = state.set_paused(True); audit("pause")
+    elif a.cmd == "resume": out = state.set_paused(False); audit("resume")
+    elif a.cmd == "revoke-local": out = state.revoke(); audit("revoke_local")
     elif a.cmd in ("heartbeat", "claim"):
+        if state.status().get("revoked"):
+            raise PermissionError("runner revoked locally; re-pairing required")
         client = RoomClient(os.environ.get("KEVOROOM_URL", "http://127.0.0.1:8765"),
                             os.environ.get("KEVOROOM_RUNNER_TOKEN", ""))
-        out = client.heartbeat() if a.cmd == "heartbeat" else client.claim(a.task_id)
+        if a.cmd == "heartbeat":
+            if a.transport == "local":
+                status, detail = "online", "local"
+            elif a.transport == "stable-relay":
+                status, detail = "offline", "stable relay unavailable"
+            else:
+                host = os.environ.get("KEVOROOM_PINGGY_HOST", "")
+                port = int(os.environ.get("KEVOROOM_PINGGY_PORT", "0") or 0)
+                t = PinggyFallbackTransport(host, port, a.fingerprint)
+                h = t.health(); status = h["status"]
+                detail = ("endpoint unreachable" if status == "offline"
+                          else "fingerprint not yet verified")
+            out = client.heartbeat(status, detail)
+        else:
+            state.assert_can_execute(); audit("claim")
+            out = client.claim(a.task_id)
     elif a.cmd == "run":
-        out = SandboxExecutor(a.worktree, a.audit, state).run(a.profile, a.timeout)
+        manifest = json.loads(Path(a.manifest).read_text())
+        abort_check = None
+        if a.run_id:
+            client = RoomClient(os.environ.get("KEVOROOM_URL", "http://127.0.0.1:8765"),
+                                os.environ.get("KEVOROOM_RUNNER_TOKEN", ""))
+            abort_check = lambda: client.call(
+                "runner_run_heartbeat", run_id=a.run_id)["abort_requested"]
+        out = SandboxExecutor(a.worktree, a.audit, state, manifest=manifest,
+                              abort_check=abort_check).run(a.profile, a.timeout)
     else:
+        state.assert_can_execute(); audit("worktree_create")
         out = WorktreeManager(a.repo, a.root).create(a.task_id, a.title)
     print(json.dumps(out, indent=2)); return 0
 

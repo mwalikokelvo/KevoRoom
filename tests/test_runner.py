@@ -44,8 +44,17 @@ class RunnerServer(unittest.TestCase):
         self.assertEqual(len(self.r.runner_list(self.kelvin)), 2)
 
     def test_heartbeat_health_pause_revoke(self):
+        h = self.r.runner_heartbeat(self.runner, "online", "fingerprint not yet verified")
+        self.assertEqual(h["health"], "degraded")  # self-reported online is not trust
+        with self.assertRaises(PermissionError):  # runner cannot attest itself
+            self.r.runner_attest_transport(self.runner, self.runner_id, FP)
+        with self.assertRaises(PermissionError):  # wrong fingerprint
+            self.r.runner_attest_transport(self.kelvin, self.runner_id, "SHA256:" + "B" * 43)
+        self.r.runner_attest_transport(self.kelvin, self.runner_id, FP)
         h = self.r.runner_heartbeat(self.runner, "online", "watcher verified")
         self.assertEqual(h["health"], "online")
+        with self.assertRaises(ValueError):  # addresses are never stored
+            self.r.runner_heartbeat(self.runner, "online", "tcp://host.example:1234")
         self.assertEqual(self.r.runner_heartbeat(self.runner, "degraded")["health"], "degraded")
         self.r.runner_set_paused(self.kelvin, self.runner_id, True)
         h = self.r.runner_heartbeat(self.runner, "online")  # heartbeat still allowed
@@ -70,7 +79,8 @@ class RunnerServer(unittest.TestCase):
         claim = self.r.runner_claim(self.runner, t["task_id"])
         m = claim["manifest"]
         self.assertTrue(m["branch"].startswith("kevo/")); self.assertFalse(m["shell"])
-        self.assertFalse(m["network"]); self.assertIn("git_status", m["command_profiles"])
+        self.assertFalse(m["network_enforced"])
+        self.assertIn("git_status", m["command_profiles"])
         with self.assertRaises(PermissionError):  # profile not allowlisted for runner
             self.r.runner_start_run(self.runner, t["task_id"], "node_test")
         run = self.r.runner_start_run(self.runner, t["task_id"], "git_status")
@@ -81,6 +91,8 @@ class RunnerServer(unittest.TestCase):
         self.r.runner_set_paused(self.kelvin, self.runner_id, True)
         hb = self.r.runner_run_heartbeat(self.runner, run["run_id"])
         self.assertTrue(hb["abort_requested"])  # pause reaches the active run
+        with self.assertRaises(ValueError):  # no completed after abort requested
+            self.r.runner_finish_run(self.runner, run["run_id"], "completed", 0)
         done = self.r.runner_finish_run(self.runner, run["run_id"], "aborted", -1, "paused")
         self.assertEqual(done["status"], "aborted")
         with self.assertRaises(ValueError):  # finished runs are immutable
@@ -110,8 +122,9 @@ class RunnerServer(unittest.TestCase):
 
     def test_dispatch_dashboard_export(self):
         self.assertIn("runner_claim", TOOLS)
+        self.r.runner_attest_transport(self.kelvin, self.runner_id, FP)
         out = dispatch(self.r, self.runner_token, "runner_heartbeat",
-                       {"transport_status": "online"})
+                       {"transport_status": "online", "detail": "watcher verified"})
         self.assertEqual(out["health"], "online")
         dash = self.r.dashboard(self.kelvin)
         self.assertEqual(dash["runners"]["counts"].get("online"), 1)
@@ -142,8 +155,14 @@ class RunnerLocal(unittest.TestCase):
             with self.assertRaises(PermissionError):  # no reuse of a live worktree
                 wm.create("abcdef123456", "Fix Thing")
             state = RunnerState(Path(td) / "state.json")
-            ex = SandboxExecutor(made["path"], Path(td) / "audit.jsonl", state)
+            manifest = {"worktree": made["worktree"], "branch": made["branch"],
+                        "command_profiles": ["python_unittest", "git_status"],
+                        "max_runtime_seconds": 600, "max_output_bytes": 100000}
+            ex = SandboxExecutor(made["path"], Path(td) / "audit.jsonl", state,
+                                 manifest=manifest)
             out = ex.run("python_unittest")
+            with self.assertRaises(PermissionError):  # outside manifest subset
+                ex.run("node_test")
             self.assertEqual(out["exit_code"], 0); self.assertFalse(out["shell"])
             with self.assertRaises(PermissionError):  # arbitrary command refused
                 ex.run("rm_rf")
@@ -190,3 +209,71 @@ class RunnerLocal(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RunnerReviewFixes(unittest.TestCase):
+    def setUp(self):
+        self.r = Room(":memory:")
+        k = self.r.register_agent("kelvin", "owner"); self.kelvin = self.r.auth(k["token"])
+        a = self.r.register_agent("runner", "runner")
+        self.runner = self.r.auth(a["token"]); self.runner_id = a["agent_id"]
+        b = self.r.register_agent("runner2", "runner")
+        self.runner2 = self.r.auth(b["token"]); self.runner2_id = b["agent_id"]
+        self.r.create_room(self.kelvin, "ops")
+        self.r.add_member(self.kelvin, "ops", self.runner_id)
+        self.r.add_member(self.kelvin, "ops", self.runner2_id)
+        for aid in (self.runner_id, self.runner2_id):
+            self.r.runner_register(self.kelvin, aid, "laptop", "local",
+                                   ["mwalikokelvo/KevoRoom"], ["git_status"])
+
+    def test_generic_claim_cannot_bypass_allowlist_or_pause(self):
+        t = self.r.create_task(self.kelvin, "ops", "Other", repo="AnF")
+        self.r.claim_task(self.runner, t["task_id"])  # generic claim succeeds...
+        with self.assertRaises(PermissionError):  # ...but run start re-checks repo
+            self.r.runner_start_run(self.runner, t["task_id"], "git_status")
+        self.r.runner_set_paused(self.kelvin, self.runner_id, True)
+        t2 = self.r.create_task(self.kelvin, "ops", "Paused", repo="KevoRoom")
+        with self.assertRaises(PermissionError):  # runner pause blocks generic claim
+            self.r.claim_task(self.runner, t2["task_id"])
+        with self.assertRaises(PermissionError):  # and generic completion
+            self.r.complete_task(self.runner, t["task_id"], evidence="x")
+        # re-register while paused must not silently unpause
+        self.r.runner_register(self.kelvin, self.runner_id, "laptop", "local",
+                               ["mwalikokelvo/KevoRoom"], ["git_status", "node_test"])
+        self.assertTrue(self.r.runner_list(self.kelvin)[0]["paused"])
+
+    def test_lock_namespace_canonical(self):
+        t1 = self.r.create_task(self.kelvin, "ops", "One", repo="KevoRoom")
+        t2 = self.r.create_task(self.kelvin, "ops", "Two", repo="mwalikokelvo/KevoRoom")
+        self.r.runner_claim(self.runner, t1["task_id"])
+        self.r.runner_claim(self.runner2, t2["task_id"])
+        self.r.runner_acquire_locks(self.runner, t1["task_id"], ["KevoRoom/Core.py"])
+        with self.assertRaises(PermissionError):  # repo spelling + case variant
+            self.r.runner_acquire_locks(self.runner2, t2["task_id"], ["kevoroom/core.py"])
+        with self.assertRaises(ValueError):  # nested .git rejected
+            self.r.runner_acquire_locks(self.runner, t1["task_id"], ["sub/.git/config"])
+
+    def test_generic_revoke_cleans_runner_state(self):
+        t = self.r.create_task(self.kelvin, "ops", "Work", repo="KevoRoom")
+        self.r.runner_claim(self.runner, t["task_id"])
+        self.r.runner_acquire_locks(self.runner, t["task_id"], ["a.py"])
+        self.r.runner_start_run(self.runner, t["task_id"], "git_status")
+        self.r.revoke_agent(self.kelvin, self.runner_id)  # generic path
+        listed = self.r.runner_list(self.kelvin)[0]
+        self.assertEqual(listed["health"], "revoked"); self.assertEqual(listed["file_locks"], 0)
+        self.assertIsNone(listed["active_run"])
+        task = self.r.list_tasks(self.kelvin, "ops")[0]
+        self.assertEqual(task["status"], "Queued")
+
+    def test_corrupt_local_state_fails_closed_and_local_overlap(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "state.json"; path.write_text("{truncated")
+            state = RunnerState(path)
+            self.assertTrue(state.status()["revoked"])
+            with self.assertRaises(PermissionError):
+                state.assert_can_execute()
+            a = LocalFileLock(td, "KevoRoom", "kevoroom", "a", "t1"); a.acquire()
+            b = LocalFileLock(td, "mwalikokelvo/KevoRoom", "kevoroom/core.py", "b", "t2")
+            with self.assertRaises(PermissionError):  # parent/child overlap locally
+                b.acquire()
+            a.release()

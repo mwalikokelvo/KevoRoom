@@ -11,6 +11,10 @@ Server side (`runner_*` API/MCP tools, owner-gated registration):
   SSH host fingerprint, repo allowlist, command-profile allowlist, runtime cap.
 - Heartbeat/health: online / degraded / offline / paused / revoked / unknown,
   active run, file-lock count; visible in Kelvin's dashboard payload.
+  Self-reported "online" is never trust: a remote runner reads `degraded`
+  until the owner/watcher attests (`runner_attest_transport`) that the pinned
+  SSH fingerprint was verified for the current address; attestation expires.
+  Health detail is a fixed code list — addresses can never be stored.
 - Claim execution manifest: task claim only for allowlisted repos; deterministic
   `kevo/<task>-<slug>` branch + worktree name; shell=false, network=false,
   scrubbed environment, runtime/output caps.
@@ -19,19 +23,27 @@ Server side (`runner_*` API/MCP tools, owner-gated registration):
 - Run lifecycle: start / heartbeat / finish with audit; one active run per
   runner; finishing a run never completes the task — evidence still goes
   through `complete_task` and independent verification.
-- Pause (emergency stop): blocks claim/locks/start, flags the active run
-  `abort_requested`, heartbeat still allowed. Revoke: runner + identity +
-  devices revoked, locks released, active runs aborted, claims re-queued.
+- Pause (emergency stop): blocks claim/locks/start including the generic
+  task APIs, flags the active run `abort_requested` (the local executor polls
+  and kills the process tree; lost room contact fails closed), heartbeat
+  still allowed. Revoke — via `runner_revoke` or generic `revoke_agent` —
+  revokes runner + identity + devices, releases locks, aborts runs,
+  re-queues claims. Re-registering never silently unpauses.
 
 Local side (`python -m kevoroom.runner`, stdlib only):
 - `health`, `pause`, `resume`, `revoke-local`, `heartbeat`, `claim`,
-  `run <profile> --worktree <path>`, `worktree-create`.
+  `run <profile> --worktree <path> --manifest <file> [--run-id <id>]`,
+  `worktree-create`. State/audit default under `~/.kevoroom/`; corrupt state
+  fails closed (paused+revoked), writes are atomic.
 - Worktrees: created outside the repo checkout via `git worktree add -b`;
   removal refuses paths outside the worktrees root.
 - Execution: allowlisted argv profiles only (`git_status`, `git_diff`,
-  `git_diff_stat`, `git_log`, `python_unittest`, `node_test`). No shell,
-  no caller-supplied arguments, scrubbed environment, timeout and output
-  caps, local JSONL audit without command output or tokens.
+  `git_diff_stat`, `git_log`, `python_unittest`, `node_test`), bound to the
+  claim manifest (profile subset, worktree name, and branch must match).
+  No shell, no caller-supplied arguments, scrubbed environment, timeout and
+  output caps, process-tree kill, local JSONL audit (start/finish/spawn
+  failure, pause/revoke/worktree/claim) without command output or tokens.
+  Network is policy, not enforcement: the manifest says so explicitly.
 - Local file locks with expiry and owner-token release.
 - Room client: token from environment only, never argv; plain HTTP only to
   localhost, HTTPS otherwise.
