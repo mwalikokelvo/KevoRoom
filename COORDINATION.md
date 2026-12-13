@@ -7,6 +7,14 @@ change that fully solves it. Ad-free, no premium upsell, never commit secrets,
 no spending, private/sideloaded only unless Kelvin decides otherwise.
 
 ## Done recently
+- v2 Phase C — the Gate: merge queue (green checks + independent
+  review + evidence link, then Kelvin approval, serialised one-at-a-time
+  execution, never force / never main direct / never-merge blocked),
+  rebase/cherry-pick onto new branches, stash/partial-stash and
+  conflict-patch proposals executed only via runner allowlist manifest
+  + Kelvin approval, partner assists as proposals only (accept never
+  applies). See GATE.md. Real Gate merge on laptop runner, live
+  CI/review evidence, real-device UI UNVERIFIED.
 - v2 Phase B — git read-only side: Lanes visual commit graph/branch
   lanes/WIP/worktrees/stashes (allowlisted argv, no shell, output caps,
   ref/path validation; main + never-merge locked), commit diff,
@@ -100,10 +108,8 @@ no spending, private/sideloaded only unless Kelvin decides otherwise.
   digest from room state, contract tests. Live joins UNVERIFIED.
 
 ## Queued (full-in, phased)
-- v2 Phase C — gated git actions: merge-queue Gate (green + independent
-  review, serialised), rebase/cherry-pick/stash/partial-stash proposals
-  executed only via runner allowlist + Kelvin approval, never force /
-  never main direct, conflict view, partner AI assists as proposals only.
+- (v2 Phases A-C built; remaining is deployment proof + soak + live
+  partner joins, gated below)
 - Deployment + soak + live partner joins (gated below).
 
 ## In flight

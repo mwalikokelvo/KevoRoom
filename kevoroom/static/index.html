@@ -187,6 +187,52 @@
     <div id="integrations"></div>
   </section>
 
+  <section aria-labelledby="gate-h">
+    <h2 id="gate-h">The Gate — merge queue &amp; gated git actions</h2>
+    <p>Merge only with green checks + independent review + evidence, then
+    your approval, one merge at a time. Never force-push, never main
+    direct. Rebase/cherry-pick land on new branches. Partner assists are
+    proposals only — accepting never applies anything.</p>
+    <div id="gate"></div>
+    <h3>New Gate proposal</h3>
+    <label for="gate-kind">Kind</label>
+    <select id="gate-kind">
+      <option value="merge">Merge PR (Gate queue)</option>
+      <option value="rebase">Rebase onto target (new branch)</option>
+      <option value="cherry_pick">Cherry-pick (new branch)</option>
+      <option value="stash">Stash WIP</option>
+      <option value="partial_stash">Partial stash (files below)</option>
+      <option value="conflict_resolve">Conflict patch (uncommitted)</option>
+    </select>
+    <label for="gate-repo">Registered repo name</label>
+    <input id="gate-repo" type="text" autocomplete="off">
+    <label for="gate-branch">Branch</label>
+    <input id="gate-branch" type="text" autocomplete="off">
+    <label for="gate-target">Target branch</label>
+    <input id="gate-target" type="text" autocomplete="off" value="main">
+    <label for="gate-pr">PR ref (merge only, owner/repo#123)</label>
+    <input id="gate-pr" type="text" autocomplete="off">
+    <label for="gate-author">Author (for independent-review check)</label>
+    <input id="gate-author" type="text" autocomplete="off">
+    <label for="gate-payload">Payload (commits/files comma list, or conflict patch)</label>
+    <textarea id="gate-payload" rows="3"></textarea>
+    <div class="row"><button id="gate-create" type="button">Create proposal</button></div>
+    <h3>Partner assists</h3>
+    <div id="assists"></div>
+    <label for="assist-kind">Assist kind</label>
+    <select id="assist-kind">
+      <option value="commit_message">Commit message</option>
+      <option value="pr_text">PR title + description</option>
+      <option value="explain_diff">Explain diff</option>
+      <option value="review">Review findings</option>
+      <option value="conflict_proposal">Conflict proposal</option>
+      <option value="changelog">Changelog</option>
+    </select>
+    <label for="assist-context">Context (diff / notes)</label>
+    <textarea id="assist-context" rows="3"></textarea>
+    <div class="row"><button id="assist-create" type="button" class="secondary">Request assist</button></div>
+  </section>
+
   <section aria-labelledby="digest-h"><h2 id="digest-h">Digest</h2><p id="digest">No digest loaded yet.</p></section>
   <section aria-labelledby="presence-h"><h2 id="presence-h">Partners</h2><div id="presence" class="partner-grid"></div></section>
 

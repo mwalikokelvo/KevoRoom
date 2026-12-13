@@ -33,7 +33,10 @@ TOOLS = ["whoami", "inbox", "post", "claim_task", "heartbeat_claim", "release_cl
          "ask_command", "git_register_repo", "git_list_repos", "git_overview",
          "git_commit", "git_diff_between", "git_file_history", "git_blame",
          "git_pr_issue_lanes", "board", "board_mark", "seats",
-         "integrations_status",
+         "integrations_status", "gate_create_proposal", "gate_record_evidence",
+         "gate_approve", "gate_list", "gate_queue", "gate_claim_next",
+         "gate_finish", "assist_create", "assist_list", "assist_answer",
+         "assist_decide",
          "github_import_coordination", "github_event", "propose_writeback",
          "list_writebacks", "decide_writeback", "github_conflicts",
          "register_device", "list_devices", "revoke_device", "setup_room_keys",
@@ -175,6 +178,29 @@ def _dispatch(room, token, method, args):
             args.get("snooze_minutes")),
         "seats": lambda: room.seats(actor),
         "integrations_status": lambda: room.integrations_status(actor),
+        "gate_create_proposal": lambda: room.gate_create_proposal(
+            actor, args["kind"], args["repo"], args["branch"],
+            args.get("target_branch", "main"), args.get("pr_ref", ""),
+            args.get("payload"), args.get("author", "")),
+        "gate_record_evidence": lambda: room.gate_record_evidence(
+            actor, args["proposal_id"], args.get("checks_state"),
+            args.get("review_state"), args.get("reviewer"),
+            args.get("evidence_url")),
+        "gate_approve": lambda: room.gate_approve(
+            actor, args["proposal_id"], args.get("approve", True)),
+        "gate_list": lambda: room.gate_list(actor, args.get("status")),
+        "gate_queue": lambda: room.gate_queue(actor),
+        "gate_claim_next": lambda: room.gate_claim_next(actor),
+        "gate_finish": lambda: room.gate_finish(
+            actor, args["proposal_id"], args.get("ok", True),
+            args.get("result", "")),
+        "assist_create": lambda: room.assist_create(
+            actor, args["kind"], args["context"], args.get("repo", "")),
+        "assist_list": lambda: room.assist_list(actor),
+        "assist_answer": lambda: room.assist_answer(
+            actor, args["assist_id"], args["response"]),
+        "assist_decide": lambda: room.assist_decide(
+            actor, args["assist_id"], args.get("accept", True)),
         "github_import_coordination": lambda: room.github_import_coordination(actor, args["room"], args["repo"], args["markdown"], args.get("ref", "main")),
         "github_event": lambda: room.github_event(actor, args["room"], args["event_type"], args["payload"], args["delivery_id"]),
         "propose_writeback": lambda: room.propose_writeback(actor, args["room"], args["repo"], args["title"], args["patch"], args.get("kind", "coordination")),
