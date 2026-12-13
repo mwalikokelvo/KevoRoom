@@ -194,12 +194,13 @@ def owner_join_rejected(room, rm, agent_id):
     return _owner_standing(room, rm, ("join_rejected",), ("join_approved",),
                            target=agent_id)
 
-def owner_sanction_block(room, rm, agent_id):
-    """Standing owner ban / unexpired owner mute, surviving visibility
-    conversion (which deletes member rows). Returns reason or None."""
-    if _owner_standing(room, rm, ("ban", "appeal_upheld", "sanction_tombstone"),
-                       ("unban",), target=agent_id):
-        return "the owner banned this member; only the owner can re-admit them"
+def _owner_ban_standing(room, rm, agent_id):
+    return _owner_standing(room, rm, ("ban", "appeal_upheld", "sanction_tombstone"),
+                           ("unban",), target=agent_id)
+
+def _owner_mute_until(room, rm, agent_id):
+    """Expiry of the standing owner mute, or None. An upheld appeal
+    inherits the original mute's expiry; a tombstone carries it."""
     rows = room.db.execute(
         "SELECT ac.action,ac.category,ac.reason FROM moderation_actions ac "
         "JOIN agents a ON a.id=ac.actor_id WHERE ac.room_id=? "
@@ -209,18 +210,25 @@ def owner_sanction_block(room, rm, agent_id):
     for action, category, reason in rows:
         if action == "unmute":
             return None
-        if action == "appeal_upheld" and category != "mute":
-            continue
+        if action == "appeal_upheld":
+            continue  # expiry lives on the original mute/tombstone below
         if action == "sanction_tombstone" and category != "muted":
             continue
         until = reason if action == "sanction_tombstone" else category
         try:
-            until = int(until)
+            return int(until)
         except (TypeError, ValueError):
-            until = _now() + 1  # legacy mute without expiry: still standing
-        if until > _now():
-            return "the owner muted this member; only the owner can re-admit them"
-        return None
+            return _now() + 1  # legacy mute without expiry: still standing
+    return None
+
+def owner_sanction_block(room, rm, agent_id):
+    """Standing owner ban / unexpired owner mute, surviving visibility
+    conversion (which deletes member rows). Returns reason or None."""
+    if _owner_ban_standing(room, rm, agent_id):
+        return "the owner banned this member; only the owner can re-admit them"
+    until = _owner_mute_until(room, rm, agent_id)
+    if until and until > _now():
+        return "the owner muted this member; only the owner can re-admit them"
     return None
 
 def _record(room, rm, actor_id, action, message_id=None, target=None,
@@ -307,21 +315,41 @@ def set_visibility(room, actor, room_id, visibility):
         # list_messages enforces moderation_status in every room).
         # Standing owner sanctions are tombstoned first so deleting the
         # member rows cannot launder a ban/mute on a later round-trip.
-        sanctioned = room.db.execute(
-            "SELECT m.agent_id,m.status,m.muted_until FROM members m "
+        sanctioned = [r[0] for r in room.db.execute(
+            "SELECT m.agent_id FROM members m "
             "JOIN agents a ON a.id=m.agent_id WHERE m.room_id=? "
             "AND a.role<>'owner' AND m.status IN ('banned','muted')",
-            (rm["id"],)).fetchall()
+            (rm["id"],))]
         room.db.execute(
             "DELETE FROM members WHERE room_id=? AND agent_id NOT IN "
             "(SELECT id FROM agents WHERE role='owner')", (rm["id"],))
         room.db.commit()
-        for agent_id, status, muted_until in sanctioned:
-            if owner_sanction_block(room, rm, agent_id):
+        for agent_id in sanctioned:
+            if _owner_ban_standing(room, rm, agent_id):
                 _record(room, rm, actor["id"], "sanction_tombstone",
-                        target=agent_id, category=status,
-                        reason=str(muted_until or 0))
+                        target=agent_id, category="banned", reason="0")
+            until = _owner_mute_until(room, rm, agent_id)
+            if until and until > _now():
+                _record(room, rm, actor["id"], "sanction_tombstone",
+                        target=agent_id, category="muted", reason=str(until))
     room.db.commit()
+    if visibility.startswith("public") and not was_public:
+        # Fail closed: members inserted during a private interlude do not
+        # carry into public past a standing owner sanction/rejection.
+        for (agent_id,) in room.db.execute(
+                "SELECT m.agent_id FROM members m JOIN agents a ON a.id=m.agent_id "
+                "WHERE m.room_id=? AND a.role<>'owner'", (rm["id"],)).fetchall():
+            if owner_sanction_block(room, rm, agent_id) or \
+                    owner_join_rejected(room, rm, agent_id):
+                room.db.execute(
+                    "DELETE FROM members WHERE room_id=? AND agent_id=?",
+                    (rm["id"], agent_id))
+        room.db.execute(
+            "UPDATE public_join_requests SET status='approved',reviewed_by=? "
+            "WHERE room_id=? AND status='pending' AND agent_id IN "
+            "(SELECT agent_id FROM members WHERE room_id=?)",
+            (actor["id"], rm["id"], rm["id"]))
+        room.db.commit()
     if visibility.startswith("public"):
         _settings(room, rm["id"])
         room.db.execute(
@@ -742,7 +770,9 @@ def moderate_member(room, actor, room_id, agent_id, action, minutes=60, reason="
                             (action,), target=agent_id):
         raise PermissionError("only the owner reverses an owner ban/mute")
     if action == "trust" and agent["role"] != "owner" and (
-            owner_join_rejected(room, rm, agent_id) or _owner_standing(
+            owner_join_rejected(room, rm, agent_id)
+            or owner_sanction_block(room, rm, agent_id)
+            or _owner_standing(
                 room, rm, ("member",), ("trust", "moderator"), target=agent_id)):
         raise PermissionError(
             "only the owner reverses an owner rejection/demotion")

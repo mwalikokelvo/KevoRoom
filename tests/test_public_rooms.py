@@ -726,3 +726,45 @@ class TestConversionSanctions(unittest.TestCase):
         with self.assertRaises(ValueError):  # no longer pending to reject
             r.public_review_join(k, req["request_id"], False)
         r.post_message(hopeful, "community", "hi all")
+
+class TestPrivateInterlude(unittest.TestCase):
+    def setUp(self):
+        PublicRoomsTest.setUp(self)
+        for who in (self.guest, self.mod):
+            req = self.r.public_join_request(who, "community")
+            self.r.public_review_join(self.kelvin, req["request_id"], True)
+        self.r.moderation_member(self.kelvin, "community", self.mod_id, "moderator")
+
+    def test_private_interlude_cannot_launder_owner_ban(self):
+        r, k, mod = self.r, self.kelvin, self.mod
+        r.moderation_member(k, "community", self.guest_id, "ban")
+        r.public_set_visibility(k, "community", "private")
+        # creator/owner re-adds during private interlude (mod is not creator
+        # here, so owner path); conversion back must drop sanctioned guest
+        # unless owner clearing was recorded.
+        r.add_member(k, "community", self.mod_id)
+        r.db.execute("INSERT OR IGNORE INTO members(room_id,agent_id,role,status) "
+                     "SELECT id,?,'member','active' FROM rooms WHERE name='community'",
+                     (self.guest_id,)); r.db.commit()
+        r.public_set_visibility(k, "community", "public-join")
+        with self.assertRaises(PermissionError):
+            r.post_message(self.guest, "community", "back again")
+        r.add_member(k, "community", self.guest_id)  # owner re-admits, clears
+        r.post_message(self.guest, "community", "back again")
+
+    def test_expired_owner_mute_tombstone_not_permanent_ban(self):
+        r, k, mod = self.r, self.kelvin, self.mod
+        r.moderation_member(k, "community", self.guest_id, "mute", minutes=60)
+        r.moderation_member(mod, "community", self.guest_id, "ban")
+        r.public_set_visibility(k, "community", "private")
+        # simulate owner mute expiry
+        r.db.execute("UPDATE moderation_actions SET category='1' "
+                     "WHERE action='mute' AND target_agent_id=?", (self.guest_id,))
+        r.db.execute("UPDATE moderation_actions SET reason='1' "
+                     "WHERE action='sanction_tombstone' AND category='muted' "
+                     "AND target_agent_id=?", (self.guest_id,))
+        r.db.commit()
+        r.public_set_visibility(k, "community", "public-join")
+        r.add_member(k, "community", self.mod_id)
+        r.moderation_member(k, "community", self.mod_id, "moderator")
+        r.add_member(mod, "community", self.guest_id)  # mod ban was mod's to lift

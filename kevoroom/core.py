@@ -248,6 +248,15 @@ class Room:
             raise PermissionError("owner or room creator only")
         cur = self.db.execute("INSERT OR IGNORE INTO members(room_id,agent_id,role,status) "
                               "VALUES(?,?,'member','active')", (room["id"], agent_id))
+        if not room["visibility"].startswith("public") \
+                and actor["role"] == "owner" and cur.rowcount == 1:
+            from .public_rooms import _ensure, _record, owner_sanction_block
+            _ensure(self)
+            if owner_sanction_block(self, room, agent_id):
+                _record(self, room, actor["id"], "unban", target=agent_id,
+                        reason="owner re-admission")
+                _record(self, room, actor["id"], "unmute", target=agent_id,
+                        reason="owner re-admission")
         if room["visibility"].startswith("public") and cur.rowcount == 1:
             # Adding closes any pending join request so it cannot later be
             # rejected over an active member.
