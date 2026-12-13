@@ -838,3 +838,38 @@ class TestExtensionAppealLaundering(unittest.TestCase):
             r.add_member(self.mod, "creator-room", self.mod_id)
         with self.assertRaises(PermissionError):
             r.add_member(self.mod, "creator-room", self.guest_id)
+
+class TestUpholdVsOwnerLift(unittest.TestCase):
+    def setUp(self):
+        PublicRoomsTest.setUp(self)
+        for who in (self.guest, self.mod):
+            req = self.r.public_join_request(who, "community")
+            self.r.public_review_join(self.kelvin, req["request_id"], True)
+        self.r.moderation_member(self.kelvin, "community", self.mod_id, "moderator")
+        a = self.r.register_agent("mod2", "member", kind="human")
+        self.mod2, mod2_id = self.r.auth(a["token"]), a["agent_id"]
+        self.r.add_member(self.kelvin, "community", mod2_id)
+        self.r.moderation_member(self.kelvin, "community", mod2_id, "moderator")
+
+    def test_mod_uphold_cannot_reverse_owner_lift(self):
+        r, k, mod = self.r, self.kelvin, self.mod
+        muted = r.moderation_member(mod, "community", self.guest_id, "mute",
+                                    minutes=600)
+        appeal = r.moderation_appeal(self.guest, muted["action_id"], "please")
+        r.moderation_member(k, "community", self.guest_id, "unmute")
+        with self.assertRaises(PermissionError):
+            r.moderation_review_appeal(self.mod2, appeal["appeal_id"],
+                                       uphold=True)
+        r.post_message(self.guest, "community", "still free")
+
+    def test_creator_member_cannot_add_owner_banned_in_private(self):
+        r, k = self.r, self.kelvin
+        r.create_room(self.mod, "creator-room2")
+        r.public_set_visibility(k, "creator-room2", "public-join")
+        r.add_member(k, "creator-room2", self.mod_id)
+        r.add_member(k, "creator-room2", self.guest_id)
+        r.moderation_member(k, "creator-room2", self.guest_id, "ban")
+        r.public_set_visibility(k, "creator-room2", "private")
+        r.add_member(k, "creator-room2", self.mod_id)
+        with self.assertRaises(PermissionError):
+            r.add_member(self.mod, "creator-room2", self.guest_id)

@@ -252,6 +252,18 @@ class Room:
             if room["created_by"] != actor["id"] or not mine \
                     or mine["status"] == "banned":
                 raise PermissionError("owner or current-member room creator only")
+            from .public_rooms import (_ensure, owner_join_rejected,
+                                       owner_sanction_block)
+            _ensure(self)
+            if owner_join_rejected(self, room, agent_id):
+                raise PermissionError(
+                    "the owner rejected this applicant; only the owner can add them")
+            block = owner_sanction_block(self, room, agent_id)
+            if block:
+                raise PermissionError(block)
+            existing = membership(self, room["id"], agent_id)
+            if existing and existing["status"] == "banned":
+                raise PermissionError("banned member must be unbanned through moderation")
         cur = self.db.execute("INSERT OR IGNORE INTO members(room_id,agent_id,role,status) "
                               "VALUES(?,?,'member','active')", (room["id"], agent_id))
         if not room["visibility"].startswith("public") \

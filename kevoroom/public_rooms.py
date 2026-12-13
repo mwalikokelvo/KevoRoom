@@ -913,6 +913,20 @@ def review_appeal(room, actor, appeal_id, uphold=True, note=""):
         (original["rowid"], rm["id"], ap["message_id"], ap["target_agent_id"])).fetchone()
     if newer and actor["role"] != "owner":
         raise ValueError("a newer moderation action supersedes this appeal; owner review only")
+    if uphold and actor["role"] != "owner":
+        # Uphold re-applies the sanction; it must never reverse an owner lift.
+        lifted = room.db.execute(
+            "SELECT 1 FROM moderation_actions ac JOIN agents a ON a.id=ac.actor_id "
+            "WHERE ac.rowid>? AND ac.room_id=? AND a.role='owner' AND "
+            "ac.action IN ('unmute','unban','restore','appeal_overturned') AND "
+            "((ac.message_id IS NOT NULL AND ac.message_id=?) OR "
+            " (ac.target_agent_id IS NOT NULL AND ac.target_agent_id=? "
+            "  AND ac.message_id IS NULL))",
+            (original["rowid"], rm["id"], ap["message_id"],
+             ap["target_agent_id"])).fetchone()
+        if lifted:
+            raise PermissionError(
+                "the owner already lifted this sanction; owner review only")
     if not uphold and actor["role"] != "owner":
         if ap["action"] in ("mute", "ban") and \
                 owner_sanction_block(room, rm, ap["target_agent_id"]):
