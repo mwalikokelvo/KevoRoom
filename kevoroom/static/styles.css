@@ -272,3 +272,14 @@ body.contrast .eyebrow,body.contrast .live-state,body.contrast .meta,body.contra
 body.contrast .partner-card,body.contrast .lane,body.contrast .board-col,body.contrast .lane-row{background:#000;color:#fff}
 .topbar :focus-visible,.hero :focus-visible{outline-color:#f2b705}
 @media (prefers-contrast:more){:root{--muted:#33473b;--line:rgba(11,61,46,.7);--line2:rgba(11,61,46,.55)}}
+body.contrast .ask input,body.contrast .ask input::placeholder{color:#fff}
+body.contrast .count-chip,body.contrast .hero .button-link,body.contrast .hero .button-link.secondary-link{background:#000;color:#ffff00;border-color:#ffff00}
+body.contrast .state-chip,body.contrast .state-waiting,body.contrast .state-blocked,body.contrast .state-done{color:#ffff00}
+body.contrast .graph-label{fill:#ffff00}
+body.contrast .avatar{background:#000;color:#ffff00;border-color:#ffff00}
+body.contrast .rail button{color:#fff}
+body.contrast .rail button[aria-pressed="true"],body.contrast .view-chip[aria-pressed="true"]{background:#ffff00;color:#000}
+body.contrast button,body.contrast .button-link{background:#ffff00;color:#000;border-color:#ffff00}
+body.contrast button.secondary,body.contrast button.ghost{background:#000;color:#ffff00}
+body.contrast .summary,body.contrast .table-note,body.contrast .seat-state{color:#fff}
+body.contrast :focus-visible{outline-color:#ffff00}
