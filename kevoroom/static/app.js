@@ -1262,3 +1262,26 @@ $("assist-create").addEventListener("click", async () => {
     await load(true);
   } catch (e) { setStatus(e.message); }
 });
+
+// UI shell: one calm group at a time (Dec 13 overhaul). DOM/API unchanged.
+(function uiShell(){
+  const groups={overview:["hero-h","views-h","signin-h","activity-h","needs-h","flight-h","blocked-h","done-h"],
+    work:["work-h","board-h","routines-h","notifications-h"],
+    partners:["presence-h","seats-h","integrations-h","digest-h"],
+    code:["lanes-h","gate-h"],
+    more:["automation-h","catalogue-h","moderation-h","stop-h"]};
+  const owner={}; Object.entries(groups).forEach(([g,ids])=>ids.forEach(id=>owner[id]=g));
+  function show(group){
+    document.querySelectorAll("main section").forEach(s=>{
+      const h=s.querySelector("h1,h2"); const g=h?owner[h.id]:null;
+      s.hidden = g ? g!==group : group!=="overview";
+    });
+    document.querySelectorAll(".panel-grid").forEach(p=>{p.hidden=group!=="overview";});
+    document.querySelectorAll(".rail button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.group===group)));
+    try{localStorage.setItem("kevoroom-ui-group",group);}catch(e){}
+  }
+  document.querySelectorAll(".rail button").forEach(b=>b.addEventListener("click",()=>{show(b.dataset.group);window.scrollTo({top:0,behavior:"smooth"});}));
+  let start="overview"; try{start=localStorage.getItem("kevoroom-ui-group")||"overview";}catch(e){}
+  if(!groups[start]) start="overview";
+  show(start);
+})();
