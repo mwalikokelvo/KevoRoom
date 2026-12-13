@@ -52,7 +52,7 @@ function fill(id, items, empty, total) {
 }
 function clearDashboard() {
   generation += 1;
-  ["needs", "flight", "blocked", "done", "presence", "recipes", "catalogue", "moderation", "activity", "partner-orbit", "counts", "work-view", "routines", "notifications", "git-repos", "lanes", "board", "seats", "integrations"].forEach((id) => $(id).replaceChildren());
+  ["needs", "flight", "blocked", "done", "presence", "recipes", "catalogue", "moderation", "activity", "partner-orbit", "counts", "work-view", "routines", "notifications", "git-repos", "lanes", "board", "seats", "integrations", "gate", "assists"].forEach((id) => $(id).replaceChildren());
   $("summary").textContent = "Sign in to see what needs you.";
   $("live-state").textContent = "Live updates off until sign-in.";
   $("digest").textContent = "No digest loaded yet.";
@@ -304,6 +304,7 @@ async function load(quiet = false) {
     renderWork(d); renderRoutines(d.routines || []); renderNotifications(d.notifications || []);
     renderGitRepos(d.git_repos || []); renderBoard(d.board);
     renderSeats(d.seats); renderIntegrations(d.integrations);
+    renderGate(d.gate); renderAssists(d.assists || []);
     maybeNotify(d);
     $("digest").textContent = d.summary;
     fill("needs", [...d.decisions.map(decisionCard), ...d.needs_tasks.map(taskCard)],
@@ -1152,3 +1153,112 @@ function renderIntegrations(data) {
     box.append(c);
   });
 }
+
+// -- the Gate: queue, approvals, assists (proposals only) --
+function gateCard(p) {
+  const c = el("article", "", "card work-card");
+  c.append(el("h3", p.kind + " " + p.branch + " \u2192 " + p.target_branch +
+    " \u2014 " + p.status));
+  c.append(el("p", [p.repo, p.pr_ref, "checks " + p.checks_state,
+    "review " + p.review_state,
+    p.reviewer ? "reviewer " + p.reviewer : "",
+    p.author ? "author " + p.author : "", p.profile,
+    p.result ? "result: " + p.result : ""].filter(Boolean).join(" \u00b7 "), "meta"));
+  if (p.evidence_url) c.append(el("p", "Evidence: " + p.evidence_url, "meta evidence"));
+  if (p.status === "proposed") {
+    const row = el("div", "", "row");
+    const yes = el("button", p.kind === "merge" ? "Approve into Gate queue" : "Approve");
+    yes.type = "button";
+    yes.addEventListener("click", async () => {
+      if (!confirm("Approve Gate " + p.kind + " " + p.branch + "?")) return;
+      try {
+        const out = await api("gate_approve", {proposal_id: p.id, approve: true});
+        setStatus("Gate: " + out.status + ".");
+        await load();
+      } catch (e) { setStatus(e.message); }
+    });
+    const no = el("button", "Reject", "secondary"); no.type = "button";
+    no.addEventListener("click", async () => {
+      try {
+        await api("gate_approve", {proposal_id: p.id, approve: false});
+        await load();
+      } catch (e) { setStatus(e.message); }
+    });
+    row.append(yes, no); c.append(row);
+  }
+  return c;
+}
+function renderGate(gate) {
+  const box = $("gate"); box.replaceChildren();
+  if (!gate) { box.append(el("p", "Gate loads after sign-in.", "empty")); return; }
+  box.append(el("p", "Queued merges: " + gate.queued.length +
+    " \u00b7 executing: " + gate.executing.length +
+    " \u00b7 approved actions: " + gate.approved.length +
+    " \u00b7 proposed: " + gate.proposed.length +
+    " \u00b7 one merge at a time \u00b7 force-push: never", "meta"));
+  const all = [...gate.executing, ...gate.queued, ...gate.approved, ...gate.proposed];
+  if (!all.length) box.append(el("p", "Gate queue is empty.", "empty"));
+  all.forEach((p) => box.append(gateCard(p)));
+}
+$("gate-create").addEventListener("click", async () => {
+  const kind = $("gate-kind").value;
+  const raw = $("gate-payload").value.trim();
+  const payload = {};
+  if (kind === "cherry_pick")
+    payload.commits = raw.split(/[,\s]+/).filter(Boolean);
+  else if (kind === "partial_stash")
+    payload.files = raw.split(/[,\n]+/).map((x) => x.trim()).filter(Boolean);
+  else if (kind === "conflict_resolve") payload.patch = raw;
+  else if (kind === "stash") payload.message = raw || "kevo-room stash";
+  try {
+    await api("gate_create_proposal", {
+      kind, repo: $("gate-repo").value.trim(),
+      branch: $("gate-branch").value.trim(),
+      target_branch: $("gate-target").value.trim() || "main",
+      pr_ref: $("gate-pr").value.trim(),
+      author: $("gate-author").value.trim(), payload});
+    setStatus("Gate proposal created; it needs evidence + your approval.");
+    await load();
+  } catch (e) { setStatus(e.message); }
+});
+function renderAssists(assists) {
+  const box = $("assists"); box.replaceChildren();
+  if (!assists || !assists.length) {
+    box.append(el("p", "No assist requests.", "empty"));
+    return;
+  }
+  assists.forEach((a) => {
+    const c = el("article", "", "card");
+    c.append(el("h3", a.kind + " \u2014 " + a.status));
+    c.append(el("p", a.context.slice(0, 300), "meta"));
+    if (a.response) c.append(el("p", "Proposal: " + a.response.slice(0, 1000)));
+    if (a.status === "answered") {
+      const row = el("div", "", "row");
+      const yes = el("button", "Accept (does not apply)"); yes.type = "button";
+      yes.addEventListener("click", async () => {
+        try {
+          const out = await api("assist_decide", {assist_id: a.id, accept: true});
+          setStatus(out.next_step);
+          await load(true);
+        } catch (e) { setStatus(e.message); }
+      });
+      const no = el("button", "Reject", "secondary"); no.type = "button";
+      no.addEventListener("click", async () => {
+        try {
+          await api("assist_decide", {assist_id: a.id, accept: false});
+          await load(true);
+        } catch (e) { setStatus(e.message); }
+      });
+      row.append(yes, no); c.append(row);
+    }
+    box.append(c);
+  });
+}
+$("assist-create").addEventListener("click", async () => {
+  try {
+    await api("assist_create", {kind: $("assist-kind").value,
+      context: $("assist-context").value.trim(), repo: activeRepo || ""});
+    setStatus("Assist requested; a partner answers with a proposal.");
+    await load(true);
+  } catch (e) { setStatus(e.message); }
+});

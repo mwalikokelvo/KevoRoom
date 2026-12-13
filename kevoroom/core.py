@@ -1030,6 +1030,8 @@ class Room:
                 "git_repos": self.git_list_repos(actor),
                 "board": self.board(actor), "seats": self.seats(actor),
                 "integrations": self.integrations_status(actor),
+                "gate": self.gate_queue(actor),
+                "assists": self.assist_list(actor),
                 "runners": runner_health_summary(self),
                 "global_paused": bool(g and g[0] == "1"),
                 "public_paused": public_paused(self),
@@ -1152,6 +1154,49 @@ class Room:
     def integrations_status(self, actor):
         from .gitread import integrations_status
         with self.lock: return integrations_status(self, actor)
+
+    # -- the Gate (see gate.py; merge queue + gated git actions) -----------
+    def gate_create_proposal(self, actor, kind, repo, branch,
+                             target_branch="main", pr_ref="", payload=None,
+                             author=""):
+        from .gate import create_proposal
+        with self.lock:
+            return create_proposal(self, actor, kind, repo, branch,
+                                   target_branch, pr_ref, payload, author)
+    def gate_record_evidence(self, actor, proposal_id, checks_state=None,
+                             review_state=None, reviewer=None,
+                             evidence_url=None):
+        from .gate import record_evidence
+        with self.lock:
+            return record_evidence(self, actor, proposal_id, checks_state,
+                                   review_state, reviewer, evidence_url)
+    def gate_approve(self, actor, proposal_id, approve=True):
+        from .gate import approve_proposal
+        with self.lock: return approve_proposal(self, actor, proposal_id, approve)
+    def gate_list(self, actor, status=None):
+        from .gate import list_proposals
+        with self.lock: return list_proposals(self, actor, status)
+    def gate_queue(self, actor):
+        from .gate import gate_queue
+        with self.lock: return gate_queue(self, actor)
+    def gate_claim_next(self, actor):
+        from .gate import claim_next
+        with self.lock: return claim_next(self, actor)
+    def gate_finish(self, actor, proposal_id, ok=True, result=""):
+        from .gate import finish_proposal
+        with self.lock: return finish_proposal(self, actor, proposal_id, ok, result)
+    def assist_create(self, actor, kind, context, repo=""):
+        from .gate import create_assist
+        with self.lock: return create_assist(self, actor, kind, context, repo)
+    def assist_list(self, actor):
+        from .gate import list_assists
+        with self.lock: return list_assists(self, actor)
+    def assist_answer(self, actor, assist_id, response):
+        from .gate import answer_assist
+        with self.lock: return answer_assist(self, actor, assist_id, response)
+    def assist_decide(self, actor, assist_id, accept=True):
+        from .gate import decide_assist
+        with self.lock: return decide_assist(self, actor, assist_id, accept)
 
     # -- GitHub sync (see github_sync.py; proposals only, never main) --------
     def github_import_coordination(self, actor, room_id, repo, markdown, ref="main"):
@@ -1345,6 +1390,7 @@ class Room:
         from .activity import _ensure as _ensure_activity; _ensure_activity(self)
         from .work import _ensure as _ensure_work; _ensure_work(self)
         from .gitread import _ensure as _ensure_git; _ensure_git(self)
+        from .gate import _ensure as _ensure_gate; _ensure_gate(self)
         out = {}
         for table in ("rooms", "members", "messages", "tasks", "decisions", "audit", "adapters",
                       "devices", "room_key_wraps",
@@ -1356,7 +1402,7 @@ class Room:
                       "runners", "runner_runs", "runner_file_locks", "saved_views",
                       "conversations", "conv_participants", "conv_messages",
                       "conv_reads", "runs", "routines", "notifications",
-                      "git_repos", "board_marks"):
+                      "git_repos", "board_marks", "git_proposals", "assist_requests"):
             out[table] = [dict(r) for r in self.db.execute(f"SELECT * FROM {table}")]
         out["agents"] = [dict(r) for r in self.db.execute(
             "SELECT id,name,role,kind,capabilities,paused,revoked,last_heartbeat,created FROM agents")]
