@@ -25,9 +25,10 @@ es son era fue ser estar como más muy ya no se su sus mi tu lo le les
 VAGUE = ("stuff", "things", "something", "somehow", "etc", "basically",
          "kind of", "sort of", "you know", "whatever", "cosas", "algo así")
 HOMEWORK = re.compile(
-    r"\b(write|do|finish|complete|answer)\b.{0,40}\b(essay|homework|"
-    r"assignment|paper|exam|test answers?|tarea|ensayo)\b|"
-    r"\b(write|haz|escribe)\b.{0,30}\b(for me|por mí)\b", re.I)
+    r"\b(write|do|finish|complete|answer|draft|solve|compose|haz|escribe|"
+    r"resuelve)\b.{0,40}\b(essay|homework|assignment|paper|exam|"
+    r"test answers?|tarea|ensayo|examen)\b|"
+    r"\b(write|haz|escribe)\b.{0,30}\b(for me|por mí)\b", re.I | re.S)
 SPANISH = set("el la los las de en y que es un una con por para como más "
               "pero se su al del lo también porque cuando muy".split())
 MODES = ("anf", "anfbooks", "anfspanish")
@@ -46,7 +47,7 @@ def concepts(source, limit=8):
 
 
 def _check_source(source):
-    if not (source or "").strip():
+    if not isinstance(source, str) or not source.strip():
         raise ValueError("paste your notes/chapter text first")
     if len(source) > MAX_SOURCE:
         raise ValueError("source too long; paste one section at a time")
@@ -80,19 +81,22 @@ def check(source, explanation, mode="anf"):
     _check_source(source)
     if mode not in MODES:
         raise ValueError("mode must be one of " + ", ".join(MODES))
-    text = (explanation or "").strip()
+    text = explanation.strip() if isinstance(explanation, str) else ""
     if HOMEWORK.search(text):
         return {"refused_homework": True, "done": False,
                 "reply": "I won't write it for you — teach it to me "
                          "instead, and the gaps will show themselves.",
                 "gaps": [], "questions": ["What is the first idea, in "
                                            "your own words?"],
-                "confidence": 0}
+                "confidence": 0,
+                "confidence_note": "no teaching yet"}
     wanted = concepts(source)
+    if len(wanted) < 3:
+        raise ValueError("not enough material to teach back yet")
     said = set(_words(text))
     covered = [c for c in wanted if c in said]
     missing = [c for c in wanted if c not in said]
-    vague = [v for v in VAGUE if v in text.lower()]
+    vague = [v for v in VAGUE if re.search(r"\b" + re.escape(v) + r"\b", text.lower())]
     words = len(_words(text))
     questions = []
     for c in missing[:3]:
@@ -107,13 +111,23 @@ def check(source, explanation, mode="anf"):
                          "what, why, and an example.")
     spanish_ratio = None
     if mode == "anfspanish":
-        hits = sum(1 for w in _words(text) if w in SPANISH)
-        spanish_ratio = round(hits / max(words, 1), 2)
-        if spanish_ratio < 0.05:
+        allw = re.findall(r"[a-záéíóúñü]+", text.lower())
+        hits = sum(1 for w in allw if w in SPANISH)
+        spanish_ratio = round(hits / max(len(allw), 1), 2)
+        if spanish_ratio < 0.12:
             questions.append("En español, por favor — inténtalo otra vez.")
+    def grams(t):
+        w = _words(t)
+        return set(zip(w, w[1:], w[2:], w[3:]))
+    eg, sg = grams(text), grams(source)
+    overlap = len(eg & sg) / len(eg) if eg else 0
+    copied = overlap > 0.35
+    if copied:
+        questions.insert(0, "That is the material copied back, not "
+                            "taught. Close it and explain in your own words.")
     coverage = len(covered) / len(wanted) if wanted else 0
-    done = coverage >= 0.75 and not vague and words >= 25 and (
-        spanish_ratio is None or spanish_ratio >= 0.05)
+    done = coverage >= 0.75 and not vague and not copied and words >= 25 and (
+        spanish_ratio is None or spanish_ratio >= 0.12)
     return {
         "refused_homework": False, "done": done,
         "covered": covered, "gaps": missing, "vague": vague,
@@ -123,7 +137,8 @@ def check(source, explanation, mode="anf"):
         "confidence": round(coverage, 2),
         "confidence_note": "share of key ideas you explained unaided; "
                            "recognition is not production",
-        "spanish_ratio": spanish_ratio,
-        "reply": ("Clear. You taught it, not just recognised it."
+        "spanish_ratio": spanish_ratio, "copied_overlap": round(overlap, 2),
+        "reply": ("Clear coverage in your own words. Correctness is "
+                  "still yours to check against the material."
                   if done else "Keep teaching — I still have questions."),
     }

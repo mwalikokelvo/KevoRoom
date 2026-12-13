@@ -44,6 +44,47 @@ class Teachback(unittest.TestCase):
         self.assertFalse(en["done"])
         self.assertTrue(any("español" in q for q in en["questions"]))
 
+    def test_copy_paste_source_not_done(self):
+        r = check(SOURCE, SOURCE)
+        self.assertFalse(r["done"])
+        self.assertGreater(r["copied_overlap"], 0.35)
+
+    def test_tiny_source_check_rejected(self):
+        with self.assertRaises(ValueError):
+            check("cat cat cat", "cat " * 30)
+        with self.assertRaises(ValueError):
+            check(123, "hello there friend")
+
+    def test_vague_substring_no_false_positive(self):
+        text = ("Plants fetch sunlight and water, chlorophyll in leaves "
+                "absorbs sunlight, glucose stores energy and oxygen is "
+                "released by plants into the air every single day here.")
+        r = check(SOURCE, text)
+        self.assertNotIn("etc", r["vague"])
+
+    def test_spanish_genuine_and_english_with_garnish(self):
+        src = ("La fotosíntesis convierte la luz del sol y el agua en "
+               "glucosa y oxígeno. La clorofila de las hojas absorbe la "
+               "luz del sol. Las plantas liberan oxígeno y guardan la "
+               "glucosa como energía en las hojas de la planta.")
+        es = check(src, "La fotosíntesis es como las plantas convierten "
+                        "la luz del sol y el agua en glucosa y oxígeno, "
+                        "porque la clorofila de las hojas absorbe la luz "
+                        "y la planta guarda la glucosa como energía para crecer durante "
+                        "todo el día en el jardín de la casa también.",
+                   "anfspanish")
+        self.assertTrue(es["done"], es)
+        en = check(SOURCE, "para porque plants use sunlight and water "
+                           "to make glucose and oxygen in their leaves "
+                           "every day for energy and growth outside.",
+                   "anfspanish")
+        self.assertFalse(en["done"])
+
+    def test_homework_variants_refused(self):
+        for t in ("Draft my essay please", "Solve my homework",
+                  "Haz mi tarea", "write\nmy essay for me"):
+            self.assertTrue(check(SOURCE, t)["refused_homework"], t)
+
     def test_bad_inputs(self):
         with self.assertRaises(ValueError):
             start("", "anf")

@@ -1274,6 +1274,7 @@ $("tb-start").addEventListener("click", async () => {
     const r = await api("teachback_start",
       {source: $("tb-source").value, mode: $("tb-mode").value});
     $("tb-prompt").textContent = r.prompt;
+    $("tb-source").hidden = true; $("tb-source-label").hidden = true;
     $("tb-result").replaceChildren();
   } catch (e) { setStatus(e.message); }
 });
@@ -1314,10 +1315,10 @@ $("tb-check").addEventListener("click", async () => {
   document.querySelectorAll(".rail button").forEach(b=>b.addEventListener("click",()=>{show(b.dataset.group);window.scrollTo({top:0,behavior:reducedMotion.matches?"auto":"smooth"});}));
   let start="overview"; try{start=localStorage.getItem("kevoroom-ui-group")||"overview";}catch(e){}
   const hashGroup=owner[location.hash.slice(1)];
-  if(hashGroup) start=hashGroup;
+  if(hashGroup && localStorage.getItem(tokenKey)) start=hashGroup;
   else if(!groups[start] || !localStorage.getItem(tokenKey)) start="overview";
   show(start);
-  if(hashGroup){const jump=()=>{const sec=document.getElementById(location.hash.slice(1)).closest("section");
+  if(hashGroup && localStorage.getItem(tokenKey)){const jump=()=>{const sec=document.getElementById(location.hash.slice(1)).closest("section");
     window.scrollTo({top:sec.getBoundingClientRect().top+window.scrollY-190,behavior:"instant"});};
-    jump(); requestAnimationFrame(jump); setTimeout(jump,350);}
+    jump(); requestAnimationFrame(jump);}
 })();
