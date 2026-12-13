@@ -7,6 +7,13 @@ change that fully solves it. Ad-free, no premium upsell, never commit secrets,
 no spending, private/sideloaded only unless Kelvin decides otherwise.
 
 ## Done recently
+- v2 Phase B — git read-only side: Lanes visual commit graph/branch
+  lanes/WIP/worktrees/stashes (allowlisted argv, no shell, output caps,
+  ref/path validation; main + never-merge locked), commit diff,
+  diff-between with test-merge conflict check, file history/timeline +
+  blame, PR/issue lanes (issue ingestion UNVERIFIED-labelled), Board
+  needs-you groups with pin/snooze, Seats, integrations status.
+  See GIT.md. Real laptop repos + live webhook + real-device UNVERIFIED.
 - v2 Phase A — unified work objects + interfaces: conversation/run
   object (task/decision/repo/PR links, participants, unread, urgency,
   timers, current step) + PWA drawer with in-place approvals; interface
@@ -93,9 +100,6 @@ no spending, private/sideloaded only unless Kelvin decides otherwise.
   digest from room state, contract tests. Live joins UNVERIFIED.
 
 ## Queued (full-in, phased)
-- v2 Phase B — Git read-only side: visual commit graph/branch lanes/WIP,
-  worktrees/seats, PR/issue lanes, diff/blame/history/file timeline,
-  needs-you Board pin/snooze, integrations status (GitHub first).
 - v2 Phase C — gated git actions: merge-queue Gate (green + independent
   review, serialised), rebase/cherry-pick/stash/partial-stash proposals
   executed only via runner allowlist + Kelvin approval, never force /

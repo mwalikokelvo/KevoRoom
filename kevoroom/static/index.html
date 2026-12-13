@@ -143,6 +143,50 @@
     <section aria-labelledby="done-h"><h2 id="done-h">Done today</h2><div id="done"></div></section>
   </div>
 
+  <section aria-labelledby="lanes-h">
+    <h2 id="lanes-h">Lanes — git, read-only</h2>
+    <p>Visual commit graph, branch lanes, WIP, worktrees and stashes from
+    repos registered on this host. Read-only: nothing here writes a repo,
+    a branch, or GitHub. Main and never-merge branches are locked.</p>
+    <div id="git-repos" class="views"></div>
+    <div id="lanes"></div>
+    <div id="commit-detail"></div>
+    <h3>File story</h3>
+    <label for="file-path">Repo-relative file path</label>
+    <input id="file-path" type="text" autocomplete="off" placeholder="kevoroom/core.py">
+    <div class="row">
+      <button id="file-history" type="button" class="secondary">History / timeline</button>
+      <button id="file-blame" type="button" class="secondary">Blame</button>
+    </div>
+    <div id="file-story"></div>
+    <h3>Register a repo on this host</h3>
+    <label for="repo-name">Name</label><input id="repo-name" type="text" autocomplete="off">
+    <label for="repo-path">Path on this host</label><input id="repo-path" type="text" autocomplete="off">
+    <label for="repo-github">GitHub owner/name (optional)</label>
+    <input id="repo-github" type="text" autocomplete="off">
+    <label for="repo-never">Never-merge branches (comma separated)</label>
+    <input id="repo-never" type="text" autocomplete="off">
+    <div class="row"><button id="repo-register" type="button">Register repo (read-only)</button></div>
+  </section>
+
+  <section aria-labelledby="board-h">
+    <h2 id="board-h">Board — what needs you</h2>
+    <p>Needs Kelvin / blocked / review / waiting / working / queued / stale,
+    across conversations, PRs and issues. Pin or snooze; snoozed items hide
+    until their time. PR check/review state is UNVERIFIED until Gate evidence.</p>
+    <div id="board"></div>
+  </section>
+
+  <section aria-labelledby="seats-h">
+    <h2 id="seats-h">Seats</h2>
+    <div id="seats"></div>
+  </section>
+
+  <section aria-labelledby="integrations-h">
+    <h2 id="integrations-h">Integrations</h2>
+    <div id="integrations"></div>
+  </section>
+
   <section aria-labelledby="digest-h"><h2 id="digest-h">Digest</h2><p id="digest">No digest loaded yet.</p></section>
   <section aria-labelledby="presence-h"><h2 id="presence-h">Partners</h2><div id="presence" class="partner-grid"></div></section>
 

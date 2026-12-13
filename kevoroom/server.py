@@ -30,7 +30,10 @@ TOOLS = ["whoami", "inbox", "post", "claim_task", "heartbeat_claim", "release_cl
          "start_run", "update_run", "create_routine", "list_routines",
          "set_routine_enabled", "delete_routine", "run_routine",
          "routines_tick", "list_notifications", "mark_notification_read",
-         "ask_command",
+         "ask_command", "git_register_repo", "git_list_repos", "git_overview",
+         "git_commit", "git_diff_between", "git_file_history", "git_blame",
+         "git_pr_issue_lanes", "board", "board_mark", "seats",
+         "integrations_status",
          "github_import_coordination", "github_event", "propose_writeback",
          "list_writebacks", "decide_writeback", "github_conflicts",
          "register_device", "list_devices", "revoke_device", "setup_room_keys",
@@ -152,6 +155,26 @@ def _dispatch(room, token, method, args):
             actor, args.get("notification_id")),
         "ask_command": lambda: room.ask_command(
             actor, args["command"], args.get("confirm", False)),
+        "git_register_repo": lambda: room.git_register_repo(
+            actor, args["name"], args["path"], args.get("github", ""),
+            args.get("never_merge")),
+        "git_list_repos": lambda: room.git_list_repos(actor),
+        "git_overview": lambda: room.git_overview(
+            actor, args["name"], args.get("limit", 60)),
+        "git_commit": lambda: room.git_commit(actor, args["name"], args["sha"]),
+        "git_diff_between": lambda: room.git_diff_between(
+            actor, args["name"], args["base"], args["head"]),
+        "git_file_history": lambda: room.git_file_history(
+            actor, args["name"], args["path"]),
+        "git_blame": lambda: room.git_blame(
+            actor, args["name"], args["path"], args.get("limit", 300)),
+        "git_pr_issue_lanes": lambda: room.git_pr_issue_lanes(actor),
+        "board": lambda: room.board(actor, args.get("include_snoozed", False)),
+        "board_mark": lambda: room.board_mark(
+            actor, args["item_key"], args.get("pinned"),
+            args.get("snooze_minutes")),
+        "seats": lambda: room.seats(actor),
+        "integrations_status": lambda: room.integrations_status(actor),
         "github_import_coordination": lambda: room.github_import_coordination(actor, args["room"], args["repo"], args["markdown"], args.get("ref", "main")),
         "github_event": lambda: room.github_event(actor, args["room"], args["event_type"], args["payload"], args["delivery_id"]),
         "propose_writeback": lambda: room.propose_writeback(actor, args["room"], args["repo"], args["title"], args["patch"], args.get("kind", "coordination")),

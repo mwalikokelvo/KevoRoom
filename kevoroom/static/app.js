@@ -52,7 +52,7 @@ function fill(id, items, empty, total) {
 }
 function clearDashboard() {
   generation += 1;
-  ["needs", "flight", "blocked", "done", "presence", "recipes", "catalogue", "moderation", "activity", "partner-orbit", "counts", "work-view", "routines", "notifications"].forEach((id) => $(id).replaceChildren());
+  ["needs", "flight", "blocked", "done", "presence", "recipes", "catalogue", "moderation", "activity", "partner-orbit", "counts", "work-view", "routines", "notifications", "git-repos", "lanes", "board", "seats", "integrations"].forEach((id) => $(id).replaceChildren());
   $("summary").textContent = "Sign in to see what needs you.";
   $("live-state").textContent = "Live updates off until sign-in.";
   $("digest").textContent = "No digest loaded yet.";
@@ -302,6 +302,8 @@ async function load(quiet = false) {
     $("summary").textContent = d.summary;
     renderCounts(d); renderOrbit(d.presence); renderViews(d); renderActivity(d.activity || []);
     renderWork(d); renderRoutines(d.routines || []); renderNotifications(d.notifications || []);
+    renderGitRepos(d.git_repos || []); renderBoard(d.board);
+    renderSeats(d.seats); renderIntegrations(d.integrations);
     maybeNotify(d);
     $("digest").textContent = d.summary;
     fill("needs", [...d.decisions.map(decisionCard), ...d.needs_tasks.map(taskCard)],
@@ -949,3 +951,204 @@ document.addEventListener("keydown", (e) => {
     cards[next].focus();
   }
 });
+
+// -- git read-only side: Lanes, Board pin/snooze, Seats, Integrations --
+let activeRepo = "";
+function renderGitRepos(repos) {
+  const box = $("git-repos"); box.replaceChildren();
+  (repos || []).forEach((r) => {
+    const b = el("button", r.name, "view-chip"); b.type = "button";
+    b.setAttribute("aria-pressed", String(activeRepo === r.name));
+    b.addEventListener("click", () => loadLanes(r.name));
+    box.append(b);
+  });
+  if (!(repos || []).length)
+    box.append(el("p", "No repos registered yet. Register one below (read-only).", "empty"));
+  else if (!activeRepo) loadLanes(repos[0].name);
+}
+async function loadLanes(name) {
+  activeRepo = name;
+  try {
+    const ov = await api("git_overview", {name});
+    renderGitRepos(lastDashboard ? lastDashboard.git_repos : []);
+    const box = $("lanes"); box.replaceChildren();
+    box.append(el("p", ov.repo + " \u00b7 branch " + (ov.branch || "(detached)") +
+      " \u00b7 HEAD " + ov.head + " \u00b7 WIP " + ov.wip_count +
+      " file(s) \u00b7 checked " + new Date(ov.checked_at * 1000).toLocaleTimeString() +
+      " \u00b7 read-only", "meta"));
+    if (ov.wip_count) {
+      box.append(el("p", "WIP staged: " + (ov.wip.staged.join(", ") || "—") +
+        " \u00b7 unstaged: " + (ov.wip.unstaged.join(", ") || "—") +
+        " \u00b7 untracked: " + (ov.wip.untracked.join(", ") || "—"), "meta"));
+    }
+    const graph = el("div", "", "lane-graph");
+    ov.commits.forEach((c) => {
+      const row = el("button", "", "lane-row"); row.type = "button";
+      const dots = el("span", "", "lane-dots");
+      for (let i = 0; i < Math.max(1, c.lane_count); i++) {
+        dots.append(el("span", i === c.lane ? "\u25cf" : "\u2502",
+                       i === c.lane ? "lane-dot-on" : "lane-dot-off"));
+      }
+      row.append(dots, el("span",
+        c.short + " " + c.subject +
+        (c.refs.length ? "  [" + c.refs.join(", ") + "]" : "") +
+        " \u00b7 " + c.author + " \u00b7 " + relativeTime(c.at) + " ago"));
+      row.addEventListener("click", () => loadCommit(ov.repo, c.sha));
+      graph.append(row);
+    });
+    box.append(graph);
+    const branches = el("div");
+    branches.append(el("h3", "Branches"));
+    ov.branches.forEach((b) => {
+      branches.append(el("p", (b.current ? "* " : "") + b.name + " " + b.sha +
+        (b.upstream ? " \u2192 " + b.upstream + " (+" + b.ahead + "/-" + b.behind + ")" : "") +
+        (b.is_main ? " \u00b7 main locked" : "") +
+        (b.never_merge ? " \u00b7 NEVER MERGE" : "") +
+        " \u00b7 " + b.subject, "meta"));
+    });
+    box.append(branches);
+    box.append(el("h3", "Worktrees / seats on disk"));
+    if (!ov.worktrees.length) box.append(el("p", "No worktrees.", "empty"));
+    ov.worktrees.forEach((w) => box.append(el("p",
+      (w.branch || "(detached)") + " \u00b7 " + (w.head || "") + " \u00b7 " + w.path, "meta")));
+    box.append(el("h3", "Stashes"));
+    if (!ov.stashes.length) box.append(el("p", "No stashes.", "empty"));
+    ov.stashes.forEach((st) => box.append(el("p", st.subject, "meta")));
+    if (ov.tags.length)
+      box.append(el("p", "Tags: " + ov.tags.join(", "), "meta"));
+  } catch (e) { setStatus(e.message); }
+}
+async function loadCommit(repo, sha) {
+  try {
+    const c = await api("git_commit", {name: repo, sha});
+    const box = $("commit-detail"); box.replaceChildren();
+    box.append(el("h3", c.subject));
+    box.append(el("p", c.sha + " \u00b7 " + c.author + " \u00b7 " +
+      new Date(c.at * 1000).toLocaleString(), "meta"));
+    if (c.body) box.append(el("p", c.body, "meta"));
+    box.append(el("p", "Files: " +
+      c.files.map((f) => f.status + " " + f.path).join(", "), "meta"));
+    const pre = el("pre", c.diff.slice(0, 20000), "diff-view");
+    box.append(pre);
+    if (c.diff_truncated) box.append(el("p", "Diff truncated.", "meta"));
+    scrollToId("commit-detail");
+  } catch (e) { setStatus(e.message); }
+}
+$("repo-register").addEventListener("click", async () => {
+  try {
+    const never = $("repo-never").value.split(",").map((x) => x.trim()).filter(Boolean);
+    const out = await api("git_register_repo", {
+      name: $("repo-name").value.trim(), path: $("repo-path").value.trim(),
+      github: $("repo-github").value.trim(), never_merge: never});
+    setStatus("Registered read-only repo: " + out.name + ".");
+    activeRepo = out.name;
+    await load();
+  } catch (e) { setStatus(e.message); }
+});
+async function fileStory(kind) {
+  if (!activeRepo) { setStatus("Register/select a repo first."); return; }
+  const path = $("file-path").value.trim();
+  if (!path) { setStatus("Enter a repo-relative file path."); return; }
+  try {
+    const box = $("file-story"); box.replaceChildren();
+    if (kind === "history") {
+      const out = await api("git_file_history", {name: activeRepo, path});
+      box.append(el("h3", "History: " + out.path));
+      if (!out.history.length) box.append(el("p", "No history found.", "empty"));
+      out.history.forEach((h) => box.append(el("p",
+        h.short + " " + h.subject + " \u00b7 " + h.author + " \u00b7 " +
+        new Date(h.at * 1000).toLocaleDateString(), "meta")));
+    } else {
+      const out = await api("git_blame", {name: activeRepo, path});
+      box.append(el("h3", "Blame: " + out.path));
+      const pre = el("pre", out.lines.map((l) =>
+        l.line + " " + l.sha + " " + (l.author || "") + "  " + l.text).join("\n"),
+        "diff-view");
+      box.append(pre);
+      if (out.truncated) box.append(el("p", "Blame truncated.", "meta"));
+    }
+  } catch (e) { setStatus(e.message); }
+}
+$("file-history").addEventListener("click", () => fileStory("history"));
+$("file-blame").addEventListener("click", () => fileStory("blame"));
+function boardCard(item) {
+  const c = el("article", "", "card work-card");
+  c.append(el("h3", (item.pinned ? "\u2605 " : "") + item.title));
+  c.append(el("p", [item.kind, item.repo, item.pr_ref, item.status,
+    item.next_action, item.unverified ? "UNVERIFIED" : ""]
+    .filter(Boolean).join(" \u00b7 "), "meta"));
+  const row = el("div", "", "row");
+  if (item.conversation_id) {
+    const open = el("button", "Open", "secondary"); open.type = "button";
+    open.addEventListener("click", () => openConversation(item.conversation_id));
+    row.append(open);
+  }
+  const pin = el("button", item.pinned ? "Unpin" : "Pin", "secondary");
+  pin.type = "button";
+  pin.addEventListener("click", async () => {
+    try {
+      await api("board_mark", {item_key: item.key, pinned: !item.pinned});
+      await load(true);
+    } catch (e) { setStatus(e.message); }
+  });
+  const snooze = el("button", "Snooze 4h", "secondary"); snooze.type = "button";
+  snooze.addEventListener("click", async () => {
+    try {
+      await api("board_mark", {item_key: item.key, snooze_minutes: 240});
+      setStatus("Snoozed for 4 hours.");
+      await load(true);
+    } catch (e) { setStatus(e.message); }
+  });
+  row.append(pin, snooze);
+  c.append(row);
+  return c;
+}
+function renderBoard(board) {
+  const box = $("board"); box.replaceChildren();
+  if (!board) { box.append(el("p", "Board loads after sign-in.", "empty")); return; }
+  const labels = {needs_kelvin: "Needs Kelvin", blocked: "Blocked",
+    needs_review: "Needs review", waiting: "Waiting", working: "Working",
+    ready_candidate: "Ready candidate (UNVERIFIED)",
+    draft_queued: "Draft / queued", stale: "Stale"};
+  const grid = el("div", "", "board-grid");
+  Object.entries(labels).forEach(([key, label]) => {
+    const items = (board.groups || {})[key] || [];
+    const col = el("section", "", "board-col");
+    col.append(el("h3", label + " (" + items.length + ")"));
+    if (!items.length) col.append(el("p", "\u2014", "empty"));
+    items.forEach((item) => col.append(boardCard(item)));
+    grid.append(col);
+  });
+  box.append(grid);
+}
+function renderSeats(data) {
+  const box = $("seats"); box.replaceChildren();
+  if (!data) { box.append(el("p", "Seats load after sign-in.", "empty")); return; }
+  const grid = el("div", "", "partner-grid");
+  (data.seats || []).forEach((s) => {
+    const card = el("article", "", "partner-card");
+    const body = el("div");
+    const state = s.revoked ? "Revoked" : s.paused ? "Paused"
+      : s.stale ? "Stale (UNVERIFIED)" : s.online ? "Online" : "Offline";
+    body.append(el("h3", s.name + " \u2014 " + state));
+    body.append(el("p", [s.role, s.current_claim ? "Claim: " + s.current_claim : "",
+      s.adapter ? "check-in every " + s.adapter.schedule_minutes + "m" : "",
+      s.runner ? "runner " + s.runner.health : ""]
+      .filter(Boolean).join(" \u00b7 "), "meta"));
+    card.append(body); grid.append(card);
+  });
+  box.append(grid);
+  (data.worktrees || []).forEach((w) => box.append(el("p",
+    "Worktree " + w.repo + ": " + (w.branch || w.error || "(detached)") +
+    (w.path ? " \u00b7 " + w.path : ""), "meta")));
+}
+function renderIntegrations(data) {
+  const box = $("integrations"); box.replaceChildren();
+  if (!data) { box.append(el("p", "Integrations load after sign-in.", "empty")); return; }
+  (data.integrations || []).forEach((i) => {
+    const c = el("article", "", "card");
+    c.append(el("h3", i.name + " \u2014 " + i.status));
+    c.append(el("p", i.note || "", "meta"));
+    box.append(c);
+  });
+}
