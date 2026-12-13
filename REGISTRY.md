@@ -25,11 +25,32 @@ anything previously found when a good use appears elsewhere.
 - `add_rule` / `list_rules` — corrections-as-rules: Kelvin's correction
   saved once, applied everywhere.
 
-Workspace seed + human index: `~/workspace/capability-registry/`
-(registry.json seeded from real studies — Ryu, GitKraken, delphitools,
-Extensa verdict, folder-as-agent, Grok-alternatives video, ElevenReader,
-Orion, Ultron, app horizon, brain research, Kevo Room design, AnF gate
-evidence). Import via `harvest.py seed-sql` → `registry_add` as owner.
+Seed: `seed/registry.json` in this repo (60 capabilities, 11 rules,
+Dec 13 2026; human index in `~/workspace/capability-registry/`).
+Every `queued`/`built` entry carries a real Prompt Pyramid gate spec
+(outcome/check/research/interview/examples, reconstructed Dec 13 from
+each entry's source/evidence record — interview notes cite the Kelvin
+direction on record, no new interview claimed; where his tap is still
+owed the gate scopes the outcome to the authorized slice and names the
+boundary). Telegram encrypted backup is `learned`, not `queued`: its
+next action is an interview (account + seed files + key custody), so
+it is intake until Kelvin answers. Apply explicitly as owner —
+installs still start empty, nothing auto-seeds:
+
+```sh
+python -m kevoroom.seed seed/registry.json \
+    --db kevoroom.db --token-file owner-token.txt
+```
+
+`kevoroom/seed.py` pre-validates the whole seed (gates, duplicates,
+allocation, evidence, secret scan) before writing, then upserts by
+normalized name, so re-running is idempotent: same counts, no
+duplicates (proven in `tests/test_seed.py`). Failure memory wins over
+the snapshot: a capability whose live status/evidence/next_action has
+diverged (e.g. marked `failed` after a device test) keeps its live
+operational state on re-seed — gate/allocation/reuse still refresh —
+and is reported under `preserved`; `--overwrite` replaces live state
+with the snapshot only when explicitly requested.
 
 `built` ≠ `proven`. Failure memory is first-class: failures stay
 `failed` with evidence and are never re-claimed as working.
