@@ -46,7 +46,7 @@ class HardeningTest(unittest.TestCase):
         self.r.create_task(self.owner, "ops", "Queued")
         self.r.set_pause(self.owner, "agent", self.codex_id, True)
         inbox = self.r.inbox(self.codex)
-        self.assertEqual(inbox, {"mentions": [], "decisions": [], "queued_tasks": []})
+        self.assertEqual(inbox, {"mentions": [], "decisions": [], "queued_tasks": [], "notifications": []})
         presence = self.r.presence(self.codex)
         self.assertEqual([p["name"] for p in presence], ["codex"])  # self only
         self.assertIsNone(presence[0]["current_claim"])

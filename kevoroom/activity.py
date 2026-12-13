@@ -29,6 +29,11 @@ def _ensure(room):
         "CREATE TABLE IF NOT EXISTS saved_views("
         "id TEXT PRIMARY KEY, owner_id TEXT, name TEXT, query TEXT, "
         "created INTEGER, updated INTEGER, UNIQUE(owner_id, name))")
+    cols = {r[1] for r in room.db.execute("PRAGMA table_info(saved_views)")}
+    for col in ("pinned", "is_default"):
+        if col not in cols:
+            room.db.execute(
+                f"ALTER TABLE saved_views ADD COLUMN {col} INTEGER DEFAULT 0")
     room.db.commit()
 
 
@@ -91,9 +96,44 @@ def activity_items(room, now=None, actor=None):
             "age_seconds": _age(now, p.get("last_heartbeat") or now),
             "lease_expires": 0,
         })
+    # Enrich with conversation/run truth when work objects exist.
+    try:
+        from .work import _ensure as _ensure_work
+        _ensure_work(room)
+        conv_by_task = {}
+        for r in room.db.execute(
+                "SELECT c.id,c.task_id,c.decision_id FROM conversations c "
+                "WHERE c.archived=0"):
+            if r["task_id"]:
+                conv_by_task[r["task_id"]] = r["id"]
+        step_by_conv = {}
+        for r in room.db.execute(
+                "SELECT conv_id,current_step,status FROM runs "
+                "ORDER BY started DESC"):
+            step_by_conv.setdefault(r["conv_id"], (r["current_step"], r["status"]))
+        for item in items:
+            cid = conv_by_task.get(item["id"], "")
+            item["conversation_id"] = cid
+            step, run_status = step_by_conv.get(cid, ("", ""))
+            item["current_step"] = step
+            item["run_status"] = run_status
+    except Exception:
+        for item in items:
+            item.setdefault("conversation_id", "")
+            item.setdefault("current_step", "")
+            item.setdefault("run_status", "")
+    _NEXT = {"waiting": "Waiting — longest first", "blocked": "Unblock",
+             "working": "Partner working", "done": "Nothing needed"}
+    for item in items:
+        item["next_action"] = item.get("current_step") or _NEXT[item["state"]]
+        item["urgency"] = {"waiting": 0, "blocked": 1, "working": 2,
+                           "done": 3}[item["state"]]
+        if item["status"] == "Needs Kelvin":
+            item["urgency"] = -1
+            item["next_action"] = "Decide / answer Kelvin's ask"
     # Waiting longest first (the human's queue), then working, blocked, done.
     order = {"waiting": 0, "blocked": 1, "working": 2, "done": 3}
-    items.sort(key=lambda x: (order[x["state"]], -x["age_seconds"]))
+    items.sort(key=lambda x: (x["urgency"], -x["age_seconds"]))
     return items
 
 
@@ -103,13 +143,20 @@ def parse_ask(query):
         query = ""
     if not isinstance(query, str) or len(query) > 300:
         raise ValueError("ask query must be text (max 300 chars)")
-    filters = {"state": "", "repo": "", "room": "", "agent": "", "text": ""}
+    filters = {"state": "", "repo": "", "room": "", "agent": "", "kind": "", "age_min": 0, "text": ""}
     words = []
     for token in re.findall(r'\S+:"[^"]*"|\S+', query):
-        m = re.match(r'^(activity|state|repo|room|agent):"?([^"]+)"?$', token, re.I)
+        m = re.match(r'^(activity|state|repo|room|agent|kind|age):"?([^"]+)"?$', token, re.I)
         if m:
             key = "state" if m.group(1).lower() in ("activity", "state") else m.group(1).lower()
-            filters[key] = m.group(2).strip().lower()
+            value = m.group(2).strip().lower()
+            if key == "age":
+                am = re.match(r"^>(\d+)(m|h|d)$", value)
+                if not am:
+                    raise ValueError("age filter looks like age:>20m, age:>2h, age:>1d")
+                filters["age_min"] = int(am.group(1)) * {"m": 60, "h": 3600, "d": 86400}[am.group(2)]
+            else:
+                filters[key] = value
         else:
             words.append(token)
     if filters["state"] and filters["state"] not in STATES:
@@ -130,6 +177,10 @@ def ask(room, actor, query=""):
         for key in ("repo", "room", "agent"):
             if filters[key] and filters[key] not in str(item[key]).lower():
                 return False
+        if filters.get("kind") and item["kind"] != filters["kind"]:
+            return False
+        if filters.get("age_min") and item["age_seconds"] < filters["age_min"]:
+            return False
         if filters["text"]:
             hay = " ".join(str(item[k]) for k in
                            ("title", "reason", "status", "room", "repo", "agent")).lower()
@@ -153,8 +204,9 @@ def list_views(room, actor):
     owner = room._require_owner(actor)
     _ensure(room)
     views = [dict(r) for r in room.db.execute(
-        "SELECT id,name,query,created,updated FROM saved_views "
-        "WHERE owner_id=? ORDER BY name", (owner["id"],))]
+        "SELECT id,name,query,created,updated,pinned,is_default FROM saved_views "
+        "WHERE owner_id=? ORDER BY pinned DESC, is_default DESC, name",
+        (owner["id"],))]
     for v in views:  # corrupt/legacy rows must never break the PWA
         v["name"] = v["name"] if isinstance(v["name"], str) and v["name"] else "view"
         v["query"] = v["query"] if isinstance(v["query"], str) else ""
@@ -198,3 +250,24 @@ def delete_view(room, actor, view_id):
         raise ValueError("unknown view")
     room._audit(owner["id"], "delete_view", str(view_id))
     return {"ok": True}
+
+
+def set_view_flags(room, actor, view_id, pinned=None, is_default=None):
+    owner = room._require_owner(actor)
+    _ensure(room)
+    row = room.db.execute(
+        "SELECT * FROM saved_views WHERE id=? AND owner_id=?",
+        (view_id, owner["id"])).fetchone()
+    if not row:
+        raise ValueError("unknown view")
+    if is_default:
+        room.db.execute(
+            "UPDATE saved_views SET is_default=0 WHERE owner_id=?", (owner["id"],))
+    room.db.execute(
+        "UPDATE saved_views SET pinned=?,is_default=?,updated=? WHERE id=?",
+        (row["pinned"] if pinned is None else (1 if pinned else 0),
+         row["is_default"] if is_default is None else (1 if is_default else 0),
+         int(time.time()), view_id))
+    room.db.commit()
+    room._audit(owner["id"], "set_view_flags", row["name"])
+    return [v for v in list_views(room, actor) if v["id"] == view_id][0]

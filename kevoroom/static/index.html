@@ -27,6 +27,8 @@
     <button id="refresh" type="button" class="ghost">Refresh</button>
     <button id="contrast" type="button" class="ghost" aria-pressed="false">Contrast</button>
     <button id="text" type="button" class="ghost" aria-pressed="false">Larger text</button>
+    <button id="hide-details" type="button" class="ghost" aria-pressed="false">Hide details</button>
+    <button id="notify" type="button" class="ghost">Notifications</button>
   </nav>
 </header>
 
@@ -65,14 +67,19 @@
       <button id="new-view" type="button" class="secondary">+ New view</button>
     </div>
     <div id="interfaces" class="views" aria-label="Interfaces">
-      <button type="button" class="view-chip" data-interface="orbit" aria-pressed="true">Orbit</button>
-      <button type="button" class="view-chip" data-interface="mission" aria-pressed="false">Mission Control</button>
-      <button type="button" class="view-chip" data-interface="inbox" aria-pressed="false">Inbox</button>
+      <button type="button" class="view-chip" data-interface="planets" aria-pressed="true">Planets</button>
       <button type="button" class="view-chip" data-interface="board" aria-pressed="false">Board</button>
+      <button type="button" class="view-chip" data-interface="inbox" aria-pressed="false">Inbox</button>
+      <button type="button" class="view-chip" data-interface="graph" aria-pressed="false">Graph</button>
       <button type="button" class="view-chip" data-interface="timeline" aria-pressed="false">Timeline</button>
+      <button type="button" class="view-chip" data-interface="messenger" aria-pressed="false">Messenger</button>
+      <button type="button" class="view-chip" data-interface="arena" aria-pressed="false">Arena</button>
+      <button type="button" class="view-chip" data-interface="mission" aria-pressed="false">Mission Control</button>
+      <button type="button" class="view-chip" data-interface="focus" aria-pressed="false">Focus</button>
     </div>
+    <p class="meta">Same work, nine ways to see it. Keys: 1-9 switch interface, / focuses Ask, j/k move, Enter opens, Esc closes.</p>
     <div id="views" class="views" aria-label="Saved and room views"></div>
-    <p class="meta">Ask understands activity:waiting, activity:working, repo:AnF, room:ops, agent:codex. New view saves the current Ask query in the room.</p>
+    <p class="meta">Ask understands activity:waiting, repo:AnF, room:ops, agent:codex, age:&gt;20m — and commands: summarise waiting, approve &lt;decision&gt;, assign &lt;task&gt; to &lt;partner&gt;, nudge &lt;partner&gt;, switch board, open &lt;text&gt;. New view saves the current Ask query in the room.</p>
   </section>
 
   <section id="signin" aria-labelledby="signin-h">
@@ -87,6 +94,36 @@
   </section>
 
   <p id="status" role="status" aria-live="polite"></p>
+
+  <section aria-labelledby="work-h" class="work-panel">
+    <div class="section-head">
+      <div><p class="eyebrow">One work state</p><h2 id="work-h">Conversations &amp; runs</h2></div>
+      <p id="work-meta" class="meta">Sign in to load conversations.</p>
+    </div>
+    <div id="work-view"></div>
+  </section>
+
+  <section aria-labelledby="routines-h">
+    <h2 id="routines-h">Routines</h2>
+    <p>Scheduled partner work. Ask-before-run routines create a decision, never work.
+    Routines can never approve, merge, release, or spend.</p>
+    <div id="routines"></div>
+    <h3>New routine</h3>
+    <label for="routine-name">Name</label><input id="routine-name" type="text" autocomplete="off">
+    <label for="routine-room">Room name</label><input id="routine-room" type="text" autocomplete="off">
+    <label for="routine-partner">Partner name</label><input id="routine-partner" type="text" autocomplete="off">
+    <label for="routine-title">Task title</label><input id="routine-title" type="text" autocomplete="off">
+    <label for="routine-interval">Every (minutes, 15-10080)</label>
+    <input id="routine-interval" type="number" min="15" max="10080" value="1440">
+    <label><input id="routine-ask" type="checkbox"> Ask me before each run</label>
+    <div class="row"><button id="routine-create" type="button">Create routine</button></div>
+  </section>
+
+  <section aria-labelledby="notifications-h">
+    <h2 id="notifications-h">Notifications</h2>
+    <div id="notifications"></div>
+    <div class="row"><button id="notifications-read" type="button" class="secondary">Mark all read</button></div>
+  </section>
 
   <section aria-labelledby="activity-h" class="activity-panel">
     <div class="section-head">
@@ -170,6 +207,16 @@
     <button id="stop" class="danger" type="button">Pause all agents</button>
   </section>
 </main>
+<dialog id="drawer" aria-labelledby="drawer-title">
+  <div class="drawer-head">
+    <h2 id="drawer-title">Conversation</h2>
+    <button id="drawer-close" type="button" class="secondary">Close (Esc)</button>
+  </div>
+  <div id="drawer-body"></div>
+  <label for="drawer-input">Message</label>
+  <textarea id="drawer-input" rows="3"></textarea>
+  <div class="row"><button id="drawer-send" type="button">Send</button></div>
+</dialog>
 <script src="/app.js" defer></script>
 </body>
 </html>

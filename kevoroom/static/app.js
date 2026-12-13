@@ -52,7 +52,7 @@ function fill(id, items, empty, total) {
 }
 function clearDashboard() {
   generation += 1;
-  ["needs", "flight", "blocked", "done", "presence", "recipes", "catalogue", "moderation", "activity", "partner-orbit", "counts"].forEach((id) => $(id).replaceChildren());
+  ["needs", "flight", "blocked", "done", "presence", "recipes", "catalogue", "moderation", "activity", "partner-orbit", "counts", "work-view", "routines", "notifications"].forEach((id) => $(id).replaceChildren());
   $("summary").textContent = "Sign in to see what needs you.";
   $("live-state").textContent = "Live updates off until sign-in.";
   $("digest").textContent = "No digest loaded yet.";
@@ -134,7 +134,7 @@ function renderOrbit(presence) {
     b.setAttribute("aria-label", p.name + ", " + state + ". Show partner details.");
     b.addEventListener("click", () => {
       activeView = "partners"; askQuery = p.name.toLowerCase(); $("ask").value = p.name;
-      if (document.body.dataset.interface === "mission" || document.body.dataset.interface === "timeline") setInterface("orbit");
+      if (document.body.dataset.interface === "mission" || document.body.dataset.interface === "timeline") setInterface("planets");
       renderViews(lastDashboard); applySearch(); scrollToId("presence-h");
     });
     box.append(b);
@@ -257,12 +257,27 @@ async function askRoom(raw, announce = true, scroll = true) {
     if (announce) setStatus("Showing " + document.getElementById(jumps[lower]).textContent + ".");
     return;
   }
+  const verb = lower.split(" ")[0];
+  if (["approve","reject","assign","nudge","summarise","summarize","summary","switch","interface","open"].includes(verb)) {
+    try {
+      let out = await api("ask_command", {command: q});
+      if (out.needs_confirm) {
+        if (!confirm(out.preview + "?")) { setStatus("Cancelled: " + out.preview); return; }
+        out = await api("ask_command", {command: q, confirm: true});
+      }
+      if (out.action === "switch") { setInterface(out.interface); setStatus("Interface: " + out.interface + "."); return; }
+      if (out.action === "open") { await openConversation(out.conversation_id); return; }
+      setStatus(out.text || out.preview || "Done.");
+      if (out.done) await load();
+    } catch (e) { setStatus(e.message); }
+    return;
+  }
   const gen = generation;
   try {
     const out = await api("ask", {query: q});
     if (gen !== generation) return;
     activeAsk = q;
-    if (["inbox","board"].includes(document.body.dataset.interface)) setInterface("mission");
+    if (["inbox","focus","messenger"].includes(document.body.dataset.interface)) setInterface("mission");
     askQuery = "";
     renderViews(lastDashboard);
     renderActivity(out.items);
@@ -286,6 +301,8 @@ async function load(quiet = false) {
     lastDashboard = d;
     $("summary").textContent = d.summary;
     renderCounts(d); renderOrbit(d.presence); renderViews(d); renderActivity(d.activity || []);
+    renderWork(d); renderRoutines(d.routines || []); renderNotifications(d.notifications || []);
+    maybeNotify(d);
     $("digest").textContent = d.summary;
     fill("needs", [...d.decisions.map(decisionCard), ...d.needs_tasks.map(taskCard)],
          "Nothing needs you.", d.counts.decisions + d.counts.needs_tasks);
@@ -340,16 +357,19 @@ setInterval(() => {
   if (!document.hidden && localStorage.getItem(tokenKey)) load(true);
 }, 15000);
 function setInterface(name) {
+  const names = ["planets","board","inbox","graph","timeline","messenger","arena","mission","focus"];
+  if (name === "orbit") name = "planets";
+  if (!names.includes(name)) name = "planets";
   document.body.dataset.interface = name;
   document.querySelectorAll("[data-interface]").forEach((b) =>
     b.setAttribute("aria-pressed", String(b.dataset.interface === name)));
   const show = {
-    orbit: ["hero","views","activity","panels","presence"],
-    mission: ["hero","views","activity","panels"],
-    inbox: ["views","panels"],
-    board: ["views","panels","presence"],
-    timeline: ["views","activity"]
-  }[name] || ["hero","views","activity","panels","presence"];
+    planets: ["hero","views","activity","panels","presence"],
+    board: ["views","panels"], inbox: ["views","panels"],
+    graph: ["views"], timeline: ["views","activity"],
+    messenger: ["views"], arena: ["views","presence"],
+    mission: ["hero","views","activity","panels"], focus: ["views"]
+  }[name];
   const map = {hero:document.querySelector(".hero"),
                views:document.querySelector(".views-panel"),
                activity:document.querySelector(".activity-panel"),
@@ -357,12 +377,11 @@ function setInterface(name) {
                presence:document.querySelector('[aria-labelledby="presence-h"]')};
   Object.entries(map).forEach(([key, node]) => { if (node) node.hidden = !show.includes(key); });
   localStorage.setItem("kevoroom-interface", name);
+  if (typeof renderWork === "function" && lastDashboard) renderWork(lastDashboard);
 }
 document.querySelectorAll("[data-interface]").forEach((b) =>
   b.addEventListener("click", () => setInterface(b.dataset.interface)));
-const storedInterface = localStorage.getItem("kevoroom-interface");
-setInterface(["orbit","mission","inbox","board","timeline"].includes(storedInterface)
-  ? storedInterface : "orbit");
+setInterface(localStorage.getItem("kevoroom-interface") || "planets");
 renderViews(null);
 $("save").addEventListener("click", async () => {
   const token = $("token").value.trim();
@@ -619,4 +638,314 @@ $("public-stop").addEventListener("click", async () => {
     setStatus(next ? "Public rooms paused." : "Public rooms resumed.");
     await load();
   } catch (e) { setStatus(e.message); }
+});
+
+// -- unified work interfaces: same conversations/runs, nine presentations --
+let drawerConv = null;
+let lastNeedsCount = null;
+function waitLabel(c) {
+  const secs = c.waiting_seconds || c.age_seconds || 0;
+  if (secs < 60) return "now";
+  if (secs < 3600) return Math.floor(secs / 60) + "m";
+  if (secs < 86400) return Math.floor(secs / 3600) + "h";
+  return Math.floor(secs / 86400) + "d";
+}
+function convCard(c) {
+  const card = el("article", "", "card work-card");
+  card.tabIndex = 0;
+  card.dataset.conv = c.id;
+  card.dataset.search = [c.title, c.room, c.repo, c.pr_ref, c.urgency_label,
+    c.current_step, (c.participants || []).map((p) => p.name).join(" ")]
+    .filter(Boolean).join(" ").toLowerCase();
+  const title = el("h3", c.title + " ");
+  title.append(el("span", c.urgency_label, "state-chip"));
+  if (c.unread) title.append(el("span", "unread", "state-chip state-waiting"));
+  card.append(title);
+  card.append(el("p", [c.next_action, c.current_step ? "Step: " + c.current_step : "",
+    c.task_status, c.repo, c.pr_ref, c.room, "waiting " + waitLabel(c)]
+    .filter(Boolean).join(" \u00b7 "), "meta"));
+  if (c.evidence) card.append(el("p", "Evidence: " + c.evidence, "meta evidence"));
+  const row = el("div", "", "row");
+  const open = el("button", "Open", "secondary"); open.type = "button";
+  open.addEventListener("click", () => openConversation(c.id));
+  row.append(open);
+  if (c.urgency === 0 && c.decision_id) {
+    const yes = el("button", "Approve"); yes.type = "button";
+    yes.addEventListener("click", () => decide(c.decision_id, "Approved"));
+    const no = el("button", "Reject", "secondary"); no.type = "button";
+    no.addEventListener("click", () => decide(c.decision_id, "Rejected"));
+    row.append(yes, no);
+  }
+  card.append(row);
+  card.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") openConversation(c.id);
+  });
+  return card;
+}
+function renderWork(d) {
+  const box = $("work-view"); if (!box) return;
+  box.replaceChildren();
+  const convs = (d && d.conversations) || [];
+  const name = document.body.dataset.interface || "planets";
+  $("work-meta").textContent = convs.length + " conversation(s) \u00b7 " +
+    convs.filter((c) => c.urgency === 0).length + " need Kelvin \u00b7 interface: " + name;
+  if (!convs.length && name !== "arena" && name !== "mission") {
+    box.append(el("p", "No conversations yet. Partners create them linked to a task, decision, repo or PR.", "empty"));
+    return;
+  }
+  if (name === "board") {
+    const groups = [["Needs Kelvin", 0], ["Blocked", 1], ["Review / waiting", 2],
+                    ["Unread", 3], ["Working", 4], ["Queued", 5], ["Done", 6]];
+    const grid = el("div", "", "board-grid");
+    groups.forEach(([label, rank]) => {
+      const col = el("section", "", "board-col");
+      col.append(el("h3", label));
+      const items = convs.filter((c) => c.urgency === rank);
+      if (!items.length) col.append(el("p", "\u2014", "empty"));
+      items.forEach((c) => col.append(convCard(c)));
+      grid.append(col);
+    });
+    box.append(grid);
+  } else if (name === "focus") {
+    box.append(el("p", "One thing at a time \u2014 most urgent first.", "meta"));
+    if (convs[0]) box.append(convCard(convs[0]));
+  } else if (name === "graph") {
+    box.append(renderGraph(d, convs));
+    convs.slice(0, 10).forEach((c) => box.append(convCard(c)));
+  } else if (name === "arena") {
+    const grid = el("div", "", "partner-grid");
+    ((d && d.presence) || []).forEach((p) => {
+      const mine = convs.filter((c) =>
+        (c.participants || []).some((x) => x.name === p.name));
+      const card = el("article", "", "partner-card");
+      const body = el("div");
+      body.append(el("h3", p.name + " \u2014 " + partnerState(p)));
+      body.append(el("p", mine.filter((c) => c.urgency_label === "working").length +
+        " working \u00b7 " + mine.filter((c) => c.urgency <= 2).length +
+        " waiting/blocked \u00b7 " + mine.length + " conversation(s)", "meta"));
+      card.append(body); grid.append(card);
+    });
+    box.append(grid);
+    convs.slice(0, 10).forEach((c) => box.append(convCard(c)));
+  } else if (name === "mission") {
+    const counts = (d && d.counts) || {};
+    box.append(el("p", "Needs Kelvin: " + (counts.needs_kelvin_conversations || 0) +
+      " \u00b7 conversations: " + convs.length + " \u00b7 routines on: " +
+      (counts.routines_enabled || 0) + " \u00b7 unread notifications: " +
+      (counts.notifications_unread || 0), "meta"));
+    const next = ((d && d.routines) || []).filter((r) => r.enabled)
+      .sort((a, b) => a.next_run - b.next_run)[0];
+    if (next) box.append(el("p", "Next routine: " + next.name + " at " +
+      new Date(next.next_run * 1000).toLocaleString(), "meta"));
+    convs.slice(0, 15).forEach((c) => box.append(convCard(c)));
+  } else if (name === "timeline") {
+    [...convs].sort((a, b) => b.updated - a.updated)
+      .forEach((c) => box.append(convCard(c)));
+  } else if (name === "planets") {
+    box.append(el("p", "Moons: conversations orbiting each partner.", "meta"));
+    convs.forEach((c) => box.append(convCard(c)));
+  } else {
+    convs.forEach((c) => box.append(convCard(c)));
+  }
+}
+function renderGraph(d, convs) {
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("viewBox", "0 0 640 360");
+  svg.setAttribute("class", "work-graph");
+  svg.setAttribute("role", "img");
+  svg.setAttribute("aria-label", "Partner to conversation graph");
+  const partners = ((d && d.presence) || []).slice(0, 8);
+  const shown = convs.slice(0, 10);
+  const pos = new Map();
+  partners.forEach((p, i) => pos.set("p:" + p.name,
+    [90, 40 + i * (300 / Math.max(1, partners.length))]));
+  shown.forEach((c, i) => pos.set("c:" + c.id,
+    [430, 30 + i * (310 / Math.max(1, shown.length))]));
+  shown.forEach((c) => (c.participants || []).forEach((p) => {
+    const a = pos.get("p:" + p.name), b = pos.get("c:" + c.id);
+    if (!a || !b) return;
+    const line = document.createElementNS(NS, "line");
+    line.setAttribute("x1", a[0]); line.setAttribute("y1", a[1]);
+    line.setAttribute("x2", b[0]); line.setAttribute("y2", b[1]);
+    line.setAttribute("class", "graph-edge");
+    svg.append(line);
+  }));
+  pos.forEach(([x, y], key) => {
+    const circle = document.createElementNS(NS, "circle");
+    circle.setAttribute("cx", x); circle.setAttribute("cy", y);
+    circle.setAttribute("r", key.startsWith("p:") ? 14 : 9);
+    circle.setAttribute("class", key.startsWith("p:") ? "graph-partner" : "graph-conv");
+    svg.append(circle);
+    const label = document.createElementNS(NS, "text");
+    label.setAttribute("x", x + 18); label.setAttribute("y", y + 4);
+    label.setAttribute("class", "graph-label");
+    const conv = shown.find((c) => "c:" + c.id === key);
+    label.textContent = (conv ? conv.title : key.slice(2)).slice(0, 34);
+    svg.append(label);
+  });
+  return svg;
+}
+async function openConversation(id) {
+  try {
+    const c = await api("get_conversation", {conversation_id: id});
+    drawerConv = c;
+    $("drawer-title").textContent = c.title;
+    const body = $("drawer-body"); body.replaceChildren();
+    body.append(el("p", [c.urgency_label, c.next_action,
+      c.current_step ? "Step: " + c.current_step : "", c.task_status,
+      c.repo, c.pr_ref, c.room, "waiting " + waitLabel(c)]
+      .filter(Boolean).join(" \u00b7 "), "meta"));
+    body.append(el("p", "Partners: " +
+      (c.participants || []).map((p) => p.name).join(", "), "meta"));
+    if (c.evidence) body.append(el("p", "Evidence: " + c.evidence, "meta evidence"));
+    if (c.decision && !c.decision.outcome) {
+      const row = el("div", "", "row");
+      const yes = el("button", "Approve decision"); yes.type = "button";
+      yes.addEventListener("click", async () => {
+        await decide(c.decision.id, "Approved"); $("drawer").close();
+      });
+      const no = el("button", "Reject decision", "secondary"); no.type = "button";
+      no.addEventListener("click", async () => {
+        await decide(c.decision.id, "Rejected"); $("drawer").close();
+      });
+      row.append(yes, no); body.append(row);
+    }
+    (c.messages || []).forEach((m) => {
+      const msg = el("article", "", "card");
+      msg.append(el("h3", m.author + " (" + m.author_label + ")"));
+      msg.append(el("p", m.envelope
+        ? "[E2EE envelope \u2014 decrypted only on a device with room keys]"
+        : m.body));
+      body.append(msg);
+    });
+    if (!(c.messages || []).length)
+      body.append(el("p", "No messages yet.", "empty"));
+    $("drawer-input").disabled = !!c.e2ee;
+    $("drawer-send").disabled = !!c.e2ee;
+    if (c.e2ee) body.append(el("p",
+      "E2EE: this PWA cannot post plaintext here; a key-holding client posts envelopes.", "meta"));
+    const dlg = $("drawer");
+    if (!dlg.open) dlg.showModal();
+    await api("mark_conversation_read", {conversation_id: id});
+  } catch (e) { setStatus(e.message); }
+}
+$("drawer-close").addEventListener("click", () => $("drawer").close());
+$("drawer-send").addEventListener("click", async () => {
+  if (!drawerConv) return;
+  const text = $("drawer-input").value.trim();
+  if (!text) return;
+  try {
+    await api("post_conversation", {conversation_id: drawerConv.id, body: text});
+    $("drawer-input").value = "";
+    await openConversation(drawerConv.id);
+    await load(true);
+  } catch (e) { setStatus(e.message); }
+});
+function renderRoutines(routines) {
+  const cards = routines.map((r) => {
+    const c = el("article", "", "card");
+    c.append(el("h3", r.name + " \u2014 " + (r.enabled ? "on" : "off")));
+    c.append(el("p", [r.title, r.partner, r.room, "every " + r.interval_minutes + "m",
+      r.ask_before_run ? "asks first" : "runs directly",
+      r.enabled ? "next " + new Date(r.next_run * 1000).toLocaleString() : ""]
+      .filter(Boolean).join(" \u00b7 "), "meta"));
+    const row = el("div", "", "row");
+    const run = el("button", "Run now", "secondary"); run.type = "button";
+    run.addEventListener("click", async () => {
+      if (!confirm("Run routine " + r.name + " now?")) return;
+      try {
+        const out = await api("run_routine", {routine_id: r.id});
+        setStatus(out.asked ? "Routine asked for a decision." : "Routine queued a task.");
+        await load();
+      } catch (e) { setStatus(e.message); }
+    });
+    const tog = el("button", r.enabled ? "Disable" : "Enable", "secondary");
+    tog.type = "button";
+    tog.addEventListener("click", async () => {
+      try {
+        await api("set_routine_enabled", {routine_id: r.id, enabled: !r.enabled});
+        await load();
+      } catch (e) { setStatus(e.message); }
+    });
+    row.append(run, tog); c.append(row);
+    return c;
+  });
+  fill("routines", cards, "No routines yet.");
+}
+$("routine-create").addEventListener("click", async () => {
+  try {
+    await api("create_routine", {
+      name: $("routine-name").value.trim(), room: $("routine-room").value.trim(),
+      partner: $("routine-partner").value.trim(),
+      title: $("routine-title").value.trim(),
+      interval_minutes: Number($("routine-interval").value || 1440),
+      ask_before_run: $("routine-ask").checked});
+    setStatus("Routine created.");
+    await load();
+  } catch (e) { setStatus(e.message); }
+});
+function renderNotifications(notes) {
+  const cards = notes.map((n) => {
+    const c = el("article", "", "card");
+    c.append(el("h3", n.title));
+    if (n.body) c.append(el("p", n.body, "meta"));
+    const b = el("button", "Mark read", "secondary"); b.type = "button";
+    b.addEventListener("click", async () => {
+      try {
+        await api("mark_notification_read", {notification_id: n.id});
+        await load(true);
+      } catch (e) { setStatus(e.message); }
+    });
+    c.append(b);
+    return c;
+  });
+  fill("notifications", cards, "No unread notifications.");
+}
+$("notifications-read").addEventListener("click", async () => {
+  try { await api("mark_notification_read", {}); await load(true); }
+  catch (e) { setStatus(e.message); }
+});
+function maybeNotify(d) {
+  const needs = (d.counts.decisions || 0) + (d.counts.needs_tasks || 0);
+  if (lastNeedsCount !== null && needs > lastNeedsCount &&
+      "Notification" in window && Notification.permission === "granted") {
+    const title = "Kevo Room: " + needs + " item(s) need you";
+    if (navigator.serviceWorker && navigator.serviceWorker.ready) {
+      navigator.serviceWorker.ready
+        .then((reg) => reg.showNotification(title, {body: d.summary}))
+        .catch(() => { try { new Notification(title, {body: d.summary}); } catch (e) {} });
+    } else {
+      try { new Notification(title, {body: d.summary}); } catch (e) {}
+    }
+  }
+  lastNeedsCount = needs;
+}
+$("notify").addEventListener("click", async () => {
+  if (!("Notification" in window)) {
+    setStatus("This browser has no local notifications; the room list still works.");
+    return;
+  }
+  const perm = await Notification.requestPermission();
+  setStatus(perm === "granted"
+    ? "Local notifications on for new Needs-you items (this device only)."
+    : "Notifications not granted; nothing was sent anywhere.");
+});
+toggle("hide-details", "hide-details", "kevoroom-hide-details");
+document.addEventListener("keydown", (e) => {
+  const tag = (document.activeElement || {}).tagName;
+  if (e.key === "/" && tag !== "INPUT" && tag !== "TEXTAREA") {
+    e.preventDefault(); $("ask").focus(); return;
+  }
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+  const names = ["planets","board","inbox","graph","timeline","messenger","arena","mission","focus"];
+  if (/^[1-9]$/.test(e.key)) { setInterface(names[Number(e.key) - 1]); return; }
+  if (e.key === "j" || e.key === "k") {
+    const cards = [...document.querySelectorAll(".work-card")];
+    if (!cards.length) return;
+    const idx = cards.indexOf(document.activeElement);
+    const next = e.key === "j" ? Math.min(cards.length - 1, idx + 1)
+                               : Math.max(0, idx - 1);
+    cards[next].focus();
+  }
 });

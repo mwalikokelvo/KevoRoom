@@ -24,7 +24,13 @@ CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self';
 TOOLS = ["whoami", "inbox", "post", "claim_task", "heartbeat_claim", "release_claim",
          "complete_task", "verify_task", "request_decision", "decide", "presence",
          "adapter_templates", "register_adapter", "checkin", "stale_agents", "digest", "dashboard",
-         "ask", "list_views", "save_view", "delete_view",
+         "ask", "list_views", "save_view", "delete_view", "set_view_flags",
+         "create_conversation", "list_conversations", "get_conversation",
+         "post_conversation", "mark_conversation_read", "archive_conversation",
+         "start_run", "update_run", "create_routine", "list_routines",
+         "set_routine_enabled", "delete_routine", "run_routine",
+         "routines_tick", "list_notifications", "mark_notification_read",
+         "ask_command",
          "github_import_coordination", "github_event", "propose_writeback",
          "list_writebacks", "decide_writeback", "github_conflicts",
          "register_device", "list_devices", "revoke_device", "setup_room_keys",
@@ -112,6 +118,40 @@ def _dispatch(room, token, method, args):
         "list_views": lambda: room.list_views(actor),
         "save_view": lambda: room.save_view(actor, args["name"], args.get("query", "")),
         "delete_view": lambda: room.delete_view(actor, args["view_id"]),
+        "set_view_flags": lambda: room.set_view_flags(
+            actor, args["view_id"], args.get("pinned"), args.get("is_default")),
+        "create_conversation": lambda: room.create_conversation(
+            actor, args["room"], args["title"], args.get("task_id"),
+            args.get("decision_id"), args.get("repo", ""), args.get("pr_ref", ""),
+            args.get("participant_ids")),
+        "list_conversations": lambda: room.list_conversations(
+            actor, args.get("include_archived", False)),
+        "get_conversation": lambda: room.get_conversation(actor, args["conversation_id"]),
+        "post_conversation": lambda: room.post_conversation(
+            actor, args["conversation_id"], args.get("body", ""), args.get("envelope")),
+        "mark_conversation_read": lambda: room.mark_conversation_read(
+            actor, args["conversation_id"]),
+        "archive_conversation": lambda: room.archive_conversation(
+            actor, args["conversation_id"], args.get("archived", True)),
+        "start_run": lambda: room.start_run(
+            actor, args["conversation_id"], args.get("current_step", "")),
+        "update_run": lambda: room.update_run(
+            actor, args["run_id"], args.get("status"), args.get("current_step")),
+        "create_routine": lambda: room.create_routine(
+            actor, args["name"], args["room"], args["partner"], args["title"],
+            args.get("interval_minutes", 1440), args.get("ask_before_run", False)),
+        "list_routines": lambda: room.list_routines(actor),
+        "set_routine_enabled": lambda: room.set_routine_enabled(
+            actor, args["routine_id"], args.get("enabled", True)),
+        "delete_routine": lambda: room.delete_routine(actor, args["routine_id"]),
+        "run_routine": lambda: room.run_routine(actor, args["routine_id"]),
+        "routines_tick": lambda: room.routines_tick(actor),
+        "list_notifications": lambda: room.list_notifications(
+            actor, args.get("unread_only", False)),
+        "mark_notification_read": lambda: room.mark_notification_read(
+            actor, args.get("notification_id")),
+        "ask_command": lambda: room.ask_command(
+            actor, args["command"], args.get("confirm", False)),
         "github_import_coordination": lambda: room.github_import_coordination(actor, args["room"], args["repo"], args["markdown"], args.get("ref", "main")),
         "github_event": lambda: room.github_event(actor, args["room"], args["event_type"], args["payload"], args["delivery_id"]),
         "propose_writeback": lambda: room.propose_writeback(actor, args["room"], args["repo"], args["title"], args["patch"], args.get("kind", "coordination")),
@@ -239,7 +279,9 @@ def start_scheduler(room, interval_seconds, stop_event=None):
                     "SELECT id FROM agents WHERE role='owner' AND revoked=0 "
                     "ORDER BY created LIMIT 1").fetchone()
                 if row:
-                    room.automation_tick(room._agent(row[0]))
+                    owner = room._agent(row[0])
+                    room.automation_tick(owner)
+                    room.routines_tick(owner)
             except Exception:
                 pass  # tick failures are audited inside automation; never kill server
     thread = threading.Thread(target=loop, daemon=True, name="kevoroom-scheduler")
