@@ -113,7 +113,7 @@ def _repo_allowed(repos, repo):
     return any(repo == r.lower() or r.lower().endswith("/" + repo) for r in repos)
 
 def _manifest(room, runner, task):
-    slug = f"{task['id'][:8]}-{_slug(task['title'])}"
+    slug = f"{_slug(task['id'], 8)}-{_slug(task['title'])}"
     return {"task_id": task["id"], "title": task["title"], "repo": task["repo"],
             "branch": f"kevo/{slug}", "worktree": slug,
             "command_profiles": json.loads(runner["command_profiles"] or "[]"),
@@ -147,7 +147,7 @@ def register_runner(room, actor, agent_id, name, transport="pinggy-fallback",
     existing = room.db.execute("SELECT * FROM runners WHERE agent_id=?", (agent_id,)).fetchone()
     if existing:
         room.db.execute("UPDATE runner_runs SET status='abort_requested' WHERE agent_id=? AND status='running'", (agent_id,))
-        room.db.execute("DELETE FROM runner_file_locks WHERE agent_id=?", (agent_id,))
+        pass  # locks stay until the aborting run finishes or lease expires
     room.db.execute(
         "INSERT INTO runners(agent_id,name,transport,host_fingerprint,repos,command_profiles,"
         "max_runtime_seconds,paused,revoked,transport_status,health_detail,last_heartbeat,created,updated) "
@@ -181,14 +181,14 @@ def runner_heartbeat(room, actor, transport_status="online", detail=""):
                                   out["active_run"]["status"] == "abort_requested")
     return out
 
-def runner_attest_transport(room, actor, agent_id, fingerprint, minutes=70):
+def runner_attest_transport(room, actor, agent_id, fingerprint, minutes=55):
     """Owner/watcher attestation that the pinned SSH fingerprint was verified
     for the current transport address. The runner cannot attest itself."""
     if actor["role"] != "owner": raise PermissionError("owner/watcher only attests transport")
     r = _runner(room, agent_id)
     if fingerprint != r["host_fingerprint"]:
         raise PermissionError("attested fingerprint does not match the pinned fingerprint")
-    minutes = max(1, min(int(minutes), 1440))
+    minutes = max(1, min(int(minutes), 60))  # <= Pinggy rotation lifetime
     room.db.execute("UPDATE runners SET attested_until=?,attested_fingerprint=?,updated=? WHERE agent_id=?",
                     (_now() + minutes * 60, fingerprint, _now(), agent_id))
     room.db.commit(); room._audit(actor["id"], "runner_attest", agent_id)
@@ -208,9 +208,8 @@ def runner_set_paused(room, actor, agent_id, paused=True):
     if paused:
         room.db.execute("UPDATE runner_runs SET status='abort_requested' "
                         "WHERE agent_id=? AND status='running'", (agent_id,))
-    else:
-        room.db.execute("UPDATE runner_runs SET status='running' "
-                        "WHERE agent_id=? AND status='abort_requested'", (agent_id,))
+    # Unpause never resurrects an abort_requested run: abort is
+    # terminal-for-completion even if Kelvin resumes the runner.
     room.db.commit()
     room._audit(actor["id"], "runner_pause" if paused else "runner_unpause", agent_id)
     return _public_runner(room, _runner(room, agent_id))
@@ -345,6 +344,8 @@ def runner_finish_run(room, actor, run_id, status="completed", exit_code=0,
         raise ValueError("status must be completed|failed|aborted")
     if run["status"] == "abort_requested" and status == "completed":
         raise ValueError("abort was requested; finish as aborted or failed, not completed")
+    if status == "completed" and _public_runner(room, _runner(room, actor["id"]))["paused"]:
+        raise ValueError("runner is paused; finish as aborted or failed, not completed")
     _scan(summary)
     room.db.execute("UPDATE runner_runs SET status=?,exit_code=?,summary=?,output_bytes=?,finished=? WHERE id=?",
                     (status, int(exit_code), str(summary)[:2000],
@@ -450,14 +451,35 @@ class LocalFileLock:
         self.dir = Path(locks_root); self.path = _norm_lock_path(path)
         self.repo, self.owner, self.task_id = repo, owner, task_id
         self.ttl = ttl_seconds; self.token = secrets.token_hex(8)
-        name = hashlib.sha256(f"{repo.lower()}\0{self.path}".encode()).hexdigest()
+        canon = repo.lower().rsplit("/", 1)[-1]
+        name = hashlib.sha256(f"{canon}\0{self.path}".encode()).hexdigest()
         self.file = self.dir / f"{name}.lock"
-    def acquire(self):
+    def _mutex(self):
         self.dir.mkdir(parents=True, exist_ok=True)
+        mutex = self.dir / ".locks.mutex"
+        deadline = time.time() + 10
+        while True:
+            try:
+                fd = os.open(mutex, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+                os.write(fd, str(os.getpid()).encode()); os.close(fd); return mutex
+            except FileExistsError:
+                try:
+                    if _now() - mutex.stat().st_mtime > 30: mutex.unlink(missing_ok=True); continue
+                except OSError: continue
+                if time.time() > deadline: raise PermissionError("local lock directory busy")
+                time.sleep(0.01)
+    def acquire(self):
+        mutex = self._mutex()
+        try: return self._acquire_locked()
+        finally: mutex.unlink(missing_ok=True)
+    def _acquire_locked(self):
         for other in self.dir.glob("*.lock"):
             if other == self.file: continue
             try: cur = json.loads(other.read_text())
-            except Exception: continue
+            except Exception:
+                if _now() - other.stat().st_mtime < self.ttl:
+                    raise PermissionError("corrupt local lock present; failing closed")
+                continue
             if (cur.get("repo", "").lower().rsplit("/", 1)[-1] ==
                     self.repo.lower().rsplit("/", 1)[-1]
                     and cur.get("expires", 0) > _now()
@@ -486,10 +508,13 @@ class LocalFileLock:
                 trash.unlink(missing_ok=True)
         raise PermissionError(f"local file lock held: {self.path}")
     def release(self):
-        try: cur = json.loads(self.file.read_text())
-        except Exception: return False
-        if cur.get("token") != self.token: return False
-        self.file.unlink(missing_ok=True); return True
+        mutex = self._mutex()
+        try:
+            try: cur = json.loads(self.file.read_text())
+            except Exception: return False
+            if cur.get("token") != self.token: return False
+            self.file.unlink(missing_ok=True); return True
+        finally: mutex.unlink(missing_ok=True)
     def __enter__(self): return self.acquire()
     def __exit__(self, *a): self.release()
 
@@ -553,10 +578,10 @@ class SandboxExecutor:
             if self.worktree.name != manifest.get("worktree"):
                 raise PermissionError("worktree does not match the claim manifest")
             allowed_profiles = manifest.get("command_profiles") or []
-            self.max_runtime = min(self.max_runtime,
-                                   int(manifest.get("max_runtime_seconds", self.max_runtime)))
-            self.max_output = min(self.max_output,
-                                  int(manifest.get("max_output_bytes", self.max_output)))
+            self.max_runtime = max(1, min(self.max_runtime,
+                                   int(manifest.get("max_runtime_seconds", self.max_runtime))))
+            self.max_output = max(1024, min(self.max_output,
+                                  int(manifest.get("max_output_bytes", self.max_output))))
         self.allowed = set(allowed_profiles) if allowed_profiles is not None else set(COMMAND_PROFILES)
         if not self.allowed or not self.allowed <= set(COMMAND_PROFILES):
             raise ValueError("allowed_profiles must be a non-empty allowlist subset")
@@ -601,7 +626,15 @@ class SandboxExecutor:
                 self._audit({"action": "run_spawn_failed", "profile": profile,
                              "error": type(e).__name__})
                 raise
-            last_abort_poll = 0.0
+            abort_flag = {"stop": False}
+            if self.abort_check:
+                import threading
+                def _poll():
+                    while proc.poll() is None and not abort_flag["stop"]:
+                        try: abort_flag["stop"] = bool(self.abort_check())
+                        except Exception: abort_flag["stop"] = True  # lost room: fail closed
+                        time.sleep(2)
+                threading.Thread(target=_poll, daemon=True).start()
             try:
                 while proc.poll() is None:
                     now = time.time()
@@ -609,11 +642,11 @@ class SandboxExecutor:
                         timed_out = True; self._kill_tree(proc); break
                     if os.fstat(out.fileno()).st_size > self.max_output:
                         capped = True; self._kill_tree(proc); break
-                    if self.abort_check and now - last_abort_poll > 2:
-                        last_abort_poll = now
-                        try: stop = bool(self.abort_check())
-                        except Exception: stop = True  # lost contact with room: fail closed
-                        if stop:
+                    if abort_flag["stop"]:
+                        aborted = True; self._kill_tree(proc); break
+                    if self.state:
+                        st = self.state.status()
+                        if st.get("paused") or st.get("revoked"):
                             aborted = True; self._kill_tree(proc); break
                     time.sleep(0.02)
                 proc.wait(timeout=15)
@@ -673,7 +706,8 @@ def main(argv=None):
     r = sub.add_parser("run"); r.add_argument("profile", choices=sorted(COMMAND_PROFILES))
     r.add_argument("--worktree", required=True); r.add_argument("--timeout", type=int)
     r.add_argument("--manifest", required=True, help="claim manifest JSON file")
-    r.add_argument("--run-id", default="", help="poll room for abort_requested")
+    r.add_argument("--run-id", required=True,
+                   help="room run id; abort_requested is polled during execution")
     w = sub.add_parser("worktree-create")
     w.add_argument("--repo", required=True); w.add_argument("--root", required=True)
     w.add_argument("--task-id", required=True); w.add_argument("--title", required=True)

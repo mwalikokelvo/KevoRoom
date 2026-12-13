@@ -15,7 +15,9 @@ Server side (`runner_*` API/MCP tools, owner-gated registration):
   until the owner/watcher attests (`runner_attest_transport`) that the pinned
   SSH fingerprint was verified for the current address; attestation expires.
   Health detail is a fixed code list — addresses can never be stored.
-- Claim execution manifest: task claim only for allowlisted repos; deterministic
+- Claim execution manifest: runner claim, locks, run start, and completion
+  only for allowlisted repos (generic claim alone grants no execution);
+  deterministic
   `kevo/<task>-<slug>` branch + worktree name; shell=false, network=false,
   scrubbed environment, runtime/output caps.
 - File locks: repo-relative paths only (never `.git`, never escapes),
@@ -32,7 +34,8 @@ Server side (`runner_*` API/MCP tools, owner-gated registration):
 
 Local side (`python -m kevoroom.runner`, stdlib only):
 - `health`, `pause`, `resume`, `revoke-local`, `heartbeat`, `claim`,
-  `run <profile> --worktree <path> --manifest <file> [--run-id <id>]`,
+  `run <profile> --worktree <path> --manifest <file> --run-id <id>`
+  (run-id required: abort polling is never opt-in),
   `worktree-create`. State/audit default under `~/.kevoroom/`; corrupt state
   fails closed (paused+revoked), writes are atomic.
 - Worktrees: created outside the repo checkout via `git worktree add -b`;

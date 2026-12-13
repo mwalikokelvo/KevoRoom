@@ -155,7 +155,7 @@ def dispatch(room, token, method, args):
             actor, args["agent_id"], args.get("paused", True)),
         "runner_revoke": lambda: room.runner_revoke(actor, args["agent_id"]),
         "runner_attest_transport": lambda: room.runner_attest_transport(
-            actor, args["agent_id"], args["fingerprint"], args.get("minutes", 70)),
+            actor, args["agent_id"], args["fingerprint"], args.get("minutes", 55)),
         "runner_claim": lambda: room.runner_claim(
             actor, args["task_id"], args.get("lease_minutes", 60)),
         "runner_acquire_locks": lambda: room.runner_acquire_locks(

@@ -277,3 +277,55 @@ class RunnerReviewFixes(unittest.TestCase):
             with self.assertRaises(PermissionError):  # parent/child overlap locally
                 b.acquire()
             a.release()
+
+class RunnerBlockerFixes(unittest.TestCase):
+    def setUp(self):
+        self.r = Room(":memory:")
+        k = self.r.register_agent("kelvin", "owner"); self.kelvin = self.r.auth(k["token"])
+        a = self.r.register_agent("runner", "runner")
+        self.runner = self.r.auth(a["token"]); self.runner_id = a["agent_id"]
+        self.r.create_room(self.kelvin, "ops")
+        self.r.add_member(self.kelvin, "ops", self.runner_id)
+        self.r.runner_register(self.kelvin, self.runner_id, "laptop", "local",
+                               ["KevoRoom"], ["git_status"])
+
+    def test_unpause_and_global_pause_never_allow_completed(self):
+        t = self.r.create_task(self.kelvin, "ops", "Work", repo="KevoRoom")
+        self.r.runner_claim(self.runner, t["task_id"])
+        run = self.r.runner_start_run(self.runner, t["task_id"], "git_status")
+        self.r.runner_set_paused(self.kelvin, self.runner_id, True)
+        self.r.runner_set_paused(self.kelvin, self.runner_id, False)  # unpause
+        with self.assertRaises(ValueError):  # abort is terminal-for-completion
+            self.r.runner_finish_run(self.runner, run["run_id"], "completed", 0)
+        self.assertEqual(self.r.runner_finish_run(
+            self.runner, run["run_id"], "aborted", -1)["status"], "aborted")
+        t2 = self.r.create_task(self.kelvin, "ops", "Work2", repo="KevoRoom")
+        self.r.runner_claim(self.runner, t2["task_id"])
+        run2 = self.r.runner_start_run(self.runner, t2["task_id"], "git_status")
+        self.r.set_pause(self.kelvin, "global", None, True)
+        with self.assertRaises(ValueError):
+            self.r.runner_finish_run(self.runner, run2["run_id"], "completed", 0)
+
+    def test_local_lock_canonical_and_corrupt_fail_closed(self):
+        with tempfile.TemporaryDirectory() as td:
+            a = LocalFileLock(td, "KevoRoom", "a.py", "a", "t1"); a.acquire()
+            b = LocalFileLock(td, "mwalikokelvo/KevoRoom", "a.py", "b", "t2")
+            self.assertEqual(a.file, b.file)  # same canonical lock file
+            with self.assertRaises(PermissionError):
+                b.acquire()
+            a.release()
+            Path(td, "deadbeef.lock").write_text("{corrupt")
+            c = LocalFileLock(td, "KevoRoom", "b.py", "c", "t3")
+            with self.assertRaises(PermissionError):  # corrupt lock fails closed
+                c.acquire()
+
+    def test_executor_abort_and_manifest_cap_clamp(self):
+        with tempfile.TemporaryDirectory() as td:
+            ex = SandboxExecutor(td, Path(td) / "audit.jsonl",
+                                 manifest={"worktree": Path(td).name, "branch": "",
+                                           "command_profiles": ["git_status"],
+                                           "max_runtime_seconds": -5,
+                                           "max_output_bytes": -5},
+                                 abort_check=lambda: True)
+            self.assertGreaterEqual(ex.max_output, 1024)
+            self.assertGreaterEqual(ex.max_runtime, 1)

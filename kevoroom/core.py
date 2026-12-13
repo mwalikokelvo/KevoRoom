@@ -210,6 +210,11 @@ class Room:
         elif scope == "room":
             self.db.execute("UPDATE rooms SET paused=? WHERE id=?", (v, self._room(target_id)["id"]))
         else: raise ValueError("scope must be global|agent|room")
+        if paused and self.db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='runner_runs'").fetchone():
+            if scope == "global":
+                self.db.execute("UPDATE runner_runs SET status='abort_requested' WHERE status='running'")
+            elif scope == "agent":
+                self.db.execute("UPDATE runner_runs SET status='abort_requested' WHERE status='running' AND agent_id=?", (target_id,))
         self.db.commit(); self._audit(actor["id"], "pause" if paused else "unpause", f"{scope}:{target_id}")
         return {"ok": True, "scope": scope, "paused": paused}
 
@@ -641,6 +646,12 @@ class Room:
     def _complete_task(self, actor, task_id, evidence="", unverified=False):
         t = self._task(task_id); self._require_not_public(self._room(t["room_id"]), "task completion")
         self._require_active(actor, self._room(t["room_id"])); _scan(evidence)
+        if self.db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='runners'").fetchone():
+            r = self.db.execute("SELECT repos FROM runners WHERE agent_id=?", (actor["id"],)).fetchone()
+            if r:
+                from .runner import _repo_allowed
+                if not _repo_allowed(json.loads(r["repos"] or "[]"), t["repo"]):
+                    raise PermissionError("task repo is not in this runner's allowlist")
         if t["owner_id"] != actor["id"]: raise PermissionError("not claim owner")
         if t["status"] not in ("Claimed", "In flight"): raise ValueError("only a claimed task can complete")
         evidence = (evidence or "").strip()
@@ -1043,7 +1054,7 @@ class Room:
     def runner_heartbeat(self, actor, transport_status="online", detail=""):
         from .runner import runner_heartbeat
         with self.lock: return runner_heartbeat(self, actor, transport_status, detail)
-    def runner_attest_transport(self, actor, agent_id, fingerprint, minutes=70):
+    def runner_attest_transport(self, actor, agent_id, fingerprint, minutes=55):
         from .runner import runner_attest_transport
         with self.lock: return runner_attest_transport(self, actor, agent_id, fingerprint, minutes)
     def runner_list(self, actor):
