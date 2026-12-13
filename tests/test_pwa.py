@@ -2,6 +2,7 @@ import json, threading, unittest, urllib.request
 from http.server import ThreadingHTTPServer
 from kevoroom.core import Room
 from kevoroom.server import STATIC, dispatch, make_handler
+from kevoroom.prompting import GATE_TEMPLATE as GATE
 
 class PwaTest(unittest.TestCase):
     def setUp(self):
@@ -15,9 +16,9 @@ class PwaTest(unittest.TestCase):
 
     def test_dashboard_buckets_owner_only_and_while_paused(self):
         self.room.request_decision(self.codex, "ops", "Ship it?", "Yes")
-        t = self.room.create_task(self.codex, "ops", "Build PWA", "KevoRoom")["task_id"]
+        t = self.room.create_task(self.codex, "ops", "Build PWA", "KevoRoom", gate=GATE)["task_id"]
         self.room.claim_task(self.codex, t)
-        done = self.room.create_task(self.codex, "ops", "Old work")["task_id"]
+        done = self.room.create_task(self.codex, "ops", "Old work", gate=GATE)["task_id"]
         self.room.claim_task(self.codex, done)
         self.room.complete_task(self.codex, done, "tests green")
         self.room.verify_task(self.kelvin, done)

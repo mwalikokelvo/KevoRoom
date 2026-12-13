@@ -1,6 +1,7 @@
 import time, unittest
 from kevoroom.core import Room
 from kevoroom.server import TOOLS, dispatch
+from kevoroom.prompting import GATE_TEMPLATE as GATE
 
 class RegistryTest(unittest.TestCase):
     def setUp(self):
@@ -15,11 +16,11 @@ class RegistryTest(unittest.TestCase):
             self.kelvin, "Planets interface", source="Ryu study",
             status="built", evidence="PR #13 merged, CI green; real-device UNVERIFIED",
             allocation=["KevoRoom"], reuse_candidates=["AnF orbit home"],
-            next_action="Kelvin real-device look", owner="kevo")
+            next_action="Kelvin real-device look", owner="kevo", gate=GATE)
         self.assertEqual(e["allocation"], ["KevoRoom"])
         again = self.room.registry_add(self.kelvin, "Planets interface",
                                        status="built", evidence="PR #13",
-                                       allocation=["KevoRoom", "shared"])
+                                       allocation=["KevoRoom", "shared"], gate=GATE)
         self.assertEqual(again["id"], e["id"])
         out = self.room.registry_list(self.codex, app="KevoRoom")
         self.assertEqual(out["total"], 1)
@@ -44,17 +45,17 @@ class RegistryTest(unittest.TestCase):
 
     def test_update_status(self):
         self.room.registry_add(self.kelvin, "Voice huddle", status="queued",
-                               allocation=["KevoRoom"], next_action="real-device gate")
+                               allocation=["KevoRoom"], next_action="real-device gate", gate=GATE)
         out = self.room.registry_update(
             self.kelvin, "Voice huddle", status="failed",
             evidence="UNVERIFIED on real device; provider not chosen")
         self.assertEqual(out["status"], "failed")
         with self.assertRaises(ValueError):
-            self.room.registry_update(self.kelvin, "missing", status="built")
+            self.room.registry_update(self.kelvin, "missing", status="built", gate=GATE)
 
     def test_harvest_check_registers_and_flags_duplicates(self):
         self.room.registry_add(self.kelvin, "Saved views", status="built",
-                               evidence="PR #11", allocation=["KevoRoom"])
+                               evidence="PR #11", allocation=["KevoRoom"], gate=GATE)
         out = self.room.harvest_check(self.kelvin, "delphitools study", [
             "saved views", {"capability": "QR pairing",
                             "allocation": ["shared", "AnF", "KevoRoom"]}])
@@ -67,7 +68,7 @@ class RegistryTest(unittest.TestCase):
         old = int(time.time()) - 10 * 86400
         self.room.registry_add(self.kelvin, "Old idea", status="learned")
         self.room.registry_add(self.kelvin, "Old queue", status="queued",
-                               next_action="build it")
+                               next_action="build it", gate=GATE)
         self.room.registry_add(self.kelvin, "Extensa on Kelvin laptop",
                                status="rejected",
                                evidence="needs NVIDIA dGPU + 32GB RAM; laptop 8.3GB integrated")
@@ -168,7 +169,7 @@ class RegistryTest(unittest.TestCase):
 
     def test_export_includes_registry(self):
         self.room.registry_add(self.kelvin, "Gate merge queue", status="built",
-                               evidence="PR #15", allocation=["KevoRoom"])
+                               evidence="PR #15", allocation=["KevoRoom"], gate=GATE)
         self.room.add_rule(self.kelvin, "Never force merge")
         out = self.room.export(self.kelvin)
         self.assertEqual(len(out["capabilities"]), 1)

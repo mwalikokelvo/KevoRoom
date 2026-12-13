@@ -25,6 +25,10 @@ def _ensure(room):
         "CREATE TABLE IF NOT EXISTS correction_rules("
         "id TEXT PRIMARY KEY, rule TEXT UNIQUE, source TEXT,"
         " created INTEGER, updated INTEGER)")
+    cols = {r[1] for r in room.db.execute("PRAGMA table_info(capabilities)")}
+    if "prompt_gate" not in cols:
+        room.db.execute(
+            "ALTER TABLE capabilities ADD COLUMN prompt_gate TEXT DEFAULT ''")
     room.db.commit()
 
 
@@ -78,12 +82,39 @@ def _row(r):
     d = dict(r)
     d["allocation"] = json.loads(d["allocation"] or "[]")
     d["reuse_candidates"] = json.loads(d["reuse_candidates"] or "[]")
+    try:
+        d["prompt_gate"] = json.loads(d["prompt_gate"]) \
+            if (d.get("prompt_gate") or "").strip() else None
+    except (TypeError, ValueError):
+        d["prompt_gate"] = None
     return d
+
+
+# Prompt Pyramid forever gate: queued/built means building, so the gate
+# spec must be validated and stored. learned is intake (interview may
+# still be owed); proven/failed/rejected keep the evidence rule.
+_GATE_REQUIRED = {"queued", "built"}
+
+
+def _gate_for(status, gate, stored=None, title=""):
+    """Return gate JSON to store, or raise if building without a gate."""
+    if gate is not None:
+        from .prompting import validate_gate
+        normalized = json.dumps(validate_gate(gate, title))
+        _scan(normalized)
+        return normalized
+    if status in _GATE_REQUIRED and not (stored or "").strip():
+        raise ValueError(
+            f"status {status} is building: Prompt Pyramid gate required "
+            "(outcome + pass/fail check + research evidence + interview "
+            "+ real examples; PROMPTING.md) — keep it learned until "
+            "the interview is done")
+    return stored or ""
 
 
 def registry_add(room, actor, capability, source="", status="learned",
                  evidence="", allocation=None, reuse_candidates=None,
-                 next_action="", owner=""):
+                 next_action="", owner="", gate=None):
     """Owner writes; idempotent upsert by capability name."""
     room._require_owner(actor); _ensure(room)
     capability = _str(capability, "capability", required=True).strip()
@@ -104,19 +135,25 @@ def registry_add(room, actor, capability, source="", status="learned",
         # that is already stored.
         alloc = _validate(status, allocation, evidence) or cur["allocation"]
         reuse = reuse or cur["reuse_candidates"]
+        prompt_gate = _gate_for(status, gate, existing["prompt_gate"],
+                                capability)
         room.db.execute(
             "UPDATE capabilities SET source=?,status=?,evidence=?,allocation=?,"
-            "reuse_candidates=?,next_action=?,owner=?,updated=? WHERE id=?",
+            "reuse_candidates=?,next_action=?,owner=?,updated=?,prompt_gate=? "
+            "WHERE id=?",
             (source, status, evidence, json.dumps(alloc), json.dumps(reuse),
-             next_action, owner, now, existing["id"]))
+             next_action, owner, now, prompt_gate, existing["id"]))
         cid = existing["id"]
     else:
         alloc = _validate(status, allocation, evidence)
+        prompt_gate = _gate_for(status, gate, "", capability)
         cid = uuid.uuid4().hex[:16]
         room.db.execute(
-            "INSERT INTO capabilities VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+            "INSERT INTO capabilities(id,capability,source,status,evidence,"
+            "allocation,reuse_candidates,next_action,owner,created,updated,"
+            "prompt_gate) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
             (cid, capability, source, status, evidence, json.dumps(alloc),
-             json.dumps(reuse), next_action, owner, now, now))
+             json.dumps(reuse), next_action, owner, now, now, prompt_gate))
     room.db.commit()
     room._audit(actor["id"], "registry_add", capability[:200])
     return _row(room.db.execute(
@@ -148,7 +185,7 @@ def registry_list(room, actor, status=None, app=None, query=""):
 
 
 def registry_update(room, actor, capability, status=None, evidence=None,
-                    allocation=None, next_action=None, owner=None):
+                    allocation=None, next_action=None, owner=None, gate=None):
     room._require_owner(actor); _ensure(room)
     capability = _str(capability, "capability", required=True)
     if evidence is not None:
@@ -166,12 +203,14 @@ def registry_update(room, actor, capability, status=None, evidence=None,
     alloc = _validate(status, cur["allocation"] if allocation is None else allocation,
                       evidence)
     _scan(evidence, next_action or "", owner or "")
+    prompt_gate = _gate_for(status, gate, r["prompt_gate"], capability)
     room.db.execute(
         "UPDATE capabilities SET status=?,evidence=?,allocation=?,next_action=?,"
-        "owner=?,updated=? WHERE id=?",
+        "owner=?,updated=?,prompt_gate=? WHERE id=?",
         (status, evidence, json.dumps(alloc),
          cur["next_action"] if next_action is None else next_action,
-         cur["owner"] if owner is None else owner, int(time.time()), cur["id"]))
+         cur["owner"] if owner is None else owner, int(time.time()),
+         prompt_gate, cur["id"]))
     room.db.commit()
     room._audit(actor["id"], "registry_update", f"{capability[:150]} -> {status}")
     return _row(room.db.execute(
@@ -207,6 +246,11 @@ def harvest_check(room, actor, source, candidates):
         dup = _find(room, name)
         _validate(status, cand.get("allocation"),
                   cand.get("evidence", "") or (dup["evidence"] if dup else ""))
+        # Forever gate, pre-validated with the batch: a candidate headed
+        # for queued/built needs its gate spec in the candidate itself
+        # (or already stored); learned intake stays interview-owed.
+        _gate_for(status, cand.get("gate"),
+                  dup["prompt_gate"] if dup else "", name)
         reuse = _str_list(cand.get("reuse_candidates"), "reuse_candidates")
         _scan(name, cand.get("source", ""), cand.get("evidence", ""),
               cand.get("next_action", ""), cand.get("owner", ""), *reuse)
@@ -217,10 +261,19 @@ def harvest_check(room, actor, source, candidates):
     for name, cand, status in prepared:
         dup = by_norm.get(_norm(name))
         if dup:
-            results.append({"capability": name, "action": "already-registered",
-                            "existing_status": dup["status"],
-                            "allocation": dup["allocation"],
-                            "check_apps": sorted(APPS - {"shared"})})
+            result = {"capability": name, "action": "already-registered",
+                      "existing_status": dup["status"],
+                      "allocation": dup["allocation"],
+                      "check_apps": sorted(APPS - {"shared"})}
+            if cand.get("gate") is not None:
+                entry = registry_update(
+                    room, actor, dup["capability"], status=status,
+                    evidence=cand.get("evidence") or None,
+                    gate=cand["gate"])
+                by_norm[_norm(name)] = entry
+                result["existing_status"] = entry["status"]
+                result["prompt_gate"] = "passed"
+            results.append(result)
             continue
         entry = registry_add(
             room, actor, name, source=source or cand.get("source", ""),
@@ -230,7 +283,7 @@ def harvest_check(room, actor, source, candidates):
             reuse_candidates=cand.get("reuse_candidates"),
             next_action=cand.get("next_action",
                                  "harvest verdict per app: AnF/AnFBooks/AnFSpanish/KevoRoom/shared or reject with reason"),
-            owner=cand.get("owner", ""))
+            owner=cand.get("owner", ""), gate=cand.get("gate"))
         by_norm[_norm(name)] = entry
         results.append({"capability": name, "action": f"registered-{status}",
                         "allocation": entry["allocation"],

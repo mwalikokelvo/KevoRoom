@@ -1,6 +1,7 @@
 import time, unittest
 from kevoroom.core import Room
 from kevoroom.server import STATIC, dispatch
+from kevoroom.prompting import GATE_TEMPLATE as GATE
 
 class AutomationTest(unittest.TestCase):
     def setUp(self):
@@ -73,7 +74,7 @@ class AutomationTest(unittest.TestCase):
         self.assertEqual(out["results"][0]["runs"][0]["status"], "done")
 
     def test_blocker_stale_decision_approved_schedule_actions(self):
-        blocked = self.room.create_task(self.codex, "ops", "Stuck thing")["task_id"]
+        blocked = self.room.create_task(self.codex, "ops", "Stuck thing", gate=GATE)["task_id"]
         self.room.db.execute("UPDATE tasks SET status='Blocked',updated=? WHERE id=?",
                              (int(time.time()) - 90000, blocked)); self.room.db.commit()
         self.room.automation_create(self.kelvin, self.recipe(
@@ -163,7 +164,7 @@ class AutomationBlockerRegressionTest(unittest.TestCase):
     recipe = AutomationTest.recipe
     merged_pr = AutomationTest.merged_pr
     def test_fake_evidence_cannot_fire_pr_merged(self):
-        tid = self.room.create_task(self.codex, "ops", "Fake merge")["task_id"]
+        tid = self.room.create_task(self.codex, "ops", "Fake merge", gate=GATE)["task_id"]
         self.room.claim_task(self.codex, tid)
         self.room.complete_task(self.codex, tid, "PR merged trust me")
         self.room.automation_create(self.kelvin, self.recipe())

@@ -1,6 +1,7 @@
 import unittest
 from kevoroom import Room
 from kevoroom.server import dispatch
+from kevoroom.prompting import GATE_TEMPLATE as GATE
 
 class PublicRoomsTest(unittest.TestCase):
     def setUp(self):
@@ -190,7 +191,9 @@ class PublicRoomsTest(unittest.TestCase):
         # Legacy public task/decision rows are inert.
         room = self.r._room("community")
         self.r.db.execute(
-            "INSERT INTO tasks VALUES('t1',?,'Legacy',NULL,'Queued',NULL,0,NULL,NULL,0,0)",
+            "INSERT INTO tasks(id,room_id,title,repo,status,owner_id,"
+            "lease_expires,evidence,verifier_id,created,updated,prompt_gate) "
+            "VALUES('t1',?,'Legacy',NULL,'Queued',NULL,0,NULL,NULL,0,0,'')",
             (room["id"],))
         self.r.db.execute(
             "INSERT INTO decisions VALUES('d1',?,'Legacy?','', '[]',?,NULL,NULL,NULL,0,NULL)",
@@ -233,7 +236,7 @@ class PublicRoomsTest(unittest.TestCase):
         queue = self.r.moderation_queue(self.kelvin, "notes")
         self.assertEqual(queue["counts"]["pending_messages"], 1)
         # Ops rooms with tasks cannot go public at all.
-        self.r.create_task(self.kelvin, "ops", "Secret work")
+        self.r.create_task(self.kelvin, "ops", "Secret work", gate=GATE)
         with self.assertRaises(PermissionError):
             self.r.public_set_visibility(self.kelvin, "ops", "public-read")
         with self.assertRaises(PermissionError):  # non-owner cannot flip visibility

@@ -1,6 +1,7 @@
 import unittest
 from kevoroom import Room
 from kevoroom.server import dispatch
+from kevoroom.prompting import GATE_TEMPLATE as GATE
 
 class CoreTest(unittest.TestCase):
     def setUp(self):
@@ -13,7 +14,7 @@ class CoreTest(unittest.TestCase):
         self.r.add_member(self.kelvin, "ops", v["agent_id"])
 
     def test_task_claim_verify_flow(self):
-        t = self.r.create_task(self.kelvin, "ops", "Build thing", repo="AnF")
+        t = self.r.create_task(self.kelvin, "ops", "Build thing", repo="AnF", gate=GATE)
         self.r.claim_task(self.codex, t["task_id"])
         with self.assertRaises(PermissionError):  # duplicate claim prevented
             self.r.claim_task(self.kevo, t["task_id"])
@@ -25,7 +26,7 @@ class CoreTest(unittest.TestCase):
         self.assertEqual(self.r.verify_task(self.kevo, t["task_id"])["status"], "Done")
 
     def test_expired_lease_reclaim(self):
-        t = self.r.create_task(self.kelvin, "ops", "Stale")
+        t = self.r.create_task(self.kelvin, "ops", "Stale", gate=GATE)
         self.r.claim_task(self.codex, t["task_id"])
         self.r.db.execute("UPDATE tasks SET lease_expires=0 WHERE id=?", (t["task_id"],)); self.r.db.commit()
         self.assertTrue(self.r.claim_task(self.kevo, t["task_id"])["ok"])
@@ -85,7 +86,7 @@ class CoreTest(unittest.TestCase):
 
     def test_inbox_export_audit_presence(self):
         self.r.post_message(self.kelvin, "ops", "@codex please look")
-        self.r.create_task(self.kelvin, "ops", "Queued one")
+        self.r.create_task(self.kelvin, "ops", "Queued one", gate=GATE)
         inbox = self.r.inbox(self.codex)
         self.assertEqual(len(inbox["mentions"]), 1); self.assertEqual(len(inbox["queued_tasks"]), 1)
         exp = self.r.export(self.kelvin)
@@ -117,7 +118,7 @@ class CoreTest(unittest.TestCase):
 
     def test_review_bypasses_closed(self):
         guest = self.r.auth(self.r.register_agent("guest2")["token"])
-        t = self.r.create_task(self.kelvin, "ops", "Gate")
+        t = self.r.create_task(self.kelvin, "ops", "Gate", gate=GATE)
         with self.assertRaises(Exception):  # non-member cannot verify unclaimed task
             self.r.verify_task(guest, t["task_id"])
         with self.assertRaises(ValueError):  # cannot create already-Done

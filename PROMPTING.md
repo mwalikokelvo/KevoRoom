@@ -1,9 +1,13 @@
-# Prompt Pyramid — how we prompt partners
+# Prompt Pyramid — forever gate
 
-Source: Kelvin video Dec 12, 2026 (Prompt Pyramid) + Anthropic Claude
-Code best practices (docs.claude.com, checked Dec 12, 2026). Video
-claims UNVERIFIED beyond the frames shown; Anthropic points below
-are from their published guidance summaries.
+Kelvin, Dec 13, 2026: **everything passes through this forever** —
+every task, study, build and PR checks outcome + pass/fail,
+research-first evidence, interview when unclear, and real
+examples/taste before building. No massive prompts, IMPORTANT/ALL
+CAPS pressure, "think hard" or "keep going, don't be lazy" as
+substitutes. Source: Kelvin video Dec 12, 2026 (Prompt Pyramid) +
+Anthropic Claude Code best practices (docs.claude.com, checked
+Dec 12, 2026). Video claims UNVERIFIED beyond the frames shown.
 
 ## The pyramid (in order)
 1. **Finished thing, not steps.** State the outcome and what done
@@ -15,8 +19,51 @@ are from their published guidance summaries.
 3. **Interview me.** For ambiguous work, partner asks plain questions
    one at a time, then writes the spec (Version 1 vs Later) before
    building. Anthropic: brainstorm/interview first, then spec.
-4. **Real examples / taste.** Show 2–3 real examples of good output;
+4. **Real examples / taste.** Show 1–3 real examples of good output;
    examples steer format/tone/structure more reliably than adjectives.
+
+## The gate spec (required before building)
+```json
+{
+  "outcome": "the finished thing, what done looks like",
+  "check": "pass/fail check the partner can run",
+  "research": ["repo/docs/source read first, with paths or links"],
+  "interview": {"status": "clear", "note": "why it is clear"},
+  "examples": ["1-3 real examples of good output / taste"]
+}
+```
+Unclear work: `"unclear": true` plus
+`"interview": {"status": "answered", "questions": [...],
+"answers": [...]}`. `{"status": "needed"}` never passes — interview
+Kelvin first, write the spec, then resubmit. Placeholders
+(tbd/todo/none), unknown fields, specs over 4000 chars, 13+ numbered
+steps, IMPORTANT, 3+ ALL-CAPS words, and pressure phrases are
+rejected by `kevoroom/prompting.py`. The validator checks shape, not
+truth: research claims still need evidence + independent review,
+UNVERIFIED where unproven.
+
+## Where it is enforced
+- **Tasks** (`core.create_task`): with a valid `gate` a task queues;
+  without one it is intake only (`Proposed`, `prompt_gate: missing`,
+  interview checklist returned) and cannot be claimed or assigned.
+  `attach_prompt_gate` completes the interview and queues it.
+  Pressure/massive titles are rejected outright. Automation recipes
+  and routines pass a provenance gate (Kelvin-approved recipe/routine
+  is the interview; trigger state is the research). GitHub-imported
+  tasks arrive ungated and need `attach_prompt_gate` before claim.
+- **Ask** (`work.ask_command`): `queue <task>` and
+  `assign <task> to <partner>` return `needs_gate` + interview
+  questions and change nothing until a valid `gate` is supplied
+  (confirm-first still applies).
+- **Registry/harvest** (`registry.py`): `learned` is intake;
+  `queued`/`built` require a validated gate (stored on the entry).
+  Harvest batches pre-validate the gate atomically — one ungated
+  queued/built candidate rejects the whole batch. `proven`/`failed`/
+  `rejected` keep the evidence rule.
+- **Marketplace**: skill instructions and bot-role prompts reject
+  massive/pressure text.
+- **PRs**: `.github/pull_request_template.md` carries the checklist;
+  `AGENTS.md` carries the standing rule for every partner.
 
 ## Stop doing
 - Massive detailed step-by-step prompts (they freeze wrong plans).
@@ -32,8 +79,8 @@ are from their published guidance summaries.
   Procedures go in skills/recipes; folder rules scoped by path.
 
 ## Harvest allocation (smart, all apps)
-- Shared/KevoRoom: this recipe in prompt/recipe library; interview-
-  to-build-plan in Ask onboarding; registry rule below.
+- Shared/KevoRoom: this gate in `kevoroom/prompting.py`; Ask
+  queue/assign interview path; registry rule above.
 - AnF: finished-thing + check for companion tasks; taste examples
   for voice/persona; short AGENTS.md, no architecture dumps.
 - AnFBooks: reading/voice taste examples (Kelvin ears = check);

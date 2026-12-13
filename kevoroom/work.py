@@ -475,7 +475,16 @@ def run_routine(room, actor, routine_id):
         return {"routine": r["name"], "asked": True,
                 "decision_id": d["decision_id"], "conversation_id": conv["id"],
                 "next_run": nxt}
-    task = room.create_task(owner, rm["id"], r["title"])
+    # Owner-created routine is the interview; provenance is the research.
+    task = room.create_task(owner, rm["id"], r["title"], gate={
+        "outcome": f"Routine {r['name']}: {r['title']}",
+        "check": "Task completes with evidence or UNVERIFIED, then "
+                 "independent verify before Done",
+        "research": [f"routine {r['name']!r} created by Kelvin in "
+                     f"room {rm['name']!r}"],
+        "interview": {"status": "clear",
+                      "note": "Kelvin created this routine himself"},
+        "examples": [f"previous runs of routine {r['name']!r}"]})
     conv = create_conversation(
         room, owner, rm["id"], f"Routine: {r['name']}",
         task_id=task["task_id"], participant_ids=[r["partner_id"]])
@@ -542,15 +551,23 @@ def _unique(matches, what, query):
             f"ambiguous: {len(matches)} {what}s match '{query}'; be specific")
     return matches[0]
 
-def ask_command(room, actor, command, confirm=False):
+def ask_command(room, actor, command, confirm=False, gate=None):
     """Owner commands over room state. Consequential verbs preview first
     and only act with confirm=true; ambiguous targets are refused.
-    No model answers are faked: summary is computed from state."""
+    No model answers are faked: summary is computed from state.
+    Prompt Pyramid forever gate: assign/queue start building, so an
+    ungated task needs a validated gate spec (gate=...) first; without
+    one Ask returns the interview checklist and changes nothing."""
     owner = room._require_owner(actor)
     _ensure(room)
     if not isinstance(command, str) or not command.strip() or len(command) > 300:
         raise ValueError("command required (max 300 chars)")
     _scan(command)
+    from .prompting import gate_checklist, validate_prompt_text
+    validate_prompt_text(command, "ask command")
+    if gate is not None:
+        from .prompting import validate_gate
+        _scan(json.dumps(validate_gate(gate)))
     text = command.strip()
     low = text.lower()
     verb, _, rest = low.partition(" ")
@@ -598,6 +615,37 @@ def ask_command(room, actor, command, confirm=False):
         room.decide(owner, d["id"], outcome)
         return {"action": verb, "done": True, "decision_id": d["id"],
                 "preview": f"{outcome}: {d['question']}"}
+    if verb == "queue":
+        rows = [dict(r) for r in room.db.execute(
+            "SELECT t.* FROM tasks t JOIN rooms rm ON rm.id=t.room_id "
+            "WHERE rm.visibility NOT LIKE 'public%' "
+            "AND t.status IN ('Proposed','Queued','Blocked')")]
+        t = _unique([x for x in rows if rest and rest in x["title"].lower()],
+                    "queueable task", rest)
+        if (t.get("prompt_gate") or "").strip() and t["status"] == "Queued":
+            return {"action": "queue", "done": True, "task_id": t["id"],
+                    "preview": f"'{t['title']}' already queued, gate passed"}
+        if gate is None and not (t.get("prompt_gate") or "").strip():
+            return {"action": "queue", "needs_gate": True,
+                    "task_id": t["id"],
+                    "preview": f"Interview first: '{t['title']}' has no "
+                               "Prompt Pyramid gate yet",
+                    **gate_checklist()}
+        if not confirm:
+            return {"action": "queue", "needs_confirm": True,
+                    "preview": f"Queue '{t['title']}' with Prompt Pyramid gate",
+                    "task_id": t["id"]}
+        if gate is not None:
+            room.attach_prompt_gate(owner, t["id"], gate)
+        room.db.execute(
+            "UPDATE tasks SET status='Queued',owner_id=NULL,"
+            "lease_expires=0,updated=? WHERE id=? AND status IN "
+            "('Proposed','Blocked')", (_now(), t["id"]))
+        room.db.commit()
+        out = {"status": "Queued"}
+        return {"action": "queue", "done": True, "task_id": t["id"],
+                "status": out["status"],
+                "preview": f"Queued '{t['title']}' (gate passed)"}
     if verb == "assign":
         m = re.match(r"^(.+?)\s+to\s+(\S+)$", rest)
         if not m:
@@ -619,10 +667,20 @@ def ask_command(room, actor, command, confirm=False):
         if t["status"] in ("Claimed", "In flight") and t["lease_expires"] > _now() \
                 and t["owner_id"] != agent["id"]:
             raise PermissionError("task is claimed with a live lease; not stealing it")
+        ungated = not (t.get("prompt_gate") or "").strip()
+        if ungated and gate is None:
+            return {"action": "assign", "needs_gate": True,
+                    "task_id": t["id"],
+                    "preview": f"Interview first: '{t['title']}' has no "
+                               "Prompt Pyramid gate; not assigned",
+                    **gate_checklist()}
         if not confirm:
             return {"action": "assign", "needs_confirm": True,
                     "preview": f"Assign '{t['title']}' to {agent['name']}",
                     "task_id": t["id"]}
+        if ungated:
+            room.attach_prompt_gate(owner, t["id"], gate)
+            t = room._task(t["id"])
         cur = room.db.execute(
             "UPDATE tasks SET owner_id=?,status='Claimed',lease_expires=?,updated=? "
             "WHERE id=? AND status=? AND owner_id IS ?",
@@ -653,4 +711,5 @@ def ask_command(room, actor, command, confirm=False):
                            "delivered on their next check-in (UNVERIFIED until then)"}
     raise ValueError(
         "commands: summarise waiting · switch <interface> · open <text> · "
-        "approve/reject <decision> · assign <task> to <partner> · nudge <partner>")
+        "approve/reject <decision> · queue <task> (gate) · "
+        "assign <task> to <partner> (gate) · nudge <partner>")

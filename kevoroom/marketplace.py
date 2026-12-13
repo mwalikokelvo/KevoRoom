@@ -153,9 +153,13 @@ def _validate_payload(kind, payload):
                          f"{sorted(PAYLOAD_FIELDS[kind])}")
     if kind == "skill":
         _text(payload.get("instructions"), "payload.instructions", 8000)
+        from .prompting import validate_prompt_text
+        validate_prompt_text(payload["instructions"], "payload.instructions")
     elif kind == "bot_role":
         _text(payload.get("role"), "payload.role", 120)
         _text(payload.get("prompt"), "payload.prompt", 8000)
+        from .prompting import validate_prompt_text
+        validate_prompt_text(payload["prompt"], "payload.prompt")
         if "lane" in payload:
             _text(payload["lane"], "payload.lane", 120)
     elif kind == "room_template":

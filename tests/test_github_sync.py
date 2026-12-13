@@ -2,6 +2,7 @@ import unittest
 from kevoroom.core import Room
 from kevoroom.github_sync import parse_coordination
 from kevoroom.server import dispatch
+from kevoroom.prompting import GATE_TEMPLATE as GATE
 
 MD = """# COORDINATION
 ## Queued (full-in, phased)
@@ -56,6 +57,10 @@ class GitHubSyncTest(unittest.TestCase):
         # Claimed local work is never overwritten by a re-import.
         t = [t for t in self.room.list_tasks(self.owner, self.rm)
              if t["title"].startswith("GitHub sync")][0]
+        # Imported tasks are ungated intake until the gate is attached.
+        with self.assertRaises(PermissionError):
+            self.room.claim_task(self.owner, t["id"])
+        self.room.attach_prompt_gate(self.owner, t["id"], GATE)
         self.room.claim_task(self.owner, t["id"])
         r = self.room.github_import_coordination(
             self.owner, self.rm, "o/r", MD.replace("## Queued", "## Done recently"))
@@ -64,7 +69,7 @@ class GitHubSyncTest(unittest.TestCase):
         self.assertTrue(self.room.github_conflicts(self.owner, self.rm))
 
     def test_duplicate_untracked_task_conflicts(self):
-        self.room.create_task(self.owner, self.rm, "Kelvin PWA.", repo="o/r")
+        self.room.create_task(self.owner, self.rm, "Kelvin PWA.", repo="o/r", gate=GATE)
         r = self.room.github_import_coordination(self.owner, self.rm, "o/r", MD)
         self.assertTrue(any("untracked" in c for c in r["conflicts"]))
 
@@ -182,7 +187,7 @@ class ReviewRegressionTest(unittest.TestCase):
                                   lambda repo: [("pull_request", pr_payload(), "z1")])
 
     def test_event_does_not_regress_claimed(self):
-        t = self.room.create_task(self.codex, self.rm, "Work #7", repo="mwalikokelvo/KevoRoom")
+        t = self.room.create_task(self.codex, self.rm, "Work #7", repo="mwalikokelvo/KevoRoom", gate=GATE)
         self.room.claim_task(self.codex, t["task_id"])
         self.room.github_event(self.codex, self.rm, "pull_request", pr_payload(), "c1")
         self.assertEqual(self.room._task(t["task_id"])["status"], "Claimed")
@@ -215,7 +220,7 @@ class Round2RegressionTest(unittest.TestCase):
         self.assertEqual(self.room.verify_task(self.owner, r["task_id"])["status"], "Done")
 
     def test_null_owner_link_and_done_alias_and_ref_scan(self):
-        t = self.room.create_task(self.codex, self.rm, "Work #7", repo="mwalikokelvo/KevoRoom")
+        t = self.room.create_task(self.codex, self.rm, "Work #7", repo="mwalikokelvo/KevoRoom", gate=GATE)
         r = self.room.github_event(self.codex, self.rm, "pull_request",
                                    pr_payload("closed", merged=True), "r2b")
         self.assertEqual(self.room._task(r["task_id"])["owner_id"], self.codex["id"])
@@ -231,8 +236,8 @@ class Round2RegressionTest(unittest.TestCase):
                                                  "## Queued\n- X\n", ref="ghp_" + "A" * 30)
 
     def test_ambiguous_and_evidence_boundary_and_check_create(self):
-        self.room.create_task(self.codex, self.rm, "A #7", repo="mwalikokelvo/KevoRoom")
-        self.room.create_task(self.codex, self.rm, "B #7", repo="mwalikokelvo/KevoRoom")
+        self.room.create_task(self.codex, self.rm, "A #7", repo="mwalikokelvo/KevoRoom", gate=GATE)
+        self.room.create_task(self.codex, self.rm, "B #7", repo="mwalikokelvo/KevoRoom", gate=GATE)
         r = self.room.github_event(self.codex, self.rm, "pull_request", pr_payload(), "r2c")
         self.assertIsNone(r["task_id"])
         self.assertTrue(self.room.github_conflicts(self.owner, self.rm))
@@ -252,7 +257,7 @@ class Round3RegressionTest(unittest.TestCase):
         grok = room.auth(room.register_agent("grok", "builder", ["read", "post", "claim", "verify"])["token"])
         rm = room.create_room(owner, "ops")["room_id"]
         for a in (codex, grok): room.add_member(owner, rm, a["id"])
-        t = room.create_task(codex, rm, "Work #7", repo="mwalikokelvo/KevoRoom")
+        t = room.create_task(codex, rm, "Work #7", repo="mwalikokelvo/KevoRoom", gate=GATE)
         room.claim_task(codex, t["task_id"])
         room.complete_task(codex, t["task_id"], evidence="real proof")
         fail = {"action": "completed", "repository": {"full_name": "mwalikokelvo/KevoRoom"},
@@ -264,7 +269,7 @@ class Round3RegressionTest(unittest.TestCase):
         self.assertEqual((task["status"], task["evidence"]), ("In review", "real proof"))
         self.assertTrue(room.github_conflicts(owner, rm))
         # Alphanumeric boundary: #7abc is not PR #7.
-        room.create_task(codex, rm, "Other #7abc", repo="o/r")
+        room.create_task(codex, rm, "Other #7abc", repo="o/r", gate=GATE)
         r = room.github_event(codex, rm, "pull_request",
                               {"action": "opened", "repository": {"full_name": "o/r"},
                                "pull_request": {"number": 7, "title": "x",
@@ -280,7 +285,7 @@ class Round4RegressionTest(unittest.TestCase):
         grok = room.auth(room.register_agent("grok", "builder", ["read", "post", "claim", "verify"])["token"])
         rm = room.create_room(owner, "ops")["room_id"]
         for a in (codex, grok): room.add_member(owner, rm, a["id"])
-        t = room.create_task(codex, rm, "Work #7", repo="mwalikokelvo/KevoRoom")
+        t = room.create_task(codex, rm, "Work #7", repo="mwalikokelvo/KevoRoom", gate=GATE)
         room.claim_task(codex, t["task_id"])
         room.complete_task(codex, t["task_id"], evidence="real proof")
         room.verify_task(owner, t["task_id"], approve=False)  # Blocked
