@@ -23,6 +23,14 @@ Template for every new task/PR:
     questions + Kelvin answers> · Examples: <1-3 real examples>
 
 ## Done recently
+- Email alias guard (Kelvin video Dec 13): audit found no email signup/
+  accounts in KevoRoom (owner-invited only, no anonymous signup, private
+  marketplace), AnF, AnFBooks or AnFSpanish — nothing to farm today.
+  Built ahead: `kevoroom/email_norm.py` normalize before DB check
+  (lowercase; gmail/googlemail strip dots+tag, canonical domain; others
+  strip +tag), optional email on register_agent stored normalized with
+  unique index, alias duplicate rejected. Phone OTP one-number-one-
+  account QUEUED only if money/bonus/referral ever added (no paid SMS).
 - Prompt Pyramid forever gate enforced (above): validator + task/
   Ask/registry-harvest/marketplace paths, PR template, AGENTS.md.
   Validator checks shape, not truth — research claims still need

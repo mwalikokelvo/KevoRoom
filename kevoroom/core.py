@@ -74,6 +74,8 @@ class Room:
         # Public-rooms columns (additive; legacy rows keep working).
         for table, col, ddl in (
                 ("agents", "kind", "ALTER TABLE agents ADD COLUMN kind TEXT DEFAULT 'ai'"),
+                ("agents", "email_norm",
+                 "ALTER TABLE agents ADD COLUMN email_norm TEXT DEFAULT ''"),
                 ("members", "role", "ALTER TABLE members ADD COLUMN role TEXT DEFAULT 'member'"),
                 ("members", "status", "ALTER TABLE members ADD COLUMN status TEXT DEFAULT 'active'"),
                 ("members", "muted_until", "ALTER TABLE members ADD COLUMN muted_until INTEGER DEFAULT 0"),
@@ -97,6 +99,9 @@ class Room:
                     self.db.execute(
                         "UPDATE messages SET moderation_status='pending' WHERE "
                         "room_id IN (SELECT id FROM rooms WHERE visibility LIKE 'public%')")
+        self.db.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_agents_email_norm "
+            "ON agents(email_norm) WHERE email_norm <> ''")
         try:
             self.db.execute(
                 "CREATE UNIQUE INDEX IF NOT EXISTS idx_msg_nonce ON messages"
@@ -168,7 +173,7 @@ class Room:
         return agent
 
     # -- identity / presence ---------------------------------------------
-    def register_agent(self, name, role="agent", capabilities=None, kind=None):
+    def register_agent(self, name, role="agent", capabilities=None, kind=None, email=None):
         if not isinstance(name, str) or not name.strip() or len(name) > 80:
             raise ValueError("agent name required (max 80 chars)")
         if not isinstance(role, str) or not role.strip() or len(role) > 40:
@@ -186,11 +191,19 @@ class Room:
             kind = "human" if role in ("owner", "human") else "ai"
         if kind not in ("human", "ai"):
             raise ValueError("kind must be human or ai (AI labelling)")
+        email_norm = ""
+        if email:
+            from .email_norm import normalize_email
+            email_norm = normalize_email(email)  # before DB check: alias-proof
+            if self.db.execute("SELECT 1 FROM agents WHERE email_norm=?",
+                               (email_norm,)).fetchone():
+                raise ValueError("email already registered (aliases count as one)")
         tok = secrets.token_urlsafe(32); aid = _id()
         self.db.execute("INSERT INTO agents(id,name,role,capabilities,token_hash,"
-                        "paused,revoked,last_heartbeat,created,kind) "
-                        "VALUES(?,?,?,?,?,0,0,0,?,?)",
-                        (aid, name, role, json.dumps(capabilities), _hash(tok), _now(), kind))
+                        "paused,revoked,last_heartbeat,created,kind,email_norm) "
+                        "VALUES(?,?,?,?,?,0,0,0,?,?,?)",
+                        (aid, name, role, json.dumps(capabilities), _hash(tok),
+                         _now(), kind, email_norm))
         self.db.commit(); self._audit(aid, "register", name)
         return {"agent_id": aid, "name": name, "role": role, "kind": kind, "token": tok}
     def auth(self, token):
