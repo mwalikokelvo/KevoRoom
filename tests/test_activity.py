@@ -29,6 +29,8 @@ class ActivityViewsTest(unittest.TestCase):
         self.assertEqual(out["repo_lanes"][0]["repo"], "AnF")
         working = self.room.ask(self.kelvin, "activity:working agent:codex")
         self.assertTrue(any(i["title"] == "Working task" for i in working["items"]))
+        self.assertTrue(any(i["kind"] == "agent" and i["title"] == "codex"
+                            and i["state"] == "working" for i in working["items"]))
         self.assertGreaterEqual(working["counts"]["blocked"], 1)
         with self.assertRaises(ValueError):
             parse_ask("activity:sleeping")

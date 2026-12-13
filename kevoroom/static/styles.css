@@ -106,8 +106,8 @@ label{display:block;font-weight:700;margin:.8rem 0 .3rem}
   display:grid;place-items:center;text-align:center;font-size:.72rem;line-height:1.05;color:var(--ink);
   background:radial-gradient(circle at 34% 28%,#134e4a,#0f766e 42%,#042f2e 78%);color:#fff;text-shadow:0 1px 3px #000;
   border:1px solid rgba(204,251,241,.75);box-shadow:0 0 28px rgba(45,212,191,.38)}
-.planet[data-state="Stale"],.planet[data-state="Offline"]{filter:saturate(.35);opacity:.72}
-.planet[data-state="Paused"],.planet[data-state="Revoked"]{filter:grayscale(.8);opacity:.62}
+.planet[data-state="Stale"],.planet[data-state="Offline"]{filter:saturate(.35)}
+.planet[data-state="Paused"],.planet[data-state="Revoked"]{filter:grayscale(.8)}
 .section-head{display:flex;justify-content:space-between;align-items:start;gap:1rem}
 .views{display:flex;flex-wrap:wrap;gap:.55rem}
 .view-chip{background:rgba(255,255,255,.06);color:var(--ink);border-color:var(--line);border-radius:999px}

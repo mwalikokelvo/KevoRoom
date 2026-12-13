@@ -997,7 +997,7 @@ class Room:
         counts["moderation"] = sum(queue["counts"].values())
         from .runner import runner_health_summary
         from .activity import activity_items, list_views
-        activity = activity_items(self, now)
+        activity = activity_items(self, now, actor)
         counts.update({f"activity_{state}": sum(1 for i in activity if i["state"] == state)
                        for state in ("waiting", "working", "blocked", "done")})
         return {"generated_at": now, "summary": summary, "counts": counts,

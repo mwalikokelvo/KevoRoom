@@ -134,6 +134,7 @@ function renderOrbit(presence) {
     b.setAttribute("aria-label", p.name + ", " + state + ". Show partner details.");
     b.addEventListener("click", () => {
       activeView = "partners"; askQuery = p.name.toLowerCase(); $("ask").value = p.name;
+      if (document.body.dataset.interface === "mission" || document.body.dataset.interface === "timeline") setInterface("orbit");
       renderViews(lastDashboard); applySearch(); scrollToId("presence-h");
     });
     box.append(b);
@@ -256,9 +257,12 @@ async function askRoom(raw, announce = true, scroll = true) {
     if (announce) setStatus("Showing " + document.getElementById(jumps[lower]).textContent + ".");
     return;
   }
+  const gen = generation;
   try {
     const out = await api("ask", {query: q});
+    if (gen !== generation) return;
     activeAsk = q;
+    if (["inbox","board"].includes(document.body.dataset.interface)) setInterface("mission");
     askQuery = "";
     renderViews(lastDashboard);
     renderActivity(out.items);
@@ -267,15 +271,18 @@ async function askRoom(raw, announce = true, scroll = true) {
     if (scroll) scrollToId("activity-h");
   } catch (e) { setStatus(e.message); }
 }
-async function load() {
+async function load(quiet = false) {
   if (loading) return;
   loading = true;
   try {
-    setStatus("Loading\u2026");
+    if (!quiet) setStatus("Loading\u2026");
     const midnight = new Date(); midnight.setHours(0, 0, 0, 0);
     const gen = generation;
     const d = await api("dashboard", {day_start: Math.floor(midnight.getTime() / 1000)});
     if (gen !== generation) return;  // forgotten/cleared while loading
+    const focused = document.activeElement;
+    const focusKey = focused && focused.id ? "#" + focused.id
+      : focused && focused.dataset && focused.dataset.view ? "view:" + focused.dataset.view : "";
     lastDashboard = d;
     $("summary").textContent = d.summary;
     renderCounts(d); renderOrbit(d.presence); renderViews(d); renderActivity(d.activity || []);
@@ -299,10 +306,13 @@ async function load() {
     applySearch();
     await loadRecipes(gen);
     await loadCatalogue(gen);
-    setStatus("Loaded " + new Date(d.generated_at * 1000).toLocaleTimeString() + ".");
+    if (!quiet) setStatus("Loaded " + new Date(d.generated_at * 1000).toLocaleTimeString() + ".");
     $("live-state").textContent = "Live \u00b7 updated " +
       new Date(d.generated_at * 1000).toLocaleTimeString() + " \u00b7 refreshes every 15s";
-  } catch (e) { clearDashboard(); setStatus(e.message); }
+  } catch (e) {
+    if (quiet && lastDashboard) setStatus("Live refresh failed; showing last good state.");
+    else { clearDashboard(); setStatus(e.message); }
+  }
   finally { loading = false; }
 }
 $("ask-form").addEventListener("submit", async (e) => {
@@ -318,7 +328,7 @@ $("new-view").addEventListener("click", async () => {
     return;
   }
   try {
-    const saved = await api("save_view", {name: query, query});
+    const saved = await api("save_view", {name: query.slice(0, 80), query});
     setStatus("Saved view: " + saved.name + ".");
     await load();
   } catch (e) { setStatus(e.message); }
@@ -327,7 +337,7 @@ setInterval(() => {
   document.querySelectorAll(".timeline-time[data-at]").forEach((node) => {
     node.textContent = timerLabel({at: Number(node.dataset.at)});
   });
-  if (!document.hidden && localStorage.getItem(tokenKey)) load();
+  if (!document.hidden && localStorage.getItem(tokenKey)) load(true);
 }, 15000);
 function setInterface(name) {
   document.body.dataset.interface = name;
