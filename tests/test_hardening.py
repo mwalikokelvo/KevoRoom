@@ -4,6 +4,7 @@ from kevoroom import Room
 from kevoroom.hardening import (RateLimiter, backup_database, restore_database,
                                 verify_backup, verify_github_signature)
 from kevoroom.server import dispatch, handle_github_webhook, start_scheduler
+from kevoroom.prompting import GATE_TEMPLATE as GATE
 
 class HardeningTest(unittest.TestCase):
     def setUp(self):
@@ -21,7 +22,7 @@ class HardeningTest(unittest.TestCase):
             self.r.add_member(self.owner, "ops", aid)
 
     def test_capability_enforcement_claim_verify(self):
-        t = self.r.create_task(self.owner, "ops", "Work")["task_id"]
+        t = self.r.create_task(self.owner, "ops", "Work", gate=GATE)["task_id"]
         with self.assertRaises(PermissionError):  # no claim cap
             self.r.claim_task(self.guest, t)
         with self.assertRaises(PermissionError):  # verify cap is not claim cap
@@ -32,7 +33,7 @@ class HardeningTest(unittest.TestCase):
             self.r.verify_task(self.guest, t)
         self.assertEqual(self.r.verify_task(self.kevo, t)["status"], "Done")
         # Owner bypass remains (Kelvin can claim/verify).
-        t2 = self.r.create_task(self.owner, "ops", "Owner work")["task_id"]
+        t2 = self.r.create_task(self.owner, "ops", "Owner work", gate=GATE)["task_id"]
         self.assertTrue(self.r.claim_task(self.owner, t2)["ok"])
 
     def test_unknown_capability_rejected(self):
@@ -43,7 +44,7 @@ class HardeningTest(unittest.TestCase):
 
     def test_paused_inbox_presence_and_reads_gated(self):
         self.r.post_message(self.owner, "ops", "@codex look")
-        self.r.create_task(self.owner, "ops", "Queued")
+        self.r.create_task(self.owner, "ops", "Queued", gate=GATE)
         self.r.set_pause(self.owner, "agent", self.codex_id, True)
         inbox = self.r.inbox(self.codex)
         self.assertEqual(inbox, {"mentions": [], "decisions": [], "queued_tasks": [], "notifications": []})
@@ -71,7 +72,7 @@ class HardeningTest(unittest.TestCase):
             room = Room(str(src))
             o = room.register_agent("kelvin", "owner"); owner = room.auth(o["token"])
             room.create_room(owner, "ops")
-            room.create_task(owner, "ops", "Survive restore")
+            room.create_task(owner, "ops", "Survive restore", gate=GATE)
             backup = d / "backup.db"
             manifest = backup_database(src, backup)
             self.assertEqual(manifest["integrity"], "ok")

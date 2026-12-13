@@ -2,6 +2,7 @@ import time, unittest
 from kevoroom import Room
 from kevoroom.adapters import PARTNERS, adapter_template, all_templates, negotiate
 from kevoroom.server import dispatch
+from kevoroom.prompting import GATE_TEMPLATE as GATE
 
 class AdapterContractTest(unittest.TestCase):
     def setUp(self):
@@ -62,7 +63,7 @@ class AdapterContractTest(unittest.TestCase):
 
     def test_digest_from_room_state_and_permission(self):
         codex, _ = self.agents["codex"]; grok, _ = self.agents["grok"]
-        t = self.r.create_task(self.kelvin, "ops", "Ship adapters")
+        t = self.r.create_task(self.kelvin, "ops", "Ship adapters", gate=GATE)
         self.r.claim_task(codex, t["task_id"])
         self.r.complete_task(codex, t["task_id"], evidence="tests green")
         self.r.request_decision(codex, "ops", "Release?", "Not yet")
@@ -117,7 +118,7 @@ class AdapterContractTest(unittest.TestCase):
         self.r.set_pause(self.kelvin, "agent", grok["id"], False)
         # digest does not leak rooms the agent is not in
         self.r.create_room(self.kelvin, "private-kelvin")
-        self.r.create_task(self.kelvin, "private-kelvin", "secret plan")
+        self.r.create_task(self.kelvin, "private-kelvin", "secret plan", gate=GATE)
         d = self.r.digest(grok)
         self.assertNotIn("secret plan", str(d))
         self.assertIn("secret plan", str(self.r.digest(self.kelvin)))

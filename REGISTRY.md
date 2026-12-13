@@ -11,14 +11,14 @@ anything previously found when a good use appears elsewhere.
 - `registry_add` — idempotent upsert by capability. Fields: capability,
   source, status (`learned|queued|built|proven|failed|rejected`),
   evidence, allocation (`AnF|AnFBooks|AnFSpanish|KevoRoom|shared`),
-  reuse_candidates, next_action, owner. Evidence is mandatory for
+  reuse_candidates, next_action, owner, gate. Prompt Pyramid forever gate: `queued`/`built` require a validated gate spec (outcome/check/research/interview/examples, stored on the entry); `learned` is intake. Evidence is mandatory for
   proven/failed/rejected; not-yet-device-proven work says UNVERIFIED in
   the evidence text. Secret scanner applies.
 - `registry_list` — filter by status/app/query, with counts.
-- `registry_update` — status/evidence/allocation/next_action/owner.
+- `registry_update` — status/evidence/allocation/next_action/owner/gate.
 - `harvest_check` — after a study/PR: candidates are registered as
   `learned` with a per-app verdict owed, near-duplicates flagged instead
-  of duplicated. Reject with evidence, never silently skip.
+  of duplicated; queued/built candidates need their gate in the candidate (batch pre-validated atomically). Reject with evidence, never silently skip.
 - `registry_audit` — weekly audit: stranded learned, stale queued,
   missing next_action, duplicates, failures, rejected, counts by
   status/app.

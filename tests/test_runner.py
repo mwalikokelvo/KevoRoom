@@ -5,6 +5,7 @@ from kevoroom.runner import (LocalFileLock, PinggyFallbackTransport, RoomClient,
                              RunnerState, SandboxExecutor, StableRelayTransport,
                              WorktreeManager)
 from kevoroom.server import TOOLS, dispatch
+from kevoroom.prompting import GATE_TEMPLATE as GATE
 
 FP = "SHA256:" + "A" * 43
 
@@ -59,7 +60,7 @@ class RunnerServer(unittest.TestCase):
         self.r.runner_set_paused(self.kelvin, self.runner_id, True)
         h = self.r.runner_heartbeat(self.runner, "online")  # heartbeat still allowed
         self.assertEqual(h["health"], "paused"); self.assertTrue(h["paused"])
-        t = self.r.create_task(self.kelvin, "ops", "Paused work", repo="KevoRoom")
+        t = self.r.create_task(self.kelvin, "ops", "Paused work", repo="KevoRoom", gate=GATE)
         with self.assertRaises(PermissionError):
             self.r.runner_claim(self.runner, t["task_id"])
         self.r.runner_set_paused(self.kelvin, self.runner_id, False)
@@ -72,10 +73,10 @@ class RunnerServer(unittest.TestCase):
         self.assertEqual(self.r.runner_list(self.kelvin)[0]["health"], "revoked")
 
     def test_claim_manifest_repo_allowlist_and_run_lifecycle(self):
-        bad = self.r.create_task(self.kelvin, "ops", "Other repo", repo="AnF")
+        bad = self.r.create_task(self.kelvin, "ops", "Other repo", repo="AnF", gate=GATE)
         with self.assertRaises(PermissionError):
             self.r.runner_claim(self.runner, bad["task_id"])
-        t = self.r.create_task(self.kelvin, "ops", "Fix the thing!", repo="KevoRoom")
+        t = self.r.create_task(self.kelvin, "ops", "Fix the thing!", repo="KevoRoom", gate=GATE)
         claim = self.r.runner_claim(self.runner, t["task_id"])
         m = claim["manifest"]
         self.assertTrue(m["branch"].startswith("kevo/")); self.assertFalse(m["shell"])
@@ -103,8 +104,8 @@ class RunnerServer(unittest.TestCase):
             self.assertIn(expected, actions)
 
     def test_file_locks_conflict_overlap_and_release(self):
-        t1 = self.r.create_task(self.kelvin, "ops", "One", repo="KevoRoom")
-        t2 = self.r.create_task(self.kelvin, "ops", "Two", repo="KevoRoom")
+        t1 = self.r.create_task(self.kelvin, "ops", "One", repo="KevoRoom", gate=GATE)
+        t2 = self.r.create_task(self.kelvin, "ops", "Two", repo="KevoRoom", gate=GATE)
         self.r.runner_claim(self.runner, t1["task_id"])
         self.r.runner_claim(self.runner2, t2["task_id"])
         self.r.runner_acquire_locks(self.runner, t1["task_id"], ["kevoroom/core.py"])
@@ -227,12 +228,12 @@ class RunnerReviewFixes(unittest.TestCase):
                                    ["mwalikokelvo/KevoRoom"], ["git_status"])
 
     def test_generic_claim_cannot_bypass_allowlist_or_pause(self):
-        t = self.r.create_task(self.kelvin, "ops", "Other", repo="AnF")
+        t = self.r.create_task(self.kelvin, "ops", "Other", repo="AnF", gate=GATE)
         self.r.claim_task(self.runner, t["task_id"])  # generic claim succeeds...
         with self.assertRaises(PermissionError):  # ...but run start re-checks repo
             self.r.runner_start_run(self.runner, t["task_id"], "git_status")
         self.r.runner_set_paused(self.kelvin, self.runner_id, True)
-        t2 = self.r.create_task(self.kelvin, "ops", "Paused", repo="KevoRoom")
+        t2 = self.r.create_task(self.kelvin, "ops", "Paused", repo="KevoRoom", gate=GATE)
         with self.assertRaises(PermissionError):  # runner pause blocks generic claim
             self.r.claim_task(self.runner, t2["task_id"])
         with self.assertRaises(PermissionError):  # and generic completion
@@ -243,8 +244,8 @@ class RunnerReviewFixes(unittest.TestCase):
         self.assertTrue(self.r.runner_list(self.kelvin)[0]["paused"])
 
     def test_lock_namespace_canonical(self):
-        t1 = self.r.create_task(self.kelvin, "ops", "One", repo="KevoRoom")
-        t2 = self.r.create_task(self.kelvin, "ops", "Two", repo="mwalikokelvo/KevoRoom")
+        t1 = self.r.create_task(self.kelvin, "ops", "One", repo="KevoRoom", gate=GATE)
+        t2 = self.r.create_task(self.kelvin, "ops", "Two", repo="mwalikokelvo/KevoRoom", gate=GATE)
         self.r.runner_claim(self.runner, t1["task_id"])
         self.r.runner_claim(self.runner2, t2["task_id"])
         self.r.runner_acquire_locks(self.runner, t1["task_id"], ["KevoRoom/Core.py"])
@@ -254,7 +255,7 @@ class RunnerReviewFixes(unittest.TestCase):
             self.r.runner_acquire_locks(self.runner, t1["task_id"], ["sub/.git/config"])
 
     def test_generic_revoke_cleans_runner_state(self):
-        t = self.r.create_task(self.kelvin, "ops", "Work", repo="KevoRoom")
+        t = self.r.create_task(self.kelvin, "ops", "Work", repo="KevoRoom", gate=GATE)
         self.r.runner_claim(self.runner, t["task_id"])
         self.r.runner_acquire_locks(self.runner, t["task_id"], ["a.py"])
         self.r.runner_start_run(self.runner, t["task_id"], "git_status")
@@ -290,7 +291,7 @@ class RunnerBlockerFixes(unittest.TestCase):
                                ["KevoRoom"], ["git_status"])
 
     def test_unpause_and_global_pause_never_allow_completed(self):
-        t = self.r.create_task(self.kelvin, "ops", "Work", repo="KevoRoom")
+        t = self.r.create_task(self.kelvin, "ops", "Work", repo="KevoRoom", gate=GATE)
         self.r.runner_claim(self.runner, t["task_id"])
         run = self.r.runner_start_run(self.runner, t["task_id"], "git_status")
         self.r.runner_set_paused(self.kelvin, self.runner_id, True)
@@ -299,7 +300,7 @@ class RunnerBlockerFixes(unittest.TestCase):
             self.r.runner_finish_run(self.runner, run["run_id"], "completed", 0)
         self.assertEqual(self.r.runner_finish_run(
             self.runner, run["run_id"], "aborted", -1)["status"], "aborted")
-        t2 = self.r.create_task(self.kelvin, "ops", "Work2", repo="KevoRoom")
+        t2 = self.r.create_task(self.kelvin, "ops", "Work2", repo="KevoRoom", gate=GATE)
         self.r.runner_claim(self.runner, t2["task_id"])
         run2 = self.r.runner_start_run(self.runner, t2["task_id"], "git_status")
         self.r.set_pause(self.kelvin, "global", None, True)

@@ -5,6 +5,7 @@ from kevoroom.activity import parse_ask
 from kevoroom.core import Room
 from kevoroom.server import dispatch
 from kevoroom.work import INTERFACES
+from kevoroom.prompting import GATE_TEMPLATE as GATE
 
 
 class WorkObjectsTest(unittest.TestCase):
@@ -20,7 +21,7 @@ class WorkObjectsTest(unittest.TestCase):
         self.room.create_room(self.kelvin, "ops")
         self.room.add_member(self.kelvin, "ops", self.bot["agent_id"])
         self.task = self.room.create_task(
-            self.codex, "ops", "Build the thing", "KevoRoom")["task_id"]
+            self.codex, "ops", "Build the thing", "KevoRoom", gate=GATE)["task_id"]
         self.room.claim_task(self.codex, self.task)
         self.decision = self.room.request_decision(
             self.codex, "ops", "Ship the thing?", "Yes")["decision_id"]
@@ -114,13 +115,13 @@ class WorkObjectsTest(unittest.TestCase):
             self.kelvin, "approve ship the thing", confirm=True)
         self.assertTrue(done["done"])
         # Ambiguous assign refused; unique assign works with confirm.
-        self.room.create_task(self.codex, "ops", "Sweep alpha", "AnF")
-        self.room.create_task(self.codex, "ops", "Sweep beta", "AnF")
+        self.room.create_task(self.codex, "ops", "Sweep alpha", "AnF", gate=GATE)
+        self.room.create_task(self.codex, "ops", "Sweep beta", "AnF", gate=GATE)
         with self.assertRaises(ValueError):
             self.room.ask_command(self.kelvin, "assign sweep to codex",
-                                  confirm=True)
+                                  confirm=True, gate=GATE)
         out = self.room.ask_command(
-            self.kelvin, "assign sweep alpha to codex", confirm=True)
+            self.kelvin, "assign sweep alpha to codex", confirm=True, gate=GATE)
         self.assertTrue(out["done"])
         nudge = self.room.ask_command(self.kelvin, "nudge codex", confirm=True)
         self.assertIn("UNVERIFIED", nudge["preview"])

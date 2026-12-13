@@ -6,6 +6,7 @@ from pathlib import Path
 
 from kevoroom.core import Room
 from kevoroom.server import dispatch
+from kevoroom.prompting import GATE_TEMPLATE as GATE
 
 
 def git(path, *args):
@@ -109,7 +110,7 @@ class GitReadTest(unittest.TestCase):
 
     def test_board_pin_snooze_seats_integrations_issue_lane(self):
         task = self.room.create_task(self.codex, "ops", "Board task",
-                                     "Demo")["task_id"]
+                                     "Demo", gate=GATE)["task_id"]
         conv = self.room.create_conversation(
             self.codex, "ops", "Board thread", task_id=task)
         # Issue ingestion -> lane + queued task, UNVERIFIED labelled.

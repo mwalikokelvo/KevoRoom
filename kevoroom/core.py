@@ -60,6 +60,12 @@ class Room:
             self.db.execute("ALTER TABLE rooms ADD COLUMN key_version INTEGER DEFAULT 0")
         if "key_pending" not in cols:
             self.db.execute("ALTER TABLE rooms ADD COLUMN key_pending INTEGER DEFAULT 0")
+        # Prompt Pyramid forever gate (PROMPTING.md): tasks carry their
+        # validated gate spec as JSON; '' = gate missing, not buildable.
+        task_cols = {r[1] for r in self.db.execute("PRAGMA table_info(tasks)")}
+        if "prompt_gate" not in task_cols:
+            self.db.execute(
+                "ALTER TABLE tasks ADD COLUMN prompt_gate TEXT DEFAULT ''")
         # Legacy rooms could be public+E2EE; E2EE is never public, and a
         # room with no key version still needs client key setup.
         self.db.execute("UPDATE rooms SET visibility='private' WHERE e2ee=1 "
@@ -676,18 +682,74 @@ class Room:
                            "time, size) remains visible to the server.")}
 
     # -- tasks / claims ------------------------------------------------------
-    def create_task(self, actor, room_id, title, repo="", status="Queued"):
+    def validate_prompt_gate(self, actor, gate):
+        """Dry-run the Prompt Pyramid gate for a draft spec (no writes)."""
+        self._require_active(actor)
+        from .prompting import validate_gate
+        normalized = validate_gate(gate)
+        _scan(json.dumps(normalized))
+        return {"ok": True, "prompt_gate": normalized}
+
+    def create_task(self, actor, room_id, title, repo="", status="Queued",
+                    gate=None):
         with self.lock:
-            return self._create_task(actor, room_id, title, repo, status)
-    def _create_task(self, actor, room_id, title, repo="", status="Queued"):
+            return self._create_task(actor, room_id, title, repo, status, gate)
+    def _create_task(self, actor, room_id, title, repo="", status="Queued",
+                     gate=None):
         room = self._room(room_id); self._require_not_public(room, "tasks")
         self._require_active(actor, room); self._require_member(actor, room, write=True)
         _scan(title, repo)
+        if not isinstance(title, str) or not title.strip() or len(title) > 300:
+            raise ValueError("task title required (max 300 chars)")
+        from .prompting import gate_checklist, validate_gate, validate_prompt_text
+        validate_prompt_text(title, "task title")
         if status not in ("Proposed", "Queued"): raise ValueError("new tasks start Proposed or Queued")
+        # Forever gate: Queued means buildable, so it needs a validated
+        # Prompt Pyramid spec. Without one the task is intake only
+        # (Proposed) until attach_prompt_gate completes the interview.
+        prompt_gate = ""
+        if gate is not None:
+            prompt_gate = json.dumps(validate_gate(gate, title))
+            _scan(prompt_gate)
+        elif status == "Queued":
+            status = "Proposed"
         tid = _id()
-        self.db.execute("INSERT INTO tasks VALUES(?,?,?,?,?,NULL,0,NULL,NULL,?,?)",
-                        (tid, room["id"], title, repo, status, _now(), _now())); self.db.commit()
-        self._audit(actor["id"], "create_task", title); return {"task_id": tid, "status": status}
+        self.db.execute(
+            "INSERT INTO tasks(id,room_id,title,repo,status,owner_id,"
+            "lease_expires,evidence,verifier_id,created,updated,prompt_gate) "
+            "VALUES(?,?,?,?,?,NULL,0,NULL,NULL,?,?,?)",
+            (tid, room["id"], title, repo, status, _now(), _now(), prompt_gate))
+        self.db.commit()
+        self._audit(actor["id"], "create_task", title)
+        out = {"task_id": tid, "status": status,
+               "prompt_gate": "passed" if prompt_gate else "missing"}
+        if not prompt_gate:
+            out.update(gate_checklist())
+        return out
+
+    def attach_prompt_gate(self, actor, task_id, gate):
+        """Complete the gate for an intake task; Proposed -> Queued."""
+        with self.lock:
+            t = self._task(task_id); room = self._room(t["room_id"])
+            self._require_not_public(room, "tasks")
+            self._require_active(actor, room)
+            self._require_member(actor, room, write=True)
+            if t["status"] in ("Done", "Verified", "Rejected", "In review"):
+                raise ValueError("task is already in review/terminal; gate is moot")
+            from .prompting import validate_gate
+            normalized = validate_gate(gate, t["title"])
+            _scan(json.dumps(normalized))
+            status = "Queued" if t["status"] == "Proposed" else t["status"]
+            cur = self.db.execute(
+                "UPDATE tasks SET prompt_gate=?,status=?,updated=? WHERE id=? "
+                "AND status=?",
+                (json.dumps(normalized), status, _now(), task_id, t["status"]))
+            self.db.commit()
+            if cur.rowcount != 1:
+                raise ValueError("task state changed; gate not attached")
+            self._audit(actor["id"], "attach_prompt_gate", t["title"])
+            return {"task_id": task_id, "status": status,
+                    "prompt_gate": "passed", "gate": normalized}
     def _task(self, task_id):
         r = self.db.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone()
         if not r: raise ValueError("unknown task")
@@ -701,10 +763,21 @@ class Room:
         self._require_not_public(room, "task claims")
         self._require_active(actor, room); self._require_member(actor, room, write=True)
         self._require_capability(actor, "claim")
+        # Forever gate: building starts at claim, so an ungated task is
+        # intake only. The current owner may renew their own live claim
+        # on a pre-gate task; everyone else attaches the gate first.
+        own_live = t["owner_id"] == actor["id"] \
+            and t["status"] in ("Claimed", "In flight") \
+            and t["lease_expires"] > _now()
+        if not (t.get("prompt_gate") or "").strip() and not own_live:
+            raise PermissionError(
+                "prompt gate missing: outcome + pass/fail check + research "
+                "evidence + interview + real examples required before "
+                "building; attach_prompt_gate first (PROMPTING.md)")
         with self.lock:
             cur = self.db.execute(
                 "UPDATE tasks SET owner_id=?,status='Claimed',lease_expires=?,updated=? WHERE id=? AND "
-                "(status IN ('Proposed','Queued','Blocked') OR (owner_id=? AND status IN ('Claimed','In flight')) OR "
+                "(status IN ('Queued','Blocked') OR (owner_id=? AND status IN ('Claimed','In flight')) OR "
                 " (status IN ('Claimed','In flight') AND lease_expires<=?))",
                 (actor["id"], _now() + lease_minutes * 60, _now(), task_id, actor["id"], _now()))
             self.db.commit()
@@ -787,7 +860,16 @@ class Room:
                                    "AND (rm.paused=0 OR ?) "
                                    "ORDER BY t.created",
                                    (actor["id"], 1 if fresh["role"] == "owner" else 0))
-        return [dict(r) for r in rows]
+        out = []
+        for r in rows:
+            d = dict(r)
+            try:
+                d["prompt_gate"] = json.loads(d["prompt_gate"]) \
+                    if (d.get("prompt_gate") or "").strip() else None
+            except (TypeError, ValueError):
+                d["prompt_gate"] = None
+            out.append(d)
+        return out
 
     # -- decisions -----------------------------------------------------------
     def request_decision(self, actor, room_id, question, recommendation="", options=None, approver_id=None):
@@ -798,6 +880,9 @@ class Room:
         room = self._room(room_id); self._require_not_public(room, "decisions")
         self._require_active(actor, room); self._require_member(actor, room, write=True)
         _scan(question, recommendation, json.dumps(options or []))
+        from .prompting import validate_prompt_text
+        validate_prompt_text(str(question or ""), "decision question")
+        validate_prompt_text(str(recommendation or ""), "recommendation")
         o = self.db.execute("SELECT id FROM agents WHERE role='owner' ORDER BY created LIMIT 1").fetchone()
         if not o: raise ValueError("no owner to approve")
         approver_id = o[0]  # requester can never choose/self-assign the approver
@@ -1113,9 +1198,9 @@ class Room:
     def mark_notification_read(self, actor, notification_id=None):
         from .work import mark_notification_read
         with self.lock: return mark_notification_read(self, actor, notification_id)
-    def ask_command(self, actor, command, confirm=False):
+    def ask_command(self, actor, command, confirm=False, gate=None):
         from .work import ask_command
-        with self.lock: return ask_command(self, actor, command, confirm)
+        with self.lock: return ask_command(self, actor, command, confirm, gate)
 
     # -- git read-only side (see gitread.py; never writes a repo) ----------
     def git_register_repo(self, actor, name, path, github="", never_merge=None):
@@ -1421,20 +1506,21 @@ class Room:
     # -- capability registry + harvest loop (see registry.py) -------------
     def registry_add(self, actor, capability, source="", status="learned",
                      evidence="", allocation=None, reuse_candidates=None,
-                     next_action="", owner=""):
+                     next_action="", owner="", gate=None):
         from .registry import registry_add
         with self.lock:
             return registry_add(self, actor, capability, source, status, evidence,
-                                allocation, reuse_candidates, next_action, owner)
+                                allocation, reuse_candidates, next_action, owner,
+                                gate)
     def registry_list(self, actor, status=None, app=None, query=""):
         from .registry import registry_list
         with self.lock: return registry_list(self, actor, status, app, query)
     def registry_update(self, actor, capability, status=None, evidence=None,
-                        allocation=None, next_action=None, owner=None):
+                        allocation=None, next_action=None, owner=None, gate=None):
         from .registry import registry_update
         with self.lock:
             return registry_update(self, actor, capability, status, evidence,
-                                   allocation, next_action, owner)
+                                   allocation, next_action, owner, gate)
     def harvest_check(self, actor, source, candidates):
         from .registry import harvest_check
         with self.lock: return harvest_check(self, actor, source, candidates)

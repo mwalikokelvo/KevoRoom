@@ -257,15 +257,29 @@ def _act(room, actor, r, ctx):
     rm = room._room(r["room_id"]); ac = json.loads(r["action_config"])
     title = _render(ac["title"], ctx, r, rm["name"]); _scan(title)
     if r["action"] == "queue_task":
-        return room.create_task(actor, rm["id"], title, ac.get("repo", ""), "Queued")
+        # Owner-approved recipe is the interview; trigger state is research.
+        return room.create_task(actor, rm["id"], title, ac.get("repo", ""),
+                                "Queued", gate={
+            "outcome": f"Automation {r['name']}: {title}"[:300],
+            "check": "Task completes with evidence or UNVERIFIED, then "
+                     "independent verify before Done",
+            "research": [f"automation recipe {r['name']!r} trigger "
+                         f"{r['trigger']!r} fired on current room state"],
+            "interview": {"status": "clear",
+                          "note": "Kelvin approved this automation recipe"},
+            "examples": [f"recipe {r['name']!r} action queue_task"]})
     if r["action"] == "post_digest":
         body = f"{title}\n{room.digest(actor)['summary']}"
         return room.post_message(actor, rm["id"], body, "digest")
     # notify_needs_kelvin: a Needs Kelvin task Kelvin sees on the PWA home.
     room._require_active(actor, rm); room._require_member(actor, rm, write=True)
     tid = _id()
-    room.db.execute("INSERT INTO tasks VALUES(?,?,?,?,?,NULL,0,NULL,NULL,?,?)",
-                    (tid, rm["id"], title, ac.get("repo", ""), "Needs Kelvin", _now(), _now()))
+    room.db.execute(
+        "INSERT INTO tasks(id,room_id,title,repo,status,owner_id,"
+        "lease_expires,evidence,verifier_id,created,updated,prompt_gate) "
+        "VALUES(?,?,?,?,?,NULL,0,NULL,NULL,?,?,'')",
+        (tid, rm["id"], title, ac.get("repo", ""), "Needs Kelvin",
+         _now(), _now()))
     room.db.commit(); return {"task_id": tid, "status": "Needs Kelvin"}
 
 def _run_recipe(room, actor, r, dry_run=False):

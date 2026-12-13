@@ -172,7 +172,7 @@ def import_coordination(room, actor, room_id, repo, markdown, ref="main"):
         # Sync input is caller-supplied: cap at In review, label UNVERIFIED,
         # importer is builder-of-record so another agent must verify Done.
         capped = "In review" if status == "Done" else status
-        room.db.execute("INSERT INTO tasks VALUES(?,?,?,?,?,?,0,?,?,?,?)",
+        room.db.execute("INSERT INTO tasks(id,room_id,title,repo,status,owner_id,lease_expires,evidence,verifier_id,created,updated,prompt_gate) VALUES(?,?,?,?,?,?,0,?,?,?,?,'')",
                         (tid, rm["id"], title, repo, capped, actor["id"],
                          f"UNVERIFIED import: {provenance}#{item['section'].replace(' ', '-')}",
                          None, _now(), _now()))
@@ -204,7 +204,7 @@ def _link_pr_task(room, actor, rm, repo, number, title, url, create_status="In r
         tid = row["id"]
     else:
         tid = _id()
-        room.db.execute("INSERT INTO tasks VALUES(?,?,?,?,?,?,0,?,?,?,?)",
+        room.db.execute("INSERT INTO tasks(id,room_id,title,repo,status,owner_id,lease_expires,evidence,verifier_id,created,updated,prompt_gate) VALUES(?,?,?,?,?,?,0,?,?,?,?,'')",
                         (tid, rm["id"], f"PR #{number}: {title}"[:500], repo, create_status,
                          actor["id"], f"UNVERIFIED sync: {url}", None, _now(), _now()))
     room.db.execute("INSERT OR REPLACE INTO sync_items VALUES(?,?,?,?,?,NULL,?,?,?,?,?)",
@@ -368,7 +368,7 @@ def handle_github_event(room, actor, room_id, event_type, payload, delivery_id, 
         else:
             task_id = _id()
             room.db.execute(
-                "INSERT INTO tasks VALUES(?,?,?,?,?,?,0,?,?,?,?)",
+                "INSERT INTO tasks(id,room_id,title,repo,status,owner_id,lease_expires,evidence,verifier_id,created,updated,prompt_gate) VALUES(?,?,?,?,?,?,0,?,?,?,?,'')",
                 (task_id, rm["id"], f"Issue #{number}: {title}"[:500], repo,
                  status, actor["id"], f"UNVERIFIED sync: {url}", None,
                  _now(), _now()))

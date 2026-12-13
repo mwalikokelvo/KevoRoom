@@ -56,7 +56,8 @@ TOOLS = ["whoami", "inbox", "post", "claim_task", "heartbeat_claim", "release_cl
          "runner_revoke", "runner_attest_transport", "runner_claim", "runner_acquire_locks",
          "runner_release_locks", "runner_start_run", "runner_run_heartbeat",
          "runner_finish_run", "registry_add", "registry_list", "registry_update",
-         "harvest_check", "registry_audit", "add_rule", "list_rules"]
+         "harvest_check", "registry_audit", "add_rule", "list_rules",
+         "attach_prompt_gate", "validate_prompt_gate"]
 
 E2EE_READ_METHODS = {"messages", "inbox", "list_devices", "room_key_wraps",
                      "e2ee_status", "export", "presence"}
@@ -98,7 +99,9 @@ def _dispatch(room, token, method, args):
         "post": lambda: room.post_message(actor, args["room"], args.get("body", ""), args.get("kind", "note"), args.get("envelope")),
         "messages": lambda: room.list_messages(actor, args["room"], args.get("limit", 50)),
         "inbox": lambda: room.inbox(actor),
-        "create_task": lambda: room.create_task(actor, args["room"], args["title"], args.get("repo", ""), args.get("status", "Queued")),
+        "create_task": lambda: room.create_task(actor, args["room"], args["title"], args.get("repo", ""), args.get("status", "Queued"), args.get("gate")),
+        "attach_prompt_gate": lambda: room.attach_prompt_gate(actor, args["task_id"], args.get("gate")),
+        "validate_prompt_gate": lambda: room.validate_prompt_gate(actor, args.get("gate")),
         "tasks": lambda: room.list_tasks(actor, args.get("room")),
         "claim_task": lambda: room.claim_task(actor, args["task_id"], args.get("lease_minutes", 60)),
         "heartbeat_claim": lambda: room.heartbeat_claim(actor, args["task_id"], args.get("lease_minutes", 60)),
@@ -158,7 +161,7 @@ def _dispatch(room, token, method, args):
         "mark_notification_read": lambda: room.mark_notification_read(
             actor, args.get("notification_id")),
         "ask_command": lambda: room.ask_command(
-            actor, args["command"], args.get("confirm", False)),
+            actor, args["command"], args.get("confirm", False), args.get("gate")),
         "git_register_repo": lambda: room.git_register_repo(
             actor, args["name"], args["path"], args.get("github", ""),
             args.get("never_merge")),
@@ -285,12 +288,13 @@ def _dispatch(room, token, method, args):
             actor, args["capability"], args.get("source", ""),
             args.get("status", "learned"), args.get("evidence", ""),
             args.get("allocation"), args.get("reuse_candidates"),
-            args.get("next_action", ""), args.get("owner", "")),
+            args.get("next_action", ""), args.get("owner", ""), args.get("gate")),
         "registry_list": lambda: room.registry_list(
             actor, args.get("status"), args.get("app"), args.get("query", "")),
         "registry_update": lambda: room.registry_update(
             actor, args["capability"], args.get("status"), args.get("evidence"),
-            args.get("allocation"), args.get("next_action"), args.get("owner")),
+            args.get("allocation"), args.get("next_action"), args.get("owner"),
+            args.get("gate")),
         "harvest_check": lambda: room.harvest_check(
             actor, args.get("source", ""), args.get("candidates", [])),
         "registry_audit": lambda: room.registry_audit(

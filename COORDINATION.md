@@ -6,7 +6,27 @@ advises/builds when invited. Main locked: branch + PR. Ponytail: smallest
 change that fully solves it. Ad-free, no premium upsell, never commit secrets,
 no spending, private/sideloaded only unless Kelvin decides otherwise.
 
+## Prompt Pyramid forever gate (Kelvin, Dec 13, 2026)
+Everything passes through this before building — every task, study,
+build and PR: outcome + pass/fail check, research-first evidence,
+interview when unclear, real examples/taste. No massive prompts or
+IMPORTANT/ALL CAPS pressure substitutes. Enforced in code
+(`kevoroom/prompting.py`): ungated tasks are intake only (Proposed,
+unclaimable/unassignable) until `attach_prompt_gate`; Ask
+queue/assign return the interview checklist; registry queued/built
+require the gate, harvest batches pre-validate atomically; PR
+template + AGENTS.md carry the checklist. See PROMPTING.md.
+Template for every new task/PR:
+
+    Outcome: <finished thing> · Check: <runnable pass/fail>
+    Research: <read first, cited> · Interview: <clear note, or
+    questions + Kelvin answers> · Examples: <1-3 real examples>
+
 ## Done recently
+- Prompt Pyramid forever gate enforced (above): validator + task/
+  Ask/registry-harvest/marketplace paths, PR template, AGENTS.md.
+  Validator checks shape, not truth — research claims still need
+  evidence + independent review; live partner use UNVERIFIED.
 - Prompt Pyramid workflow (Kelvin video Dec 12): finished thing +
   pass/fail check, research first, interview-me spec, real examples/
   taste; stop massive prompts, IMPORTANT/ALL CAPS, think-hard/

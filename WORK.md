@@ -37,7 +37,7 @@ metadata/evidence for screen-sharing.
 Filters unchanged (`activity:waiting repo:AnF room:ops agent:codex
 age:>20m kind:task`). Owner commands: `summarise waiting`,
 `switch <interface>`, `open <text>`, `approve|reject <decision>`,
-`assign <task> to <partner>`, `nudge <partner>`. Consequential verbs
+`queue <task>`, `assign <task> to <partner>`, `nudge <partner>`. Queue/assign enforce the Prompt Pyramid forever gate: an ungated task returns `needs_gate` + interview questions and changes nothing until a valid gate spec is supplied (PROMPTING.md). Consequential verbs
 preview first and act only on confirm; ambiguous targets are refused;
 assign never steals a live lease. Summary is computed from state — no
 fake model answers. Saved views gain pin/default.
