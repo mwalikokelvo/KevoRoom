@@ -128,6 +128,55 @@ no spending, private/sideloaded only unless Kelvin decides otherwise.
      routines a space shares, reviewable before inviting anyone.
   7. One-job trial harness: same brief to two partners; compare time to
      first useful answer, unsupported claims, review time, cost.
+- Video study 2026-12-12 ("Stop Building AI Agents. One Folder Helped Me
+  Make $753,000 in 3 Months", Clief Notes / Skool, ICM Architect; folder
+  architecture, AGENTS.md deterministic injection, model navigates
+  prompts, Unix directories, multiplayer folders via Drive/OneDrive/zip
+  permissions, Gmail MCP human-in-loop, encode opinion, Engelbart
+  augmentation; ideas only, original code, no ICM code/templates copied):
+  Framing: the folder is the agent workspace and the human stays the
+  author — augment Kelvin, do not replace his judgment.
+  1. Folder-as-agent workspace template: one portable folder per
+     room/partner (`AGENTS.md`, `context/`, `skills/`, `memory/`,
+     `outputs/`, permissions manifest) that any partner/model can pick
+     up unchanged — no partner-specific lock-in, plain files first,
+     KevoRoom state stays the source of truth for tasks/decisions.
+     Each install/folder starts empty; Kelvin's own memory/notes are
+     never bundled into a template.
+  2. Deterministic context injection + navigation map: `AGENTS.md`
+     (or room equivalent) is injected the same way every run, with a
+     small map/index the model navigates to pull only the prompt/context
+     slices a task needs, instead of brittle hard-coded pipelines or
+     stuffing the whole folder into context. Injection must be
+     inspectable: show exactly what was injected, from which files.
+  3. Multiplayer folder sync/permissions/export: share a workspace
+     folder with per-person/per-partner read/write scopes, export/import
+     as a plain zip, and optional sync via the user's own Drive/OneDrive
+     (their account, their permissions — no KevoRoom cloud holding
+     plaintext, no spending). Permission diff + Kelvin approval before
+     any share widens; revoking a share is one action and audited.
+     Secrets never live in shared folders: credential files are
+     excluded from sync/export by default and blocked on import.
+  4. Human-in-loop email/action drafts from folder context: a partner
+     reads the folder context and drafts the email/action (Gmail MCP
+     style), Kelvin approves/edits before anything sends — drafts only,
+     never auto-send, never approve/merge/release/spend from a draft.
+     Draft shows which context files it used.
+  5. Opinion/voice profile encoding: Kelvin's stance, taste and voice
+     as an editable profile file in the folder (what he would argue,
+     how he writes, what he refuses), applied to drafts/reviews so
+     partners sound like an extension of him, not generic. Profile is
+     his to edit; partners propose changes, never silently rewrite it.
+  6. Folder health/lint: check a workspace folder for stale context,
+     broken links in the navigation map, oversized context files,
+     missing permissions manifest, secrets accidentally present, and
+     memory/outputs that contradict current decisions — report first,
+     fix only with approval. Stale context is flagged with its age,
+     never silently trusted.
+  Boundaries for all six: private/sideloaded only, no public stores,
+  no spending, no paywall/premium upsell, no copied ICM/Clief code or
+  templates (ideas only, original implementation), no secrets in
+  folders, public rooms never gain folder write access by default.
 
 ## In flight
 - (none)
