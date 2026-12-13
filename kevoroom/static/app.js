@@ -7,6 +7,11 @@ let generation = 0;
 let lastDashboard = null;
 let activeView = "all";
 let askQuery = "";
+let loading = false;
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+function scrollToId(id) {
+  document.getElementById(id).scrollIntoView({behavior: reducedMotion.matches ? "auto" : "smooth"});
+}
 
 function setStatus(text) { $("status").textContent = text; }
 function el(tag, text, cls) {
@@ -33,7 +38,7 @@ function taskCard(t) {
   c.dataset.search = [t.title,t.status,t.room,t.repo,t.owner_name].filter(Boolean).join(" ").toLowerCase();
   c.append(el("h3", t.title));
   const bits = [t.status, t.room, t.repo, t.owner_name ? "Owner: " + t.owner_name : ""].filter(Boolean);
-  c.append(el("p", bits.join(" · "), "meta"));
+  c.append(el("p", bits.join(" \u00b7 "), "meta"));
   if (t.evidence) c.append(el("p", "Evidence: " + t.evidence));
   return c;
 }
@@ -48,6 +53,7 @@ function clearDashboard() {
   generation += 1;
   ["needs", "flight", "blocked", "done", "presence", "recipes", "catalogue", "moderation", "activity", "partner-orbit", "counts"].forEach((id) => $(id).replaceChildren());
   $("summary").textContent = "Sign in to see what needs you.";
+  $("live-state").textContent = "Live updates off until sign-in.";
   $("digest").textContent = "No digest loaded yet.";
   $("pause-state").textContent = "Pause state unknown until loaded.";
   paused = null; publicPaused = null; lastDashboard = null; activeView = "all"; askQuery = ""; $("ask").value = ""; renderViews(null);
@@ -85,12 +91,12 @@ function presenceCard(p) {
   const c = el("article", "", "partner-card");
   const state = partnerState(p);
   c.dataset.search = [p.name,p.role,state,p.current_claim].filter(Boolean).join(" ").toLowerCase();
-  const initials = p.name.split(/\s+/).map((x) => x[0]).join("").slice(0,2).toUpperCase() || "✦";
+  const initials = p.name.split(/\s+/).map((x) => x[0]).join("").slice(0,2).toUpperCase() || "\u2726";
   c.append(el("div", initials, "avatar"));
   const body = el("div");
-  body.append(el("h3", p.name + " — " + state));
+  body.append(el("h3", p.name + " \u2014 " + state));
   const bits = [p.role, p.current_claim ? "Claim: " + p.current_claim : ""].filter(Boolean);
-  body.append(el("p", bits.join(" · "), "meta"));
+  body.append(el("p", bits.join(" \u00b7 "), "meta"));
   c.append(body);
   return c;
 }
@@ -106,9 +112,11 @@ function relativeTime(epoch) {
 function renderCounts(d) {
   const box = $("counts"); box.replaceChildren();
   const needs = d.counts.decisions + d.counts.needs_tasks;
-  [["Needs you", needs], ["In flight", d.counts.in_flight],
-   ["Blocked", d.counts.blocked], ["Done today", d.counts.done_today],
-   ["Moderation", d.counts.moderation || 0]].forEach(([label, value]) => {
+  [["Waiting", d.counts.activity_waiting || 0],
+   ["Working", d.counts.activity_working || 0],
+   ["Blocked", d.counts.activity_blocked || 0],
+   ["Done", d.counts.activity_done || 0],
+   ["Needs you", needs], ["Moderation", d.counts.moderation || 0]].forEach(([label, value]) => {
     const chip = el("span", "", "count-chip");
     chip.append(el("strong", String(value)), document.createTextNode(" " + label));
     box.append(chip);
@@ -124,57 +132,101 @@ function renderOrbit(presence) {
     b.style.left = spots[i][0] + "%"; b.style.top = spots[i][1] + "%";
     b.setAttribute("aria-label", p.name + ", " + state + ". Show partner details.");
     b.addEventListener("click", () => {
-      askQuery = p.name.toLowerCase(); $("ask").value = p.name;
-      applySearch(); document.getElementById("presence-h").scrollIntoView({behavior:"smooth"});
+      activeView = "partners"; askQuery = p.name.toLowerCase(); $("ask").value = p.name;
+      renderViews(lastDashboard); applySearch(); scrollToId("presence-h");
     });
     box.append(b);
   });
 }
-function savedViews() {
-  try { return JSON.parse(localStorage.getItem("kevoroom-views") || "[]"); }
-  catch (e) { return []; }
-}
 function viewButton(label, value) {
   const b = el("button", label, "view-chip");
-  b.type = "button"; b.setAttribute("aria-pressed", String(activeView === value));
-  b.addEventListener("click", () => {
+  b.type = "button"; b.dataset.view = value;
+  b.setAttribute("aria-pressed", String(activeView === value));
+  b.addEventListener("click", async () => {
     activeView = value;
-    askQuery = value.startsWith("search:") ? value.slice(7) : "";
-    $("ask").value = askQuery;
-    renderViews(lastDashboard); applySearch();
+    if (value.startsWith("ask:")) {
+      $("ask").value = value.slice(4);
+      await askRoom(value.slice(4), false);
+    } else {
+      askQuery = "";
+      if (["waiting","working","blocked","done"].includes(value)) {
+        $("ask").value = "activity:" + value;
+        await askRoom("activity:" + value, false);
+      } else {
+        $("ask").value = "";
+        renderViews(lastDashboard); applySearch();
+        if (lastDashboard) renderActivity(lastDashboard.activity || []);
+      }
+    }
     setStatus(label + " view.");
+    const again = document.querySelector('[data-view="' + CSS.escape(value) + '"]');
+    if (again) again.focus();
   });
   return b;
 }
 function renderViews(d) {
   const box = $("views"); box.replaceChildren();
-  box.append(viewButton("All", "all"), viewButton("Needs you", "needs"),
-             viewButton("In flight", "flight"), viewButton("Blocked", "blocked"),
-             viewButton("Done today", "done"), viewButton("Partners", "partners"));
-  const rooms = new Set();
-  if (d) [...d.decisions, ...d.needs_tasks, ...d.in_flight, ...d.blocked, ...d.done_today]
-    .forEach((x) => { if (x.room) rooms.add(x.room); });
-  [...rooms].sort().forEach((room) => box.append(viewButton(room, "room:" + room)));
-  savedViews().forEach((view) => box.append(viewButton("✦ " + view, "search:" + view.toLowerCase())));
-}
-function renderActivity(d) {
-  const items = [
-    ...d.decisions.map((x) => ({title:x.question, meta:"Decision waiting · " + x.room, at:x.created, room:x.room})),
-    ...d.needs_tasks.map((x) => ({title:x.title, meta:"Needs Kelvin · " + x.room, at:x.updated, room:x.room})),
-    ...d.blocked.map((x) => ({title:x.title, meta:"Blocked · " + x.room, at:x.updated, room:x.room})),
-    ...d.in_flight.map((x) => ({title:x.title, meta:x.status + " · " + x.room, at:x.updated, room:x.room})),
-    ...d.done_today.map((x) => ({title:x.title, meta:"Done · " + x.room, at:x.updated, room:x.room}))
-  ].sort((a,b) => (b.at || 0) - (a.at || 0)).slice(0, 12);
-  const cards = items.map((item) => {
-    const c = el("article", "", "timeline-item");
-    c.dataset.room = item.room || "";
-    c.dataset.search = (item.title + " " + item.meta).toLowerCase();
-    c.append(el("span", relativeTime(item.at), "timeline-time"),
-             el("span", "", "timeline-dot"));
-    const body = el("div"); body.append(el("h3", item.title), el("p", item.meta, "meta"));
-    c.append(body); return c;
+  box.append(viewButton("All activity", "all"), viewButton("activity:waiting", "waiting"),
+             viewButton("activity:working", "working"), viewButton("activity:blocked", "blocked"),
+             viewButton("activity:done", "done"), viewButton("Partners", "partners"));
+  const rooms = new Set(), repos = new Set();
+  if (d) (d.activity || []).forEach((x) => {
+    if (x.room) rooms.add(x.room);
+    if (x.repo) repos.add(x.repo);
   });
-  fill("activity", cards, "No activity yet. The room is quiet.");
+  [...repos].sort().forEach((repo) => box.append(viewButton("repo:" + repo, "ask:repo:" + repo)));
+  [...rooms].sort().forEach((room) => box.append(viewButton("room:" + room, "ask:room:" + room)));
+  if (d) (d.views || []).forEach((view) => {
+    box.append(viewButton("\u2726 " + view.name, "ask:" + view.query));
+    const del = el("button", "Delete " + view.name, "secondary view-delete");
+    del.type = "button";
+    del.addEventListener("click", async () => {
+      if (!confirm("Delete saved view " + view.name + "?")) return;
+      try { await api("delete_view", {view_id: view.id}); await load(); }
+      catch (e) { setStatus(e.message); }
+    });
+    box.append(del);
+  });
+}
+function timerLabel(item) {
+  const secs = Math.max(0, Math.floor(Date.now() / 1000) - (item.at || 0));
+  if (secs < 60) return "now";
+  if (secs < 3600) return Math.floor(secs / 60) + "m";
+  if (secs < 86400) return Math.floor(secs / 3600) + "h";
+  return Math.floor(secs / 86400) + "d";
+}
+function renderActivity(items) {
+  const lanes = new Map();
+  (items || []).forEach((item) => {
+    const lane = item.repo || item.room || "partners";
+    if (!lanes.has(lane)) lanes.set(lane, []);
+    lanes.get(lane).push(item);
+  });
+  const cards = [...lanes.entries()].sort().map(([lane, rows]) => {
+    const section = el("article", "", "lane");
+    const head = el("div", "", "lane-head");
+    head.append(el("h3", lane), el("span", rows.length + " active", "meta"));
+    section.append(head);
+    const timeline = el("div", "", "timeline");
+    rows.forEach((item) => {
+      const c = el("article", "", "timeline-item");
+      c.dataset.room = item.room || "";
+      c.dataset.search = [item.title,item.reason,item.status,item.room,item.repo,item.agent,item.state]
+        .filter(Boolean).join(" ").toLowerCase();
+      const time = el("span", timerLabel(item), "timeline-time");
+      time.dataset.at = String(item.at || 0);
+      const body = el("div");
+      const title = el("h3", item.title + " ");
+      title.append(el("span", item.state, "state-chip state-" + item.state));
+      body.append(title, el("p",
+        [item.reason, item.agent, item.room, item.repo].filter(Boolean).join(" \u00b7 "), "meta"));
+      c.append(time, el("span", "", "timeline-dot"), body);
+      timeline.append(c);
+    });
+    section.append(timeline);
+    return section;
+  });
+  fill("activity", cards, "No activity matches. The room is quiet.");
 }
 function applySearch() {
   const q = askQuery.trim().toLowerCase();
@@ -183,49 +235,47 @@ function applySearch() {
     let show = !q || card.dataset.search.includes(q);
     if (activeView.startsWith("room:"))
       show = show && card.dataset.room === activeView.slice(5);
-    if (sectionForView[activeView])
-      show = show && card.closest("section")?.querySelector("[id]")?.id === sectionForView[activeView];
+    if (sectionForView[activeView]) {
+      const box = document.getElementById(sectionForView[activeView]);
+      show = show && !!box && box.contains(card);
+    }
     card.hidden = !show;
   });
 }
-function askRoom(raw) {
-  const q = raw.trim().toLowerCase();
-  askQuery = q; activeView = "all";
-  const jumps = [
-    [["decision","needs","approve","reject"], "needs-h", "needs"],
-    [["blocked","stuck"], "blocked-h", "blocked"],
-    [["flight","working","claimed"], "flight-h", "flight"],
-    [["done","finished"], "done-h", "done"],
-    [["partner","online","stale","who"], "presence-h", "partners"],
-    [["automation","recipe"], "automation-h", "all"],
-    [["catalogue","marketplace","skill"], "catalogue-h", "all"],
-    [["public","moderation","report"], "moderation-h", "all"],
-    [["pause","stop","emergency"], "stop-h", "all"],
-    [["activity","waiting","timeline"], "activity-h", "all"]
-  ];
-  for (const [words, id, view] of jumps) {
-    if (words.some((w) => q.includes(w))) {
-      activeView = view; askQuery = "";
-      renderViews(lastDashboard); applySearch();
-      document.getElementById(id).scrollIntoView({behavior:"smooth"});
-      setStatus("Showing " + document.getElementById(id).textContent + ".");
-      return;
-    }
+async function askRoom(raw, announce = true) {
+  const q = raw.trim();
+  const lower = q.toLowerCase();
+  const jumps = {automation:"automation-h", catalogue:"catalogue-h",
+                 marketplace:"catalogue-h", moderation:"moderation-h",
+                 public:"moderation-h", emergency:"stop-h", stop:"stop-h"};
+  if (jumps[lower]) {
+    activeView = "all"; askQuery = "";
+    renderViews(lastDashboard); applySearch(); scrollToId(jumps[lower]);
+    if (announce) setStatus("Showing " + document.getElementById(jumps[lower]).textContent + ".");
+    return;
   }
-  renderViews(lastDashboard); applySearch();
-  setStatus(q ? "Ask results for “" + raw.trim() + "”." : "Showing the whole room.");
-  document.getElementById("activity-h").scrollIntoView({behavior:"smooth"});
+  try {
+    const out = await api("ask", {query: q});
+    askQuery = "";
+    renderViews(lastDashboard);
+    renderActivity(out.items);
+    applySearch();
+    if (announce) setStatus("Ask: " + out.total + " matching activity item(s).");
+    scrollToId("activity-h");
+  } catch (e) { setStatus(e.message); }
 }
 async function load() {
+  if (loading) return;
+  loading = true;
   try {
-    setStatus("Loading…");
+    setStatus("Loading\u2026");
     const midnight = new Date(); midnight.setHours(0, 0, 0, 0);
     const gen = generation;
     const d = await api("dashboard", {day_start: Math.floor(midnight.getTime() / 1000)});
     if (gen !== generation) return;  // forgotten/cleared while loading
     lastDashboard = d;
     $("summary").textContent = d.summary;
-    renderCounts(d); renderOrbit(d.presence); renderViews(d); renderActivity(d);
+    renderCounts(d); renderOrbit(d.presence); renderViews(d); renderActivity(d.activity || []);
     $("digest").textContent = d.summary;
     fill("needs", [...d.decisions.map(decisionCard), ...d.needs_tasks.map(taskCard)],
          "Nothing needs you.", d.counts.decisions + d.counts.needs_tasks);
@@ -241,25 +291,35 @@ async function load() {
     await loadRecipes(gen);
     await loadCatalogue(gen);
     setStatus("Loaded " + new Date(d.generated_at * 1000).toLocaleTimeString() + ".");
+    $("live-state").textContent = "Live \u00b7 updated " +
+      new Date(d.generated_at * 1000).toLocaleTimeString() + " \u00b7 refreshes every 15s";
   } catch (e) { clearDashboard(); setStatus(e.message); }
+  finally { loading = false; }
 }
-$("ask-form").addEventListener("submit", (e) => {
-  e.preventDefault(); askRoom($("ask").value);
+$("ask-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  activeView = "all";
+  await askRoom($("ask").value);
 });
-$("new-view").addEventListener("click", () => {
-  const name = $("ask").value.trim();
-  if (!name) {
+$("new-view").addEventListener("click", async () => {
+  const query = $("ask").value.trim();
+  if (!query) {
     $("ask").focus();
-    setStatus("Type an Ask search first, then save it as a view.");
+    setStatus("Type an Ask query first, for example activity:waiting repo:AnF.");
     return;
   }
-  const views = savedViews();
-  if (!views.includes(name)) views.push(name);
-  localStorage.setItem("kevoroom-views", JSON.stringify(views.slice(-12)));
-  activeView = "search:" + name.toLowerCase(); askQuery = name.toLowerCase();
-  renderViews(lastDashboard); applySearch();
-  setStatus("Saved view: " + name + ".");
+  try {
+    const saved = await api("save_view", {name: query, query});
+    setStatus("Saved view: " + saved.name + ".");
+    await load();
+  } catch (e) { setStatus(e.message); }
 });
+setInterval(() => {
+  document.querySelectorAll(".timeline-time[data-at]").forEach((node) => {
+    node.textContent = timerLabel({at: Number(node.dataset.at)});
+  });
+  if (!document.hidden && localStorage.getItem(tokenKey)) load();
+}, 15000);
 renderViews(null);
 $("save").addEventListener("click", async () => {
   const token = $("token").value.trim();
@@ -307,9 +367,9 @@ if (localStorage.getItem(tokenKey)) load();
 
 function recipeCard(r) {
   const c = el("article", "", "card");
-  c.append(el("h3", r.name + " — " + (r.enabled ? "enabled" : "disabled")));
-  c.append(el("p", "When " + r.trigger + " then " + r.action + " · v" + r.version +
-              " · max " + r.rate_limit + "/hour", "meta"));
+  c.append(el("h3", r.name + " \u2014 " + (r.enabled ? "enabled" : "disabled")));
+  c.append(el("p", "When " + r.trigger + " then " + r.action + " \u00b7 v" + r.version +
+              " \u00b7 max " + r.rate_limit + "/hour", "meta"));
   const last = (r.recent_runs || [])[0];
   if (last) c.append(el("p", "Last run: " + last.status + " (" + last.event_key + ")", "meta"));
   const row = el("div", "", "row");
@@ -365,11 +425,11 @@ $("automation-tick").addEventListener("click", async () => {
 function catalogueCard(item) {
   const c = el("article", "", "card");
   const installed = item.installed_version
-    ? " · installed v" + item.installed_version : " · not installed";
-  c.append(el("h3", item.name + " — " + item.kind + " v" + item.version + installed));
+    ? " \u00b7 installed v" + item.installed_version : " \u00b7 not installed";
+  c.append(el("h3", item.name + " \u2014 " + item.kind + " v" + item.version + installed));
   c.append(el("p", item.description, "meta"));
   c.append(el("p", "Sandbox scopes: " + item.scopes.join(", ") +
-              " · signer " + item.signer_fingerprint.slice(0, 19) + "…", "meta"));
+              " \u00b7 signer " + item.signer_fingerprint.slice(0, 19) + "\u2026", "meta"));
   const row = el("div", "", "row");
   const installBtn = el("button", item.installed_version === item.version
     ? "Installed" : "Preview & install");
@@ -458,7 +518,7 @@ function renderModeration(queue, isPublicPaused) {
   const cards = [];
   (queue.pending_messages || []).forEach((m) => {
     const c = el("article", "", "card");
-    c.append(el("h3", "Pending post · " + m.room));
+    c.append(el("h3", "Pending post \u00b7 " + m.room));
     c.append(el("p", m.author + " (" + m.author_label + "): " + m.body));
     const row = el("div", "", "row");
     row.append(
@@ -470,7 +530,7 @@ function renderModeration(queue, isPublicPaused) {
   });
   (queue.open_reports || []).forEach((r) => {
     const c = el("article", "", "card");
-    c.append(el("h3", "Report · " + r.category + " · " + r.room));
+    c.append(el("h3", "Report \u00b7 " + r.category + " \u00b7 " + r.room));
     c.append(el("p", r.author + " (" + (r.author_label || "Human") + "): " + r.message_body));
     if (r.details) c.append(el("p", r.details, "meta"));
     const row = el("div", "", "row");
@@ -483,7 +543,7 @@ function renderModeration(queue, isPublicPaused) {
   });
   (queue.join_requests || []).forEach((j) => {
     const c = el("article", "", "card");
-    c.append(el("h3", "Join request · " + j.room));
+    c.append(el("h3", "Join request \u00b7 " + j.room));
     c.append(el("p", j.agent_name + " (" + (j.agent_kind === "ai" ? "AI" : "Human") +
                 "): " + j.reason));
     const row = el("div", "", "row");
@@ -496,7 +556,7 @@ function renderModeration(queue, isPublicPaused) {
   });
   (queue.appeals || []).forEach((a) => {
     const c = el("article", "", "card");
-    c.append(el("h3", "Appeal · " + a.action + " · " + a.room));
+    c.append(el("h3", "Appeal \u00b7 " + a.action + " \u00b7 " + a.room));
     c.append(el("p", a.appellant + ": " + a.reason));
     const row = el("div", "", "row");
     row.append(

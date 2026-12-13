@@ -996,7 +996,12 @@ class Room:
         queue = moderation_queue(self, actor)
         counts["moderation"] = sum(queue["counts"].values())
         from .runner import runner_health_summary
+        from .activity import activity_items, list_views
+        activity = activity_items(self, now)
+        counts.update({f"activity_{state}": sum(1 for i in activity if i["state"] == state)
+                       for state in ("waiting", "working", "blocked", "done")})
         return {"generated_at": now, "summary": summary, "counts": counts,
+                "activity": activity[:100], "views": list_views(self, actor),
                 "runners": runner_health_summary(self),
                 "global_paused": bool(g and g[0] == "1"),
                 "public_paused": public_paused(self),
@@ -1004,6 +1009,20 @@ class Room:
                 "decisions": decisions, "needs_tasks": needs_tasks,
                 "in_flight": inflight, "blocked": blocked, "done_today": done,
                 "presence": presence}
+
+    # -- live activity views / Ask (see activity.py) -----------------------
+    def ask(self, actor, query=""):
+        from .activity import ask
+        with self.lock: return ask(self, actor, query)
+    def list_views(self, actor):
+        from .activity import list_views
+        with self.lock: return list_views(self, actor)
+    def save_view(self, actor, name, query):
+        from .activity import save_view
+        with self.lock: return save_view(self, actor, name, query)
+    def delete_view(self, actor, view_id):
+        from .activity import delete_view
+        with self.lock: return delete_view(self, actor, view_id)
 
     # -- GitHub sync (see github_sync.py; proposals only, never main) --------
     def github_import_coordination(self, actor, room_id, repo, markdown, ref="main"):

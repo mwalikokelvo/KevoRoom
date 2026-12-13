@@ -102,9 +102,9 @@ label{display:block;font-weight:700;margin:.8rem 0 .3rem}
   box-shadow:0 0 24px rgba(45,212,191,.55)}
 .orb-label{position:absolute;bottom:1.2rem;margin:0;color:var(--muted);font-weight:800;letter-spacing:.16em;text-transform:uppercase}
 .partner-orbit{position:absolute;inset:0}
-.planet{position:absolute;transform:translate(-50%,-50%);min-height:0;width:4.6rem;height:4.6rem;border-radius:50%;padding:.3rem;
+.planet{position:absolute;transform:translate(-50%,-50%);min-height:0;width:5rem;height:5rem;border-radius:50%;padding:.3rem;
   display:grid;place-items:center;text-align:center;font-size:.72rem;line-height:1.05;color:var(--ink);
-  background:radial-gradient(circle at 34% 28%,rgba(255,255,255,.9),rgba(94,234,212,.78) 28%,rgba(15,118,110,.92) 68%,#042f2e);
+  background:radial-gradient(circle at 34% 28%,#134e4a,#0f766e 42%,#042f2e 78%);color:#fff;text-shadow:0 1px 3px #000;
   border:1px solid rgba(204,251,241,.75);box-shadow:0 0 28px rgba(45,212,191,.38)}
 .planet[data-state="Stale"],.planet[data-state="Offline"]{filter:saturate(.35);opacity:.72}
 .planet[data-state="Paused"],.planet[data-state="Revoked"]{filter:grayscale(.8);opacity:.62}
@@ -150,3 +150,17 @@ label{display:block;font-weight:700;margin:.8rem 0 .3rem}
 @media (prefers-contrast:more){
   :root{--muted:#eafff7;--line:rgba(234,255,247,.65);--line2:rgba(234,255,247,.55)}
 }
+
+body.contrast .planet{background:#000;color:#ffff00;border-color:#ffff00;text-shadow:none}
+.timeline-item[hidden],.lane[hidden]{display:none}
+section{scroll-margin-top:8.5rem}
+.panel-grid{margin-bottom:1rem}
+.live-state{color:var(--accent);font-weight:800}
+.repo-lanes{display:grid;gap:1rem}
+.lane{border:1px solid var(--line2);border-radius:1rem;padding:.9rem;background:rgba(255,255,255,.04)}
+.lane-head{display:flex;justify-content:space-between;gap:1rem;align-items:center}
+.state-chip{border:1px solid var(--line);border-radius:999px;padding:.15rem .55rem;font-size:.82em;font-weight:900;text-transform:uppercase;letter-spacing:.06em}
+.state-waiting{color:#fde68a}.state-working{color:var(--accent)}.state-blocked{color:#fda4af}.state-done{color:#a7f3d0}
+body.contrast .state-chip{color:#ffff00}
+.view-delete{min-height:2.2rem;padding:.2rem .55rem;border-radius:999px}
+@media (max-width:520px){.planet{width:4.1rem;height:4.1rem;font-size:.68rem}section{scroll-margin-top:11rem}}

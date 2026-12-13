@@ -19,8 +19,8 @@
   </a>
   <form id="ask-form" class="ask" role="search">
     <label class="sr-only" for="ask">Ask Kevo Room</label>
-    <span class="ask-mark" aria-hidden="true">✦</span>
-    <input id="ask" type="search" autocomplete="off" placeholder="Ask — needs, blocked, partners, a room…">
+    <span class="ask-mark" aria-hidden="true">&#10022;</span>
+    <input id="ask" type="search" autocomplete="off" placeholder="Ask &#8212; needs, blocked, partners, a room&#8230;">
     <button type="submit">Ask</button>
   </form>
   <nav class="top-actions" aria-label="Display and refresh">
@@ -34,7 +34,7 @@
   <section class="hero" aria-labelledby="hero-h">
     <div class="orbital-arc" aria-hidden="true"></div>
     <div class="hero-copy">
-      <p class="eyebrow">Kelvin · Kevo · partners</p>
+      <p class="eyebrow">Kelvin &#183; Kevo &#183; partners</p>
       <h1 id="hero-h">One room.<br>Every partner in orbit.</h1>
       <p id="summary" class="summary" aria-live="polite">Sign in to see what needs you.</p>
       <div id="counts" class="counts" aria-label="Room counts"></div>
@@ -48,7 +48,7 @@
       <div class="orbit-ring ring-two" aria-hidden="true"></div>
       <div class="kevo-orb" aria-hidden="true">
         <span class="orb-shine"></span>
-        <span class="orb-spark">✦</span>
+        <span class="orb-spark">&#10022;</span>
         <span class="orb-ring"></span>
       </div>
       <p class="orb-label">Kevo</p>
@@ -65,7 +65,7 @@
       <button id="new-view" type="button" class="secondary">+ New view</button>
     </div>
     <div id="views" class="views" aria-label="Saved and room views"></div>
-    <p class="meta">Use Ask to search the room, then New view to save that search on this device.</p>
+    <p class="meta">Ask understands activity:waiting, activity:working, repo:AnF, room:ops, agent:codex. New view saves the current Ask query in the room.</p>
   </section>
 
   <section id="signin" aria-labelledby="signin-h">
@@ -85,10 +85,11 @@
     <div class="section-head">
       <div>
         <p class="eyebrow">activity:waiting</p>
-        <h2 id="activity-h">Activity timeline</h2>
+        <h2 id="activity-h">Live agent activity</h2>
       </div>
+      <p id="live-state" class="live-state" aria-live="polite">Live updates off until sign-in.</p>
     </div>
-    <div id="activity" class="timeline"></div>
+    <div id="activity" class="repo-lanes"></div>
   </section>
 
   <div class="panel-grid">
@@ -134,7 +135,7 @@
   <section aria-labelledby="catalogue-h">
     <h2 id="catalogue-h">Private catalogue</h2>
     <p>Owner-only. Signed skills, bot roles, room templates, adapters and
-    automation recipes. Free and private — no paid listings, no public
+    automation recipes. Free and private &#8212; no paid listings, no public
     marketplace. Installs show their sandbox scopes and need your approval.</p>
     <label for="catalogue-query">Search catalogue</label>
     <input id="catalogue-query" type="search" autocomplete="off">

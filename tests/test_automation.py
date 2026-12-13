@@ -144,11 +144,11 @@ class AutomationTest(unittest.TestCase):
         self.assertIn("automation_runs", exported)
 
     def test_pwa_builder_surface(self):
-        html = (STATIC / "index.html").read_text()
+        html = (STATIC / "index.html").read_text(encoding="utf-8")
         for text in ("Automation builder", "recipe-trigger", "recipe-action",
                      "never approve, merge, release, or spend"):
             self.assertIn(text, html)
-        app = (STATIC / "app.js").read_text()
+        app = (STATIC / "app.js").read_text(encoding="utf-8")
         for text in ("automation_list", "automation_create", "automation_dry_run",
                      "automation_set_enabled", "automation_tick"):
             self.assertIn(text, app)

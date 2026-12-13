@@ -7,13 +7,15 @@ change that fully solves it. Ad-free, no premium upsell, never commit secrets,
 no spending, private/sideloaded only unless Kelvin decides otherwise.
 
 ## Done recently
-- Cosmic front-door redesign (Kelvin vision, Dec 12 screenshot): deep-space
-  glass PWA, central Kevo orb with orbit ring/sparkle, partner planets by
-  presence, top Ask command bar, rooms/saved searches as views (+ New view),
-  activity:waiting timeline, glass Needs/In flight/Blocked/Done panels;
-  decisions, emergency stop, automation, catalogue and public moderation
-  preserved; contrast/large-text/reduced-motion kept; owner-token flow
-  unchanged. Real-device look/install UNVERIFIED until Kelvin opens it.
+- Cosmic front door + live agent activity (Kelvin vision/correction,
+  Dec 12 screenshot): mission-control pattern (Ask, New view,
+  activity:waiting, repos, timers) implemented originally — server-side
+  waiting/working/blocked/done activity rows with reasons, age timers and
+  repo lanes; Ask filters (activity:/repo:/room:/agent:/free text);
+  server-side saved views (owner-only, no browser-storage leak); 15s live
+  PWA refresh; deep-space glass, Kevo orb, partner planets; decisions,
+  emergency stop, automation, catalogue, moderation preserved. See
+  ACTIVITY.md. Live partner traffic and real-device look UNVERIFIED.
 - Hardening (final queued phase): backup/restore drill with checksum
   manifest + integrity/count verification (refuses overwrite), dispatch
   rate limits (429), claim/verify capability enforcement (owner-granted,
