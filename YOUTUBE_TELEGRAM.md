@@ -10,7 +10,7 @@ Kelvin asked: draw music from YouTube; is Telegram free-server hosting possible 
 - **Embed/API playback in AnF:** visible embedded player ≥200×200, user clicks play, ads intact, no audio-only/background/hidden player, no separating audio/video, metadata unmodified. That means YouTube lane in AnF is a *video* lane, not a background music player. Quota/API key needed for search (Data API); simple embeds by video ID/playlist need no key.
 - **YouTube Music / Premium:** Kelvin's own subscription, offline inside their app. Not our storage.
 - **Own uploads:** download via Studio, files into Navidrome Music folder legitimately.
-- **Public-domain / Creative Commons:** download under licence, provenance + licence recorded (Pocket Vault rule), into Navidrome/AnFBooks.
+- **Public-domain / Creative Commons:** obtain file from an authorized source (creator original, Audio Library download, archive.org) — CC label alone does not authorize ripping from YouTube. Provenance + licence + attribution recorded (Pocket Vault rule), into Navidrome/AnFBooks.
 - **Owned files** (bought MP3s, CDs ripped own copies where lawful): Navidrome primary.
 
 Verdict: seamless music = owned/CC files in Navidrome + YouTube embed lane in AnF for discovery/video. No bridge that converts YouTube to files.
@@ -36,7 +36,9 @@ Pass/fail: embed lane plays visible video, ads intact; backup restore drill byte
 Research: this study. Interview: does Kelvin have Telegram account + own/CC files to seed? Examples: Navidrome owned-files lane (done Dec 13 setup), Pocket Vault provenance rule.
 
 1. AnF YouTube embed lane (visible player, playlist by ID, no key first).
-2. Telegram encrypted backup tool: pack → encrypt → private channel via bot (≤50 MB chunks hosted API, or local Bot API server for 2 GB) → manifest → restore drill. Human-triggered, not mass automation.
+2. Telegram encrypted backup tool: pack → encrypt → private channel via bot (≤20 MB chunks hosted API so getFile restore works, or local Bot API server up to 2000 MB) → manifest → restore drill. Human-triggered, not mass automation.
 3. CC/public-domain music seeding into Navidrome with provenance.
 
 Rejected: YouTube ripping, Telegram primary streaming, unencrypted private upload, Premium.
+
+Sources: core.telegram.org/bots/features; developers.google.com/youtube/terms/developer-policies; YouTube Terms Permissions and Restrictions (summarized in study search Dec 13).
