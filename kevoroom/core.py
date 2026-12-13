@@ -425,7 +425,7 @@ class Room:
         self.heartbeat(actor)
         agent = self._agent(actor["id"])
         if agent["role"] != "owner" and self._paused(agent):
-            return {"mentions": [], "decisions": [], "queued_tasks": []}
+            return {"mentions": [], "decisions": [], "queued_tasks": [], "notifications": []}
         from .public_rooms import public_paused as _pp
         mentions = [dict(r) for r in self.db.execute(
             "SELECT m.*,a.name AS author FROM messages m JOIN agents a ON a.id=m.agent_id "
@@ -454,7 +454,14 @@ class Room:
         for d in mentions:
             d["ai_generated"] = bool(d.get("ai_generated"))
             d["author_label"] = "AI" if d["ai_generated"] else "Human"
-        return {"mentions": mentions, "decisions": decisions, "queued_tasks": tasks}
+        notes = []
+        if self.db.execute("SELECT 1 FROM sqlite_master WHERE type='table' "
+                           "AND name='notifications'").fetchone():
+            notes = [dict(r) for r in self.db.execute(
+                "SELECT * FROM notifications WHERE recipient_id=? AND read_at=0 "
+                "ORDER BY created DESC LIMIT 50", (actor["id"],))]
+        return {"mentions": mentions, "decisions": decisions,
+                "queued_tasks": tasks, "notifications": notes}
 
 
     # -- E2EE private rooms (server-blind; crypto is client-side, e2ee.py) --
@@ -798,6 +805,12 @@ class Room:
         self.db.execute("INSERT INTO decisions VALUES(?,?,?,?,?,?,NULL,NULL,NULL,?,NULL)",
                         (did, room["id"], question, recommendation, json.dumps(options or []), approver_id, _now()))
         self.db.commit(); self._audit(actor["id"], "request_decision", question)
+        try:
+            from .work import notify
+            notify(self, approver_id, "decision", "Decision needs you",
+                   question, did)
+        except Exception:
+            pass  # notification must never block the decision record
         return {"decision_id": did, "approver_id": approver_id}
     def decide(self, actor, decision_id, outcome):
         with self.lock:
@@ -1000,8 +1013,20 @@ class Room:
         activity = activity_items(self, now, actor)
         counts.update({f"activity_{state}": sum(1 for i in activity if i["state"] == state)
                        for state in ("waiting", "working", "blocked", "done")})
+        from .work import (INTERFACES, list_conversations, list_notifications,
+                           list_routines)
+        conversations = list_conversations(self, actor)
+        routines = list_routines(self, actor)
+        notifications = list_notifications(self, actor, unread_only=True)
+        counts["conversations"] = len(conversations)
+        counts["needs_kelvin_conversations"] = sum(
+            1 for c in conversations if c["urgency"] == 0)
+        counts["notifications_unread"] = len(notifications)
+        counts["routines_enabled"] = sum(1 for r in routines if r["enabled"])
         return {"generated_at": now, "summary": summary, "counts": counts,
                 "activity": activity[:100], "views": list_views(self, actor),
+                "conversations": conversations[:50], "routines": routines,
+                "notifications": notifications, "interfaces": list(INTERFACES),
                 "runners": runner_health_summary(self),
                 "global_paused": bool(g and g[0] == "1"),
                 "public_paused": public_paused(self),
@@ -1023,6 +1048,69 @@ class Room:
     def delete_view(self, actor, view_id):
         from .activity import delete_view
         with self.lock: return delete_view(self, actor, view_id)
+    def set_view_flags(self, actor, view_id, pinned=None, is_default=None):
+        from .activity import set_view_flags
+        with self.lock: return set_view_flags(self, actor, view_id, pinned, is_default)
+
+    # -- unified work objects (see work.py) --------------------------------
+    def create_conversation(self, actor, room_id, title, task_id=None,
+                            decision_id=None, repo="", pr_ref="",
+                            participant_ids=None):
+        from .work import create_conversation
+        with self.lock:
+            return create_conversation(self, actor, room_id, title, task_id,
+                                       decision_id, repo, pr_ref, participant_ids)
+    def list_conversations(self, actor, include_archived=False):
+        from .work import list_conversations
+        with self.lock: return list_conversations(self, actor, include_archived)
+    def get_conversation(self, actor, conv_id):
+        from .work import get_conversation
+        with self.lock: return get_conversation(self, actor, conv_id)
+    def post_conversation(self, actor, conv_id, body="", envelope=None):
+        from .work import post_conversation
+        with self.lock: return post_conversation(self, actor, conv_id, body, envelope)
+    def mark_conversation_read(self, actor, conv_id):
+        from .work import mark_read
+        with self.lock: return mark_read(self, actor, conv_id)
+    def archive_conversation(self, actor, conv_id, archived=True):
+        from .work import archive_conversation
+        with self.lock: return archive_conversation(self, actor, conv_id, archived)
+    def start_run(self, actor, conv_id, current_step=""):
+        from .work import start_run
+        with self.lock: return start_run(self, actor, conv_id, current_step)
+    def update_run(self, actor, run_id, status=None, current_step=None):
+        from .work import update_run
+        with self.lock: return update_run(self, actor, run_id, status, current_step)
+    def create_routine(self, actor, name, room_id, partner, title,
+                       interval_minutes=1440, ask_before_run=False):
+        from .work import create_routine
+        with self.lock:
+            return create_routine(self, actor, name, room_id, partner, title,
+                                  interval_minutes, ask_before_run)
+    def list_routines(self, actor):
+        from .work import list_routines
+        with self.lock: return list_routines(self, actor)
+    def set_routine_enabled(self, actor, routine_id, enabled=True):
+        from .work import set_routine_enabled
+        with self.lock: return set_routine_enabled(self, actor, routine_id, enabled)
+    def delete_routine(self, actor, routine_id):
+        from .work import delete_routine
+        with self.lock: return delete_routine(self, actor, routine_id)
+    def run_routine(self, actor, routine_id):
+        from .work import run_routine
+        with self.lock: return run_routine(self, actor, routine_id)
+    def routines_tick(self, actor):
+        from .work import routines_tick
+        with self.lock: return routines_tick(self, actor)
+    def list_notifications(self, actor, unread_only=False):
+        from .work import list_notifications
+        with self.lock: return list_notifications(self, actor, unread_only)
+    def mark_notification_read(self, actor, notification_id=None):
+        from .work import mark_notification_read
+        with self.lock: return mark_notification_read(self, actor, notification_id)
+    def ask_command(self, actor, command, confirm=False):
+        from .work import ask_command
+        with self.lock: return ask_command(self, actor, command, confirm)
 
     # -- GitHub sync (see github_sync.py; proposals only, never main) --------
     def github_import_coordination(self, actor, room_id, repo, markdown, ref="main"):
@@ -1214,6 +1302,7 @@ class Room:
         from .public_rooms import _ensure as _ensure_public; _ensure_public(self)
         from .runner import _ensure as _ensure_runner; _ensure_runner(self)
         from .activity import _ensure as _ensure_activity; _ensure_activity(self)
+        from .work import _ensure as _ensure_work; _ensure_work(self)
         out = {}
         for table in ("rooms", "members", "messages", "tasks", "decisions", "audit", "adapters",
                       "devices", "room_key_wraps",
@@ -1222,7 +1311,9 @@ class Room:
                       "catalogue_versions", "catalogue_installs", "catalogue_history",
                       "public_room_settings", "public_join_requests",
                       "moderation_reports", "moderation_actions", "moderation_appeals",
-                      "runners", "runner_runs", "runner_file_locks", "saved_views"):
+                      "runners", "runner_runs", "runner_file_locks", "saved_views",
+                      "conversations", "conv_participants", "conv_messages",
+                      "conv_reads", "runs", "routines", "notifications"):
             out[table] = [dict(r) for r in self.db.execute(f"SELECT * FROM {table}")]
         out["agents"] = [dict(r) for r in self.db.execute(
             "SELECT id,name,role,kind,capabilities,paused,revoked,last_heartbeat,created FROM agents")]

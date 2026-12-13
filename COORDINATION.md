@@ -7,6 +7,16 @@ change that fully solves it. Ad-free, no premium upsell, never commit secrets,
 no spending, private/sideloaded only unless Kelvin decides otherwise.
 
 ## Done recently
+- v2 Phase A — unified work objects + interfaces: conversation/run
+  object (task/decision/repo/PR links, participants, unread, urgency,
+  timers, current step) + PWA drawer with in-place approvals; interface
+  switcher Planets/Board/Inbox/Graph/Timeline/Messenger/Arena/Mission
+  Control/Focus over the same state; Ask commands (summarise/switch/
+  open/approve/reject/assign/nudge, confirm-first, ambiguous refused);
+  routines with next-run + ask-before-run; notifications (room records
+  + PWA local opt-in); hide-details; keyboard + reduced-motion; saved
+  view pin/default + age: filters. See WORK.md. Real-device look, live
+  partner traffic, E2EE conversation posting UNVERIFIED.
 - Cosmic front door + live agent activity (Kelvin vision/correction,
   Dec 12 screenshot): mission-control pattern (Ask, New view,
   activity:waiting, repos, timers) implemented originally — server-side
@@ -83,8 +93,14 @@ no spending, private/sideloaded only unless Kelvin decides otherwise.
   digest from room state, contract tests. Live joins UNVERIFIED.
 
 ## Queued (full-in, phased)
-- (none — full-in roadmap built; remaining work is deployment + soak +
-  live partner joins, all gated below)
+- v2 Phase B — Git read-only side: visual commit graph/branch lanes/WIP,
+  worktrees/seats, PR/issue lanes, diff/blame/history/file timeline,
+  needs-you Board pin/snooze, integrations status (GitHub first).
+- v2 Phase C — gated git actions: merge-queue Gate (green + independent
+  review, serialised), rebase/cherry-pick/stash/partial-stash proposals
+  executed only via runner allowlist + Kelvin approval, never force /
+  never main direct, conflict view, partner AI assists as proposals only.
+- Deployment + soak + live partner joins (gated below).
 
 ## In flight
 - (none)
