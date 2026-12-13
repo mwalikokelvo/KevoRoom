@@ -220,6 +220,16 @@ no spending, private/sideloaded only unless Kelvin decides otherwise.
   heavy WASM/model tools gated by size/offline proof on Kelvin
   laptop/phone before claiming they work.
 
+- Toolbox allocation (Kelvin: be smart, one/two/three/all apps):
+  Kevo Room = full Tools hub/catalogue + dev pack only here
+  (JSON/JWT-decode-only/regex/cron/UUID/encoding/HTTP/meta),
+  workflows/recipes chaining, print/social/QR for parish sharing,
+  screen/video demos. Shared core library (colour maths, text
+  stats/diff, image primitives, subtitle parse, PDF page ops, QR,
+  catalogue/recipe schema) reused by AnF/AnFBooks/AnFSpanish, each
+  shipping only its slice. Matrix: workspace
+  kevo-room-research/TOOLBOX-ALLOCATION.md. No app carries all 92.
+
 ## In flight
 - (none)
 
