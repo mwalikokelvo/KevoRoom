@@ -709,9 +709,9 @@ def main(argv=None):
     p.add_argument("--audit", default=str(home_state / "runner-audit.jsonl"))
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("health"); sub.add_parser("pause"); sub.add_parser("resume")
-    sub.add_parser("revoke-local"); sub.add_parser("heartbeat")
+    sub.add_parser("revoke-local")
     c = sub.add_parser("claim"); c.add_argument("task_id")
-    hb = sub.parsers["heartbeat"]
+    hb = sub.add_parser("heartbeat")
     hb.add_argument("--transport", default="local",
                     choices=["local", "pinggy-fallback", "stable-relay"])
     hb.add_argument("--fingerprint", default="")
