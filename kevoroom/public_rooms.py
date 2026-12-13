@@ -202,16 +202,32 @@ def _owner_mute_until(room, rm, agent_id):
     """Expiry of the standing owner mute, or None. An upheld appeal
     inherits the original mute's expiry; a tombstone carries it."""
     rows = room.db.execute(
-        "SELECT ac.action,ac.category,ac.reason FROM moderation_actions ac "
+        "SELECT ac.rowid,ac.action,ac.category,ac.reason "
+        "FROM moderation_actions ac "
         "JOIN agents a ON a.id=ac.actor_id WHERE ac.room_id=? "
         "AND ac.target_agent_id=? AND a.role='owner' AND ac.action IN "
         "('mute','unmute','appeal_upheld','sanction_tombstone') "
         "ORDER BY ac.rowid DESC", (rm["id"], agent_id))
-    for action, category, reason in rows:
+    for rowid, action, category, reason in rows:
         if action == "unmute":
             return None
         if action == "appeal_upheld":
-            continue  # expiry lives on the original mute/tombstone below
+            if category != "mute":
+                continue
+            # Owner upheld a mute: expiry lives on the original mute
+            # (possibly a moderator's) preceding the appeal. Bounded by
+            # the appeal rowid so later extensions cannot extend it.
+            orig = room.db.execute(
+                "SELECT category FROM moderation_actions WHERE room_id=? "
+                "AND target_agent_id=? AND action='mute' AND rowid<? "
+                "ORDER BY rowid DESC LIMIT 1",
+                (rm["id"], agent_id, rowid)).fetchone()
+            if not orig:
+                return _now() + 1
+            try:
+                return int(orig[0])
+            except (TypeError, ValueError):
+                return _now() + 1
         if action == "sanction_tombstone" and category != "muted":
             continue
         until = reason if action == "sanction_tombstone" else category

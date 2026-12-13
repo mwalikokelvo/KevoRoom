@@ -768,3 +768,34 @@ class TestPrivateInterlude(unittest.TestCase):
         r.add_member(k, "community", self.mod_id)
         r.moderation_member(k, "community", self.mod_id, "moderator")
         r.add_member(mod, "community", self.guest_id)  # mod ban was mod's to lift
+
+class TestOwnerUpheldModMute(unittest.TestCase):
+    def setUp(self):
+        PublicRoomsTest.setUp(self)
+        for who in (self.guest, self.mod):
+            req = self.r.public_join_request(who, "community")
+            self.r.public_review_join(self.kelvin, req["request_id"], True)
+        self.r.moderation_member(self.kelvin, "community", self.mod_id, "moderator")
+
+    def test_owner_upheld_mod_mute_stands(self):
+        r, k, mod = self.r, self.kelvin, self.mod
+        muted = r.moderation_member(mod, "community", self.guest_id, "mute",
+                                    minutes=600)
+        appeal = r.moderation_appeal(self.guest, muted["action_id"], "please")
+        r.moderation_review_appeal(k, appeal["appeal_id"], uphold=True)
+        with self.assertRaises(PermissionError):  # trust cannot launder it
+            r.moderation_member(mod, "community", self.guest_id, "trust")
+        r.public_set_visibility(k, "community", "private")
+        r.public_set_visibility(k, "community", "public-join")
+        r.add_member(k, "community", self.mod_id)
+        r.moderation_member(k, "community", self.mod_id, "moderator")
+        with self.assertRaises(PermissionError):  # tombstone blocks re-add
+            r.add_member(mod, "community", self.guest_id)
+        # after expiry, mod re-add allowed
+        r.db.execute("UPDATE moderation_actions SET category='1' "
+                     "WHERE action='mute' AND target_agent_id=?", (self.guest_id,))
+        r.db.execute("UPDATE moderation_actions SET reason='1' "
+                     "WHERE action='sanction_tombstone' AND category='muted' "
+                     "AND target_agent_id=?", (self.guest_id,))
+        r.db.commit()
+        r.add_member(mod, "community", self.guest_id)
