@@ -293,3 +293,13 @@ body.contrast .ask button{background:#ffff00;color:#000}
 body.contrast .lane-row{background:#000;color:#fff}
 body.contrast .count-chip strong{color:#ffff00}
 body.contrast .hero .eyebrow,body.contrast .arch-fleur,body.contrast .table-label,body.contrast .crest{color:#ffff00;border-color:#ffff00}
+body.contrast #status{color:#ffff00}
+body.contrast .work-graph{background:#000}
+body.contrast .graph-partner{fill:#000;stroke:#ffff00}
+body.contrast .graph-conv{fill:#000;stroke:#fff}
+body.contrast .graph-edge{stroke:#ffff00}
+body.contrast .diff-view{background:#000;color:#fff}
+body.contrast .timeline-dot{background:#ffff00}
+body.contrast .lane-dot-on{color:#ffff00}
+body.contrast .seat-initial{color:#ffff00;border-color:#ffff00}
+body.contrast a{color:#ffff00}
