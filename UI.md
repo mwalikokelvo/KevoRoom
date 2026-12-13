@@ -35,3 +35,17 @@ Outcome: polished, calm cosmic product. Pass/fail: screenshots.
 - Same DOM/API/features; nothing removed, only organised.
 Interview questions for Kelvin (taste, when he next looks):
 calmer or more cosmic? Overview first screen right? Mobile nav ok?
+
+## Original identity (Kelvin, Dec 13: "Be original please")
+Outcome: unmistakably ours, not a Ryu/GitKraken lookalike. Research:
+Kelvin's own Always&Forever brand (Ko-fi: gold fleur-de-lis on deep
+green). Direction: the common table — cream parchment, deep green,
+gold, serif display, arched doorway crest, partners as named seats
+at one table. Removed: stars, orb, orbit rings, planets/moons,
+"Mission Control". Interfaces renamed Table / Steward; stored
+"planets" preference migrates to Table. Same features/API.
+Pass/fail: desktop + mobile screenshots; originality check (no
+cosmic/orb/planet language or shapes); accessibility (contrast,
+focus, larger text, reduced motion) unchanged.
+Interview questions for Kelvin: table/arch feel right? Cream light
+theme vs deep green everywhere? Fleur size in hero?

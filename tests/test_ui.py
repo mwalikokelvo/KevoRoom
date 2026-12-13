@@ -32,6 +32,22 @@ class UiGateTests(unittest.TestCase):
         self.assertIn("showGroupFor", app)
         self.assertIn('reducedMotion.matches?"auto":"smooth"', app)
 
+    def test_original_identity_no_cosmic_clone(self):
+        html = (STATIC / "index.html").read_text(encoding="utf-8")
+        css = (STATIC / "styles.css").read_text(encoding="utf-8")
+        app = (STATIC / "app.js").read_text(encoding="utf-8")
+        for banned in ("kevo-orb", "orbit-ring", "orbital-arc", "mini-orb",
+                       'class="stars"', "One room.<br>Every partner in orbit"):
+            self.assertNotIn(banned, html)
+        self.assertNotIn('"planet"', app)
+        self.assertNotIn("Moons:", app)
+        for ours in ("Always &amp; Forever", "One room.<br>One table.",
+                     "seat-grid", "arch-fleur", 'data-interface="table"'):
+            self.assertIn(ours, html)
+        for token in ("--green:#0b3d2e", "--gold:#b8860b", "--cream:#f7f1e3"):
+            self.assertIn(token, css)
+        self.assertIn('"planets") name = "table"', app)
+
     def test_ui_gate_documented(self):
         ui = (ROOT / "UI.md").read_text(encoding="utf-8")
         self.assertIn("screenshot proof: desktop + mobile", ui)

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#04110f">
+<meta name="theme-color" content="#0b3d2e">
 <title>Kevo Room</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
@@ -11,16 +11,15 @@
 <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
-<div class="stars" aria-hidden="true"></div>
 <header class="topbar">
   <a class="brand" href="#top" aria-label="Kevo Room home">
-    <span class="mini-orb" aria-hidden="true"><span></span></span>
-    <span>Kevo Room</span>
+    <span class="crest" aria-hidden="true">&#9884;</span>
+    <span>Kevo Room<small>Always &amp; Forever</small></span>
   </a>
   <form id="ask-form" class="ask" role="search">
     <label class="sr-only" for="ask">Ask Kevo Room</label>
-    <span class="ask-mark" aria-hidden="true">&#10022;</span>
-    <input id="ask" type="search" autocomplete="off" placeholder="Ask &#8212; needs, blocked, partners, a room&#8230;">
+    <span class="ask-mark" aria-hidden="true">&#9884;</span>
+    <input id="ask" type="search" autocomplete="off" placeholder="Ask the room &#8212; needs, blocked, partners&#8230;">
     <button type="submit">Ask</button>
   </form>
   <nav class="top-actions" aria-label="Display and refresh">
@@ -41,10 +40,9 @@
 </nav>
 <main id="top">
   <section class="hero" aria-labelledby="hero-h">
-    <div class="orbital-arc" aria-hidden="true"></div>
     <div class="hero-copy">
-      <p class="eyebrow">Kelvin &#183; Kevo &#183; partners</p>
-      <h1 id="hero-h">One room.<br>Every partner in orbit.</h1>
+      <p class="eyebrow">Always &amp; Forever &#183; Kelvin &#183; Kevo &#183; partners</p>
+      <h1 id="hero-h">One room.<br>One table.</h1>
       <p id="summary" class="summary" aria-live="polite">Sign in to see what needs you.</p>
       <div id="counts" class="counts" aria-label="Room counts"></div>
       <div class="row">
@@ -52,36 +50,31 @@
         <a class="button-link secondary-link" href="#activity-h">Activity</a>
       </div>
     </div>
-    <div class="orbit-stage" aria-label="Partner orbit">
-      <div class="orbit-ring ring-one" aria-hidden="true"></div>
-      <div class="orbit-ring ring-two" aria-hidden="true"></div>
-      <div class="kevo-orb" aria-hidden="true">
-        <span class="orb-shine"></span>
-        <span class="orb-spark">&#10022;</span>
-        <span class="orb-ring"></span>
-      </div>
-      <p class="orb-label">Kevo</p>
-      <div id="partner-orbit" class="partner-orbit"></div>
+    <div class="table-scene" aria-label="Partners at the table">
+      <div class="arch" aria-hidden="true"><span class="arch-fleur">&#9884;</span></div>
+      <p class="table-label">At the table</p>
+      <div id="partner-table" class="seat-grid"></div>
+      <p class="table-note">Every partner has a seat. Every seat has a name.</p>
     </div>
   </section>
 
   <section class="views-panel" aria-labelledby="views-h">
     <div class="section-head">
       <div>
-        <p class="eyebrow">Rooms as views</p>
+        <p class="eyebrow">Ways to see the room</p>
         <h2 id="views-h">Views</h2>
       </div>
       <button id="new-view" type="button" class="secondary">+ New view</button>
     </div>
     <div id="interfaces" class="views" aria-label="Interfaces">
-      <button type="button" class="view-chip" data-interface="planets" aria-pressed="true">Planets</button>
+      <button type="button" class="view-chip" data-interface="table" aria-pressed="true">Table</button>
       <button type="button" class="view-chip" data-interface="board" aria-pressed="false">Board</button>
       <button type="button" class="view-chip" data-interface="inbox" aria-pressed="false">Inbox</button>
       <button type="button" class="view-chip" data-interface="graph" aria-pressed="false">Graph</button>
       <button type="button" class="view-chip" data-interface="timeline" aria-pressed="false">Timeline</button>
       <button type="button" class="view-chip" data-interface="messenger" aria-pressed="false">Messenger</button>
       <button type="button" class="view-chip" data-interface="arena" aria-pressed="false">Arena</button>
-      <button type="button" class="view-chip" data-interface="mission" aria-pressed="false">Mission Control</button>
+      <button type="button" class="view-chip" data-interface="mission" aria-pressed="false">Steward</button>
       <button type="button" class="view-chip" data-interface="focus" aria-pressed="false">Focus</button>
     </div>
     <p class="meta">Same work, nine ways to see it. Keys: 1-9 switch interface, / focuses Ask, j/k move, Enter opens, Esc closes.</p>

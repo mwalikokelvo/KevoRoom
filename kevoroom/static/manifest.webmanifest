@@ -1,1 +1,30 @@
-{"name": "Kevo Room", "short_name": "Kevo Room", "description": "Kelvin's cosmic partner room: Ask, views, activity, needs you, in flight, blocked, done today.", "start_url": "/", "scope": "/", "display": "standalone", "background_color": "#04110f", "theme_color": "#04110f", "icons": [{"src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"}, {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}, {"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}]}
+{
+ "name": "Kevo Room",
+ "short_name": "Kevo Room",
+ "description": "Kelvin's Always & Forever partner room: one room, one table. Ask, views, activity, needs you, in flight, blocked, done today.",
+ "start_url": "/",
+ "scope": "/",
+ "display": "standalone",
+ "background_color": "#f7f1e3",
+ "theme_color": "#0b3d2e",
+ "icons": [
+  {
+   "src": "/icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png",
+   "purpose": "any maskable"
+  },
+  {
+   "src": "/icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "any maskable"
+  },
+  {
+   "src": "/icon.svg",
+   "sizes": "any",
+   "type": "image/svg+xml",
+   "purpose": "any"
+  }
+ ]
+}
