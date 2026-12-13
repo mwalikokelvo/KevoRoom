@@ -457,21 +457,33 @@ class LocalFileLock:
     def _mutex(self):
         self.dir.mkdir(parents=True, exist_ok=True)
         mutex = self.dir / ".locks.mutex"
+        token = secrets.token_hex(8)
         deadline = time.time() + 10
         while True:
             try:
                 fd = os.open(mutex, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-                os.write(fd, str(os.getpid()).encode()); os.close(fd); return mutex
+                os.write(fd, token.encode()); os.close(fd)
+                self._mutex_token = token; return mutex
             except FileExistsError:
                 try:
-                    if _now() - mutex.stat().st_mtime > 30: mutex.unlink(missing_ok=True); continue
+                    if _now() - mutex.stat().st_mtime > 30:
+                        trash = mutex.with_name(f".locks.mutex.steal-{token}")
+                        try: os.rename(mutex, trash)  # one stealer wins
+                        except OSError: continue
+                        trash.unlink(missing_ok=True); continue
                 except OSError: continue
                 if time.time() > deadline: raise PermissionError("local lock directory busy")
                 time.sleep(0.01)
+    def _release_mutex(self, mutex):
+        try:
+            if mutex.read_text() == getattr(self, "_mutex_token", None):
+                mutex.unlink(missing_ok=True)
+        except OSError:
+            pass
     def acquire(self):
         mutex = self._mutex()
         try: return self._acquire_locked()
-        finally: mutex.unlink(missing_ok=True)
+        finally: self._release_mutex(mutex)
     def _acquire_locked(self):
         for other in self.dir.glob("*.lock"):
             if other == self.file: continue
@@ -514,7 +526,7 @@ class LocalFileLock:
             except Exception: return False
             if cur.get("token") != self.token: return False
             self.file.unlink(missing_ok=True); return True
-        finally: mutex.unlink(missing_ok=True)
+        finally: self._release_mutex(mutex)
     def __enter__(self): return self.acquire()
     def __exit__(self, *a): self.release()
 
@@ -745,12 +757,12 @@ def main(argv=None):
             out = client.claim(a.task_id)
     elif a.cmd == "run":
         manifest = json.loads(Path(a.manifest).read_text())
-        abort_check = None
-        if a.run_id:
-            client = RoomClient(os.environ.get("KEVOROOM_URL", "http://127.0.0.1:8765"),
-                                os.environ.get("KEVOROOM_RUNNER_TOKEN", ""))
-            abort_check = lambda: client.call(
-                "runner_run_heartbeat", run_id=a.run_id)["abort_requested"]
+        if not a.run_id.strip():
+            raise ValueError("--run-id must be a real room run id; abort polling is never opt-in")
+        client = RoomClient(os.environ.get("KEVOROOM_URL", "http://127.0.0.1:8765"),
+                            os.environ.get("KEVOROOM_RUNNER_TOKEN", ""))
+        abort_check = lambda: client.call(
+            "runner_run_heartbeat", run_id=a.run_id.strip())["abort_requested"]
         out = SandboxExecutor(a.worktree, a.audit, state, manifest=manifest,
                               abort_check=abort_check).run(a.profile, a.timeout)
     else:

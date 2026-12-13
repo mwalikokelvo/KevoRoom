@@ -329,3 +329,23 @@ class RunnerBlockerFixes(unittest.TestCase):
                                  abort_check=lambda: True)
             self.assertGreaterEqual(ex.max_output, 1024)
             self.assertGreaterEqual(ex.max_runtime, 1)
+
+class RunnerFinalFixes(unittest.TestCase):
+    def test_empty_run_id_rejected_before_execution(self):
+        from kevoroom.runner import main
+        with tempfile.TemporaryDirectory() as td:
+            manifest = Path(td) / "m.json"; manifest.write_text("{}")
+            with self.assertRaises(ValueError):
+                main(["--state", str(Path(td) / "s.json"), "run", "git_status",
+                      "--worktree", td, "--manifest", str(manifest), "--run-id", "  "])
+
+    def test_mutex_release_only_own_token(self):
+        with tempfile.TemporaryDirectory() as td:
+            a = LocalFileLock(td, "KevoRoom", "a.py", "a", "t1")
+            mutex = a._mutex()
+            b = LocalFileLock(td, "KevoRoom", "b.py", "b", "t2")
+            b._mutex_token = "not-the-owner"
+            b._release_mutex(mutex)
+            self.assertTrue(mutex.exists())  # cannot delete another holder's mutex
+            a._release_mutex(mutex)
+            self.assertFalse(mutex.exists())

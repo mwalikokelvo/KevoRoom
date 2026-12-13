@@ -18,7 +18,7 @@ Server side (`runner_*` API/MCP tools, owner-gated registration):
 - Claim execution manifest: runner claim, locks, run start, and completion
   only for allowlisted repos (generic claim alone grants no execution);
   deterministic
-  `kevo/<task>-<slug>` branch + worktree name; shell=false, network=false,
+  `kevo/<task>-<slug>` branch + worktree name; shell=false, network policy-only (not enforced),
   scrubbed environment, runtime/output caps.
 - File locks: repo-relative paths only (never `.git`, never escapes),
   overlap-aware conflicts across claims, expiry tied to the claim lease.
