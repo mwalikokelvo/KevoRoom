@@ -86,8 +86,8 @@ def _dispatch(room, token, method, args):
             room._require_active(actor)
             if args.get("role", "agent") == "owner": raise PermissionError("cannot invite another owner")
             return room.register_agent(args["name"], args.get("role", "agent"),
-                                       args.get("capabilities"), args.get("kind"))
-        return room.register_agent(args["name"], "owner", args.get("capabilities"), "human")
+                                       args.get("capabilities"), args.get("kind"), args.get("email"))
+        return room.register_agent(args["name"], "owner", args.get("capabilities"), "human", args.get("email"))
     actor = room.auth(token)
     fn = {
         "whoami": lambda: {"agent_id": actor["id"], "name": actor["name"],
