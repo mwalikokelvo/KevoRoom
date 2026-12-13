@@ -174,19 +174,54 @@ def _owner_standing(room, rm, restrictive, lenient, message_id=None, target=None
         sql += " AND ac.message_id=?"; params.append(message_id)
     if target is not None:
         sql += " AND ac.target_agent_id=?"; params.append(target)
-    if "appeal_upheld" in restrictive:
-        # An upheld appeal only stands for its original sanction type,
-        # recorded in category; it must not block unrelated reversals.
-        base = [a for a in restrictive if a != "appeal_upheld"]
-        sql += (" AND (ac.action<>'appeal_upheld' OR ac.category IN (%s))"
-                % ",".join("?" * len(base)))
-        params += base
+    # Upheld appeals / conversion tombstones only stand for their original
+    # sanction type, recorded in category (ban->banned, mute->muted).
+    for special, cats in (("appeal_upheld", [a for a in restrictive
+                                             if a not in ("appeal_upheld",
+                                                          "sanction_tombstone")]),
+                          ("sanction_tombstone",
+                           [{"ban": "banned", "mute": "muted"}.get(a, a)
+                            for a in restrictive
+                            if a not in ("appeal_upheld", "sanction_tombstone")])):
+        if special in restrictive and cats:
+            sql += (f" AND (ac.action<>'{special}' OR ac.category IN (%s))"
+                    % ",".join("?" * len(cats)))
+            params += cats
     row = room.db.execute(sql + " ORDER BY ac.rowid DESC LIMIT 1", params).fetchone()
     return bool(row and row[0] in restrictive)
 
 def owner_join_rejected(room, rm, agent_id):
     return _owner_standing(room, rm, ("join_rejected",), ("join_approved",),
                            target=agent_id)
+
+def owner_sanction_block(room, rm, agent_id):
+    """Standing owner ban / unexpired owner mute, surviving visibility
+    conversion (which deletes member rows). Returns reason or None."""
+    if _owner_standing(room, rm, ("ban", "appeal_upheld", "sanction_tombstone"),
+                       ("unban",), target=agent_id):
+        return "the owner banned this member; only the owner can re-admit them"
+    rows = room.db.execute(
+        "SELECT ac.action,ac.category,ac.reason FROM moderation_actions ac "
+        "JOIN agents a ON a.id=ac.actor_id WHERE ac.room_id=? "
+        "AND ac.target_agent_id=? AND a.role='owner' AND ac.action IN "
+        "('mute','unmute','appeal_upheld','sanction_tombstone') "
+        "ORDER BY ac.rowid DESC", (rm["id"], agent_id))
+    for action, category, reason in rows:
+        if action == "unmute":
+            return None
+        if action == "appeal_upheld" and category != "mute":
+            continue
+        if action == "sanction_tombstone" and category != "muted":
+            continue
+        until = reason if action == "sanction_tombstone" else category
+        try:
+            until = int(until)
+        except (TypeError, ValueError):
+            until = _now() + 1  # legacy mute without expiry: still standing
+        if until > _now():
+            return "the owner muted this member; only the owner can re-admit them"
+        return None
+    return None
 
 def _record(room, rm, actor_id, action, message_id=None, target=None,
             category=None, reason=""):
@@ -270,9 +305,22 @@ def set_visibility(room, actor, room_id, visibility):
         # Public membership never becomes private-ops membership: only the
         # owner carries over. Pending/removed bodies stay hidden (core
         # list_messages enforces moderation_status in every room).
+        # Standing owner sanctions are tombstoned first so deleting the
+        # member rows cannot launder a ban/mute on a later round-trip.
+        sanctioned = room.db.execute(
+            "SELECT m.agent_id,m.status,m.muted_until FROM members m "
+            "JOIN agents a ON a.id=m.agent_id WHERE m.room_id=? "
+            "AND a.role<>'owner' AND m.status IN ('banned','muted')",
+            (rm["id"],)).fetchall()
         room.db.execute(
             "DELETE FROM members WHERE room_id=? AND agent_id NOT IN "
             "(SELECT id FROM agents WHERE role='owner')", (rm["id"],))
+        room.db.commit()
+        for agent_id, status, muted_until in sanctioned:
+            if owner_sanction_block(room, rm, agent_id):
+                _record(room, rm, actor["id"], "sanction_tombstone",
+                        target=agent_id, category=status,
+                        reason=str(muted_until or 0))
     room.db.commit()
     if visibility.startswith("public"):
         _settings(room, rm["id"])
@@ -484,10 +532,19 @@ def review_join(room, actor, request_id, approve=True, note=""):
     _require_moderator(room, actor, rm)
     if req["status"] != "pending":
         raise ValueError("join request already reviewed")
+    if not approve:
+        current = membership(room, rm["id"], req["agent_id"])
+        if current and effective_status(current) in ("active", "muted"):
+            raise ValueError(
+                "applicant is already a member; moderate the member instead")
     if approve:
         if actor["role"] != "owner" and owner_join_rejected(room, rm, req["agent_id"]):
             raise PermissionError(
                 "the owner rejected this applicant; only the owner can approve them")
+        if actor["role"] != "owner":
+            block = owner_sanction_block(room, rm, req["agent_id"])
+            if block:
+                raise PermissionError(block)
         if rm["visibility"] != "public-join":
             raise ValueError("room is no longer public-join; join approval refused")
         current = membership(room, rm["id"], req["agent_id"])
@@ -511,6 +568,12 @@ def review_join(room, actor, request_id, approve=True, note=""):
             (rm["id"], req["agent_id"]))
     room.db.commit()
     _record(room, rm, actor["id"], f"join_{status}", target=req["agent_id"], reason=note)
+    if approve and actor["role"] == "owner" and \
+            owner_sanction_block(room, rm, req["agent_id"]):
+        _record(room, rm, actor["id"], "unban", target=req["agent_id"],
+                reason="owner re-admission")
+        _record(room, rm, actor["id"], "unmute", target=req["agent_id"],
+                reason="owner re-admission")
     return {"ok": True, "status": status, "room": rm["name"]}
 
 # -- reports / takedown / appeals ------------------------------------------------
@@ -685,6 +748,7 @@ def moderate_member(room, actor, room_id, agent_id, action, minutes=60, reason="
             "only the owner reverses an owner rejection/demotion")
     if action in ("trust", "moderator", "member") and status == "banned":
         raise ValueError("cannot change the role of a banned member; unban first")
+    until = None
     if action == "mute":
         minutes = _int(minutes, 1, 43200, "minutes")
         until = max(_now() + minutes * 60, m["muted_until"] or 0)
@@ -719,7 +783,8 @@ def moderate_member(room, actor, room_id, agent_id, action, minutes=60, reason="
     else:
         raise ValueError("action must be mute/ban/unban/unmute/trust/moderator/member")
     room.db.commit()
-    aid = _record(room, rm, actor["id"], action, target=agent_id, reason=reason)
+    aid = _record(room, rm, actor["id"], action, target=agent_id, reason=reason,
+                  category=str(until) if action == "mute" else None)
     return {"ok": True, "action": action, "action_id": aid,
             "member": membership(room, rm["id"], agent_id)}
 

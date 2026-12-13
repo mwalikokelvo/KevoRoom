@@ -295,8 +295,11 @@ class PublicRoomsReviewFixesTest(unittest.TestCase):
         # Ban via membership row created by a prior join in another flow:
         self.r.add_member(self.kelvin, "community", self.guest_id)
         self.r.moderation_member(self.kelvin, "community", self.guest_id, "ban")
-        with self.assertRaises(PermissionError):
+        # add_member closed the pending request; stale approval cannot unban.
+        with self.assertRaises(ValueError):
             self.r.public_review_join(self.kelvin, req["request_id"], True)
+        with self.assertRaises(PermissionError):
+            self.r.post_message(self.guest, "community", "let me in")
         with self.assertRaises(ValueError):  # bool type confusion
             self.r.public_review_join(self.kelvin, req["request_id"], "false")
 
@@ -677,3 +680,49 @@ class TestOwnerSanctionLaundering(unittest.TestCase):
         with self.assertRaises(PermissionError):
             r.moderation_member(mod, "community", self.guest_id, "trust")
         r.moderation_member(k, "community", self.guest_id, "trust")
+
+class TestConversionSanctions(unittest.TestCase):
+    def setUp(self):
+        PublicRoomsTest.setUp(self)
+        for who in (self.guest, self.mod):
+            req = self.r.public_join_request(who, "community")
+            self.r.public_review_join(self.kelvin, req["request_id"], True)
+        self.r.moderation_member(self.kelvin, "community", self.mod_id, "moderator")
+
+    def round_trip(self):
+        self.r.public_set_visibility(self.kelvin, "community", "private")
+        self.r.public_set_visibility(self.kelvin, "community", "public-join")
+        # moderator must be re-admitted by owner after conversion
+        self.r.add_member(self.kelvin, "community", self.mod_id)
+        self.r.moderation_member(self.kelvin, "community", self.mod_id, "moderator")
+
+    def test_owner_ban_survives_visibility_round_trip(self):
+        r, k, mod = self.r, self.kelvin, self.mod
+        r.moderation_member(k, "community", self.guest_id, "ban")
+        self.round_trip()
+        with self.assertRaises(PermissionError):
+            r.add_member(mod, "community", self.guest_id)
+        req = r.public_join_request(self.guest, "community")
+        with self.assertRaises(PermissionError):
+            r.public_review_join(mod, req["request_id"], True)
+        r.public_review_join(k, req["request_id"], True)  # owner re-admits
+        self.round_trip()
+        r.add_member(mod, "community", self.guest_id)  # cleared for good
+
+    def test_owner_mute_survives_visibility_round_trip(self):
+        r, k, mod = self.r, self.kelvin, self.mod
+        r.moderation_member(k, "community", self.guest_id, "mute", minutes=43200)
+        self.round_trip()
+        with self.assertRaises(PermissionError):
+            r.add_member(mod, "community", self.guest_id)
+        r.add_member(k, "community", self.guest_id)
+
+    def test_add_member_closes_pending_join_request(self):
+        r, k, mod = self.r, self.kelvin, self.mod
+        a = r.register_agent("hopeful2", "member", kind="human")
+        hopeful, hopeful_id = r.auth(a["token"]), a["agent_id"]
+        req = r.public_join_request(hopeful, "community")
+        r.add_member(mod, "community", hopeful_id)
+        with self.assertRaises(ValueError):  # no longer pending to reject
+            r.public_review_join(k, req["request_id"], False)
+        r.post_message(hopeful, "community", "hi all")

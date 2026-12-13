@@ -233,10 +233,14 @@ class Room:
                 raise PermissionError("public rooms are paused by the owner")
             if not is_moderator(self, actor, room):
                 raise PermissionError("public room members are added by moderators or approved joins")
-            from .public_rooms import owner_join_rejected
+            from .public_rooms import owner_join_rejected, owner_sanction_block
             if actor["role"] != "owner" and owner_join_rejected(self, room, agent_id):
                 raise PermissionError(
                     "the owner rejected this applicant; only the owner can add them")
+            if actor["role"] != "owner":
+                block = owner_sanction_block(self, room, agent_id)
+                if block:
+                    raise PermissionError(block)
             existing = membership(self, room["id"], agent_id)
             if existing and existing["status"] == "banned":
                 raise PermissionError("banned member must be unbanned through moderation")
@@ -244,11 +248,24 @@ class Room:
             raise PermissionError("owner or room creator only")
         cur = self.db.execute("INSERT OR IGNORE INTO members(room_id,agent_id,role,status) "
                               "VALUES(?,?,'member','active')", (room["id"], agent_id))
+        if room["visibility"].startswith("public") and cur.rowcount == 1:
+            # Adding closes any pending join request so it cannot later be
+            # rejected over an active member.
+            self.db.execute(
+                "UPDATE public_join_requests SET status='approved',reviewed_by=? "
+                "WHERE room_id=? AND agent_id=? AND status='pending'",
+                (actor["id"], room["id"], agent_id))
+            self.db.commit()
         if room["visibility"].startswith("public") and actor["role"] == "owner" \
                 and cur.rowcount == 1:
-            from .public_rooms import _record
+            from .public_rooms import _record, owner_sanction_block
             _record(self, room, actor["id"], "join_approved", target=agent_id,
                     reason="owner add_member")
+            if owner_sanction_block(self, room, agent_id):
+                _record(self, room, actor["id"], "unban", target=agent_id,
+                        reason="owner re-admission")
+                _record(self, room, actor["id"], "unmute", target=agent_id,
+                        reason="owner re-admission")
         if room["e2ee"] and cur.rowcount == 1:  # new member: client must wrap/rotate
             self.db.execute("UPDATE rooms SET key_pending=1 WHERE id=?", (room["id"],))
         self.db.commit(); self._audit(actor["id"], "add_member", f"{room['name']}:{agent_id}")
