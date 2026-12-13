@@ -259,6 +259,31 @@ no spending, private/sideloaded only unless Kelvin decides otherwise.
   shipping only its slice. Matrix: workspace
   kevo-room-research/TOOLBOX-ALLOCATION.md. No app carries all 92.
 
+- Four-videos harvest (Kelvin Dec 12, 2026; ideas only, original
+  code/content, registry now 44 capabilities, audit clean):
+  1. Pocket Vault offline library (pocketvaultoffline.com): dashboard,
+     first-30-minutes, ~145 gov manuals, 13k how-to, 1017 health,
+     worksheets/maps/radio/converter, Core 3GB / full ~89GB USB packs.
+     Allocate AnF+AnFBooks+shared: offline pack manifest with
+     public-domain/CC provenance+licence+date per item, medical
+     disclaimer + emergency-first card, small core pack first, USB
+     export. Spanish slice: emergency phrases pack. KevoRoom: pack
+     catalogue/SHA only. No copied Pocket Vault content; vendor
+     counts UNVERIFIED; phones unsupported there.
+  2. Magnitude (magnitudedev/magnitude, Apache-2.0): tiered MoE
+     expert streaming GPU/RAM/SSD, machine profiling, harness
+     connect. Allocate AnF+KevoRoom post-0.1.67 experiment only;
+     video demo was 64GB M4 Max, Kelvin laptop fit UNVERIFIED,
+     never blocks release gate.
+  3. sansser free repos: Stirling-PDF -> AnFBooks/KevoRoom PDF slice;
+     Immich -> AnF local photo-library ideas (AGPL, ideas only);
+     Win11Debloat -> catalogue only, never run on Kelvin laptop
+     without explicit approval + restore point. REJECTED: SpotX/
+     SmartTube ad/paywall bypass, yt-dlp copyrighted downloading
+     (owned/licensed media only).
+  4. Extensa duplicate: already studied/rejected for Kelvin laptop,
+     no new queue.
+
 ## In flight
 - (none)
 
