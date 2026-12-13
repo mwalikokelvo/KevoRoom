@@ -917,3 +917,56 @@ class TestOwnerReadmissionVsUphold(unittest.TestCase):
         # creator add must refuse the mod-banned guest regardless.
         with self.assertRaises(PermissionError):
             r.add_member(self.mod, "creator-room3", self.guest_id)
+
+class TestStandingSanctionCategories(unittest.TestCase):
+    def setUp(self):
+        PublicRoomsTest.setUp(self)
+        for who in (self.guest, self.mod):
+            req = self.r.public_join_request(who, "community")
+            self.r.public_review_join(self.kelvin, req["request_id"], True)
+        self.r.moderation_member(self.kelvin, "community", self.mod_id, "moderator")
+        a = self.r.register_agent("mod2", "member", kind="human")
+        self.mod2, mod2_id = self.r.auth(a["token"]), a["agent_id"]
+        self.r.add_member(self.kelvin, "community", mod2_id)
+        self.r.moderation_member(self.kelvin, "community", mod2_id, "moderator")
+        # creator room for interlude adds
+        self.r.create_room(self.guest2, "creator-room4")
+        self.r.public_set_visibility(self.kelvin, "creator-room4", "public-join")
+        self.r.add_member(self.kelvin, "creator-room4", self.guest_id)
+        self.r.add_member(self.kelvin, "creator-room4", self.mod_id)
+        self.r.moderation_member(self.kelvin, "creator-room4", self.mod_id,
+                                 "moderator")
+        self.r.add_member(self.kelvin, "creator-room4", mod2_id)
+        self.r.moderation_member(self.kelvin, "creator-room4", mod2_id,
+                                 "moderator")
+
+    def interlude_add(self):
+        self.r.public_set_visibility(self.kelvin, "creator-room4", "private")
+        self.r.add_member(self.kelvin, "creator-room4", self.guest2_id)
+        return self.r.add_member(self.guest2, "creator-room4", self.guest_id)
+
+    def test_reapplied_mute_not_laundered(self):
+        r, mod = self.r, self.mod
+        muted = r.moderation_member(mod, "creator-room4", self.guest_id,
+                                    "mute", minutes=600)
+        appeal = r.moderation_appeal(self.guest, muted["action_id"], "please")
+        r.moderation_member(self.mod2, "creator-room4", self.guest_id, "unmute")
+        r.moderation_review_appeal(self.mod2, appeal["appeal_id"], uphold=True)
+        with self.assertRaises(PermissionError):
+            self.interlude_add()
+
+    def test_ban_not_masked_by_mute_uphold(self):
+        r, k, mod = self.r, self.kelvin, self.mod
+        muted = r.moderation_member(mod, "creator-room4", self.guest_id,
+                                    "mute", minutes=1)
+        appeal = r.moderation_appeal(self.guest, muted["action_id"], "please")
+        r.moderation_member(mod, "creator-room4", self.guest_id, "ban")
+        r.moderation_review_appeal(k, appeal["appeal_id"], uphold=True)
+        r.db.execute("UPDATE moderation_actions SET category='1' "
+                     "WHERE action='mute' AND target_agent_id=?", (self.guest_id,))
+        r.db.execute("UPDATE moderation_actions SET reason='1|expired' "
+                     "WHERE action='appeal_upheld' AND category='mute' "
+                     "AND target_agent_id=?", (self.guest_id,))
+        r.db.commit()
+        with self.assertRaises(PermissionError):
+            self.interlude_add()

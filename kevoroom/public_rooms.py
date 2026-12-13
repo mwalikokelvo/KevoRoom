@@ -255,29 +255,33 @@ def owner_sanction_block(room, rm, agent_id):
 def standing_sanction(room, rm, agent_id):
     """Any standing ban / unexpired mute / join rejection, whoever set it.
     Plain creators must not launder moderator sanctions via a private
-    interlude; moderators re-admitting in public is by design."""
-    def latest(actions):
-        q = ",".join("?" * len(actions))
-        row = room.db.execute(
-            f"SELECT action,category FROM moderation_actions WHERE room_id=? "
-            f"AND target_agent_id=? AND action IN ({q}) "
-            f"ORDER BY rowid DESC LIMIT 1",
-            (rm["id"], agent_id, *actions)).fetchone()
-        return row
-    row = latest(("ban", "unban", "appeal_upheld", "sanction_tombstone"))
-    if row and (row[0] == "ban" or
-                (row[0] in ("appeal_upheld", "sanction_tombstone")
-                 and row[1] in ("ban", "banned"))):
+    interlude; moderators re-admitting in public is by design.
+    Category-filtered per sanction type so an uphold/tombstone of one
+    type never masks another."""
+    def latest(where):
+        return room.db.execute(
+            "SELECT action,category,reason FROM moderation_actions "
+            "WHERE room_id=? AND target_agent_id=? AND message_id IS NULL "
+            f"AND ({where}) ORDER BY rowid DESC LIMIT 1",
+            (rm["id"], agent_id)).fetchone()
+    row = latest("action IN ('ban','unban') OR "
+                 "(action='appeal_upheld' AND category='ban') OR "
+                 "(action='sanction_tombstone' AND category='banned')")
+    if row and row[0] != "unban":
         return "member is banned; re-admission is a moderator/owner decision"
-    row = latest(("mute", "unmute"))
-    if row and row[0] == "mute":
+    row = latest("action IN ('mute','unmute') OR "
+                 "(action='appeal_upheld' AND category='mute') OR "
+                 "(action='sanction_tombstone' AND category='muted')")
+    if row and row[0] != "unmute":
+        until = row[2].split("|", 1)[0] if row[0] == "appeal_upheld" else \
+            row[2] if row[0] == "sanction_tombstone" else row[1]
         try:
-            until = int(row[1])
+            until = int(until)
         except (TypeError, ValueError):
             until = _now() + 1
         if until > _now():
             return "member is muted; re-admission is a moderator/owner decision"
-    row = latest(("join_rejected", "join_approved"))
+    row = latest("action IN ('join_rejected','join_approved')")
     if row and row[0] == "join_rejected":
         return "applicant was rejected; re-admission is a moderator/owner decision"
     return None
