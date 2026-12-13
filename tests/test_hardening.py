@@ -88,6 +88,7 @@ class HardeningTest(unittest.TestCase):
             backup.write_bytes(bytes(data))
             with self.assertRaises(ValueError):
                 verify_backup(backup)
+            room.db.close(); room2.db.close()  # Windows cannot unlink open DBs
 
     def test_rate_limiter(self):
         now = [1000.0]
