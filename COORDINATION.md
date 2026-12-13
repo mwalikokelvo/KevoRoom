@@ -151,6 +151,17 @@ Template for every new task/PR:
   digest from room state, contract tests. Live joins UNVERIFIED.
 
 ## Queued (full-in, phased)
+- Local dictation (Kelvin video Dec 13; free local Mac dictation vs
+  $15–20/mo cloud uploads; ideas only, original): hold-to-talk in AnF,
+  on-device STT, filler cleanup, type into focused app, offline.
+  Audit: AnF already has sherpa-onnx ears (VAD + keyword + streaming
+  zipformer ASR int8, SHA-pinned models <100 MB) and Windows SendInput
+  (media keys only); gaps = dictation mode, hotkey, cleanup, typing,
+  UI. Shared core cleanup; slices AnFSpanish speaking, AnFBooks notes.
+  Cloud dictation/recordings rejected. Gate, honest RAM/accent limits,
+  screenshot-proof check in DICTATION.md. Build in AnF pending Kelvin
+  go-ahead after Dec 13 clone execution-risk flag; UNVERIFIED until
+  laptop proof. Does not block AnF 0.1.67.
 - Instagram study 2026-12-12 (@markadamsaz, Mark Adams AZ; AI tips
   short videos + markadamsaz.com prompt library; ideas only, original
   prompts/content, affiliate/paid-tool claims re-verify before use):
