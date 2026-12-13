@@ -184,3 +184,44 @@ body.hide-details .meta,body.hide-details .evidence{display:none}
 .lane-dots{font-family:ui-monospace,monospace;letter-spacing:.2em;white-space:pre}
 .lane-dot-on{color:var(--accent)} .lane-dot-off{color:var(--muted)}
 .diff-view{overflow:auto;max-height:26rem;border:1px solid var(--line2);border-radius:.8rem;padding:.8rem;font-size:.82em;white-space:pre}
+
+/* ===== UI overhaul Dec 13: design tokens + calm shell ===== */
+:root{--space-1:.5rem;--space-2:.75rem;--space-3:1rem;--space-4:1.5rem;--space-5:2.5rem;
+--radius:1rem;--radius-s:.65rem;--text:.98rem;--text-s:.86rem;--text-l:1.12rem;
+--surface:rgba(10,26,23,.82);--surface-2:rgba(255,255,255,.045);--focus:#f2b705}
+body{font-size:var(--text);line-height:1.55;padding:0 1rem 3rem}
+.stars{opacity:.22}
+.topbar{max-width:72rem;padding:.5rem .65rem;border-radius:var(--radius)}
+main{max-width:72rem}
+section{padding:var(--space-4);border-radius:var(--radius);margin-bottom:var(--space-3);box-shadow:0 10px 32px rgba(0,0,0,.32)}
+.hero{min-height:0;padding:var(--space-5);grid-template-columns:minmax(0,1.1fr) minmax(15rem,.9fr)}
+h1{font-size:clamp(2.1rem,4.5vw,3.4rem);letter-spacing:-.03em}
+h2{font-size:1.28rem;letter-spacing:-.015em}
+h3{font-size:1.02rem}
+.eyebrow{font-size:.72rem;letter-spacing:.12em}
+.summary{font-size:var(--text-l)}
+.orbit-stage{min-height:16rem}
+.kevo-orb{width:min(9.5rem,48vw)}
+.planet{width:4.2rem;height:4.2rem;font-size:.66rem}
+button,input,select,textarea{font:inherit;min-height:2.75rem;border-radius:var(--radius-s)}
+textarea{width:100%;padding:.65rem;border:1px solid var(--line);background:rgba(0,0,0,.28);color:var(--ink)}
+button,.button-link{padding:.55rem .95rem;font-weight:700}
+button.ghost{min-height:2.5rem;font-size:var(--text-s);color:var(--muted)}
+button.ghost:hover{color:var(--ink);background:var(--surface-2)}
+.meta,.empty{font-size:var(--text-s)}
+.card{padding:var(--space-2) 0}
+.rail{position:sticky;top:5.2rem;z-index:15;max-width:72rem;margin:0 auto var(--space-3);
+  display:flex;gap:.35rem;padding:.35rem;background:rgba(3,17,15,.82);border:1px solid var(--line2);
+  border-radius:999px;backdrop-filter:blur(16px);overflow-x:auto;scrollbar-width:none}
+.rail button{flex:1;white-space:nowrap;background:transparent;color:var(--muted);border:1px solid transparent;border-radius:999px;min-height:2.6rem}
+.rail button:hover{color:var(--ink)}
+.rail button[aria-pressed="true"]{background:var(--accent);color:var(--on-accent)}
+body.contrast .rail{background:#000}
+@media (max-width:820px){
+  .hero{padding:var(--space-4);grid-template-columns:1fr}
+  .orbit-stage{min-height:14rem}
+  .rail{top:8.6rem}
+  section{padding:var(--space-3)}
+  .top-actions{flex-wrap:wrap;justify-content:flex-end}
+}
+@media (max-width:640px){.top-actions{flex-wrap:wrap}.top-actions button{font-size:.78rem;padding:.35rem .45rem}.rail button{flex:0 0 auto;padding-inline:1rem}}
