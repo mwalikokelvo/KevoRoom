@@ -118,6 +118,20 @@ no spending, private/sideloaded only unless Kelvin decides otherwise.
   digest from room state, contract tests. Live joins UNVERIFIED.
 
 ## Queued (full-in, phased)
+- Instagram study 2026-12-12 (@markadamsaz, Mark Adams AZ; AI tips
+  short videos + markadamsaz.com prompt library; ideas only, original
+  prompts/content, affiliate/paid-tool claims re-verify before use):
+  1. Prompt/recipe library: every study/video ships a copy-paste prompt
+     page with highlighted swap-ins (KevoRoom + shared; AnF shelf).
+  2. Free-stack catalogue: paid tool -> free/local alternative with
+     checked date, setup effort, limits (shared registry; KevoRoom hub,
+     AnF/AnFBooks/AnFSpanish only their slices e.g. Kokoro voice test).
+  3. Interview-to-build-plan: review, 10 plain questions one at a time,
+     Version 1 vs Later confirm (AnF onboarding + KevoRoom Ask).
+  4. Live task dashboard + desktop audio notification for long runs
+     (KevoRoom + AnF; not consumer reading apps).
+  Harvest: AnFBooks/AnFSpanish no direct fit beyond voice/read-aloud
+  free-alternative tests; profile stats/bio UNVERIFIED (no linked IG).
 - (v2 Phases A-C built; remaining is deployment proof + soak + live
   partner joins, gated below)
 - Deployment + soak + live partner joins (gated below).
