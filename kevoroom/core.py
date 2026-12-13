@@ -124,6 +124,11 @@ class Room:
         if room: room = self._room(room["id"])
         if agent["revoked"]: raise PermissionError("agent revoked")
         if self._paused(agent, room): raise PermissionError("paused by emergency stop")
+        if self.db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='runners'").fetchone():
+            r = self.db.execute("SELECT paused,revoked FROM runners WHERE agent_id=?",
+                                (agent["id"],)).fetchone()
+            if r and r["revoked"]: raise PermissionError("runner revoked")
+            if r and r["paused"]: raise PermissionError("runner paused by emergency stop")
     def _require_member(self, agent, room, write=False):
         m = self.db.execute("SELECT * FROM members WHERE room_id=? AND agent_id=?",
                             (room["id"], agent["id"])).fetchone()
@@ -182,6 +187,12 @@ class Room:
         self.db.execute("UPDATE devices SET revoked=1 WHERE agent_id=?", (agent_id,))
         self.db.execute("UPDATE rooms SET key_pending=1 WHERE e2ee=1 AND id IN "
                         "(SELECT room_id FROM members WHERE agent_id=?)", (agent_id,))
+        if self.db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='runners'").fetchone():
+            now = _now()
+            self.db.execute("UPDATE runners SET revoked=1,paused=1,transport_status='offline',updated=? WHERE agent_id=?", (now, agent_id))
+            self.db.execute("DELETE FROM runner_file_locks WHERE agent_id=?", (agent_id,))
+            self.db.execute("UPDATE runner_runs SET status='aborted',finished=? WHERE agent_id=? AND status IN ('running','abort_requested')", (now, agent_id))
+            self.db.execute("UPDATE tasks SET owner_id=NULL,status='Queued',lease_expires=0,updated=? WHERE owner_id=? AND status IN ('Claimed','In flight')", (now, agent_id))
         self.db.commit()
         self._audit(actor["id"], "revoke", agent_id); return {"ok": True}
 
@@ -199,6 +210,11 @@ class Room:
         elif scope == "room":
             self.db.execute("UPDATE rooms SET paused=? WHERE id=?", (v, self._room(target_id)["id"]))
         else: raise ValueError("scope must be global|agent|room")
+        if paused and self.db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='runner_runs'").fetchone():
+            if scope == "global":
+                self.db.execute("UPDATE runner_runs SET status='abort_requested' WHERE status='running'")
+            elif scope == "agent":
+                self.db.execute("UPDATE runner_runs SET status='abort_requested' WHERE status='running' AND agent_id=?", (target_id,))
         self.db.commit(); self._audit(actor["id"], "pause" if paused else "unpause", f"{scope}:{target_id}")
         return {"ok": True, "scope": scope, "paused": paused}
 
@@ -630,6 +646,12 @@ class Room:
     def _complete_task(self, actor, task_id, evidence="", unverified=False):
         t = self._task(task_id); self._require_not_public(self._room(t["room_id"]), "task completion")
         self._require_active(actor, self._room(t["room_id"])); _scan(evidence)
+        if self.db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='runners'").fetchone():
+            r = self.db.execute("SELECT repos FROM runners WHERE agent_id=?", (actor["id"],)).fetchone()
+            if r:
+                from .runner import _repo_allowed
+                if not _repo_allowed(json.loads(r["repos"] or "[]"), t["repo"]):
+                    raise PermissionError("task repo is not in this runner's allowlist")
         if t["owner_id"] != actor["id"]: raise PermissionError("not claim owner")
         if t["status"] not in ("Claimed", "In flight"): raise ValueError("only a claimed task can complete")
         evidence = (evidence or "").strip()
@@ -880,7 +902,9 @@ class Room:
         _ensure_public(self)
         queue = moderation_queue(self, actor)
         counts["moderation"] = sum(queue["counts"].values())
+        from .runner import runner_health_summary
         return {"generated_at": now, "summary": summary, "counts": counts,
+                "runners": runner_health_summary(self),
                 "global_paused": bool(g and g[0] == "1"),
                 "public_paused": public_paused(self),
                 "moderation": queue,
@@ -1019,6 +1043,51 @@ class Room:
         from .marketplace import require_installed_scope
         with self.lock: return require_installed_scope(self, slug, scope)
 
+    # -- laptop runner (see runner.py; code only, installs nothing) ----------
+    def runner_register(self, actor, agent_id, name, transport="pinggy-fallback",
+                        repos=None, command_profiles=None, host_fingerprint="",
+                        max_runtime_seconds=1800):
+        from .runner import register_runner
+        with self.lock:
+            return register_runner(self, actor, agent_id, name, transport, repos,
+                                   command_profiles, host_fingerprint, max_runtime_seconds)
+    def runner_heartbeat(self, actor, transport_status="online", detail=""):
+        from .runner import runner_heartbeat
+        with self.lock: return runner_heartbeat(self, actor, transport_status, detail)
+    def runner_attest_transport(self, actor, agent_id, fingerprint, minutes=55):
+        from .runner import runner_attest_transport
+        with self.lock: return runner_attest_transport(self, actor, agent_id, fingerprint, minutes)
+    def runner_list(self, actor):
+        from .runner import runner_list
+        with self.lock: return runner_list(self, actor)
+    def runner_set_paused(self, actor, agent_id, paused=True):
+        from .runner import runner_set_paused
+        with self.lock: return runner_set_paused(self, actor, agent_id, paused)
+    def runner_revoke(self, actor, agent_id):
+        from .runner import runner_revoke
+        with self.lock: return runner_revoke(self, actor, agent_id)
+    def runner_claim(self, actor, task_id, lease_minutes=60):
+        from .runner import runner_claim
+        with self.lock: return runner_claim(self, actor, task_id, lease_minutes)
+    def runner_acquire_locks(self, actor, task_id, paths, lease_minutes=60):
+        from .runner import runner_acquire_locks
+        with self.lock: return runner_acquire_locks(self, actor, task_id, paths, lease_minutes)
+    def runner_release_locks(self, actor, task_id=None):
+        from .runner import runner_release_locks
+        with self.lock: return runner_release_locks(self, actor, task_id)
+    def runner_start_run(self, actor, task_id, profile):
+        from .runner import runner_start_run
+        with self.lock: return runner_start_run(self, actor, task_id, profile)
+    def runner_run_heartbeat(self, actor, run_id, lease_minutes=60):
+        from .runner import runner_run_heartbeat
+        with self.lock: return runner_run_heartbeat(self, actor, run_id, lease_minutes)
+    def runner_finish_run(self, actor, run_id, status="completed", exit_code=0,
+                          summary="", output_bytes=0):
+        from .runner import runner_finish_run
+        with self.lock:
+            return runner_finish_run(self, actor, run_id, status, exit_code,
+                                     summary, output_bytes)
+
     # -- export / audit / allowance -------------------------------------------
     def export(self, actor):
         if actor["role"] != "owner": raise PermissionError("owner only")
@@ -1026,6 +1095,7 @@ class Room:
         from .automation import _ensure as _ensure_automation; _ensure_automation(self)
         from .marketplace import _ensure as _ensure_marketplace; _ensure_marketplace(self)
         from .public_rooms import _ensure as _ensure_public; _ensure_public(self)
+        from .runner import _ensure as _ensure_runner; _ensure_runner(self)
         out = {}
         for table in ("rooms", "members", "messages", "tasks", "decisions", "audit", "adapters",
                       "devices", "room_key_wraps",
@@ -1033,7 +1103,8 @@ class Room:
                       "automation_recipes", "automation_versions", "automation_runs",
                       "catalogue_versions", "catalogue_installs", "catalogue_history",
                       "public_room_settings", "public_join_requests",
-                      "moderation_reports", "moderation_actions", "moderation_appeals"):
+                      "moderation_reports", "moderation_actions", "moderation_appeals",
+                      "runners", "runner_runs", "runner_file_locks"):
             out[table] = [dict(r) for r in self.db.execute(f"SELECT * FROM {table}")]
         out["agents"] = [dict(r) for r in self.db.execute(
             "SELECT id,name,role,kind,capabilities,paused,revoked,last_heartbeat,created FROM agents")]

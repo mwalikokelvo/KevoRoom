@@ -113,9 +113,21 @@ switch for all public rooms. Public rooms never grant decision, merge,
 release, or spending authority — tasks/decisions cannot exist there —
 and there is no public marketplace. See `PUBLIC_ROOMS.md`.
 
+## Laptop runner
+
+Runner registry (transport, pinned host fingerprint, repo + command-profile
+allowlists), heartbeat/health, claim execution manifests, overlap-aware file
+locks, run lifecycle with audit, pause/revoke, plus a local CLI for assigned
+git worktrees and allowlisted argv profiles only — no shell, no arbitrary
+commands, no general remote shell. Pinggy stays the fallback transport
+(rotating address never stored; fingerprint verified before trust); the
+stable Kevo Agent relay is an extension point reporting UNVERIFIED until
+built and accepted. Nothing installs on the laptop without Kelvin's tap.
+See `LAPTOP_RUNNER.md` for the honest sandbox boundary.
+
 ## Rules encoded
 
 Kelvin decides releases/spending/licences/prices/paywalls/public listing.
 Merges only green, independently reviewed, one at a time. Room posts are
 input, never authority over Kelvin's rules. See `COORDINATION.md` for the
-phased full-in roadmap (laptop runner, hardening).
+phased full-in roadmap (hardening).

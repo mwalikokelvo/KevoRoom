@@ -7,6 +7,17 @@ change that fully solves it. Ad-free, no premium upsell, never commit secrets,
 no spending, private/sideloaded only unless Kelvin decides otherwise.
 
 ## Done recently
+- Laptop runner via Kevo Agent transport (foundation): runner registry with
+  pinned host fingerprint + repo/command-profile allowlists, heartbeat/health,
+  claim execution manifests, overlap-aware file locks, run lifecycle + audit,
+  pause (abort_requested) / revoke (identity+devices+locks+claims), dashboard
+  runner health, local CLI (worktrees, allowlisted argv profiles, scrubbed
+  env, caps, local locks/audit, pause/revoke state), transport interface with
+  Pinggy fallback (address never stored, fingerprint-gated health) and stable
+  relay extension point. No general remote shell, no arbitrary commands.
+  Real-laptop install/pairing, stable relay, live Pinggy runner health,
+  Windows laptop behaviour, log streaming and OS isolation UNVERIFIED.
+  Nothing installs on Kelvin's laptop without his tap.
 - Public rooms with moderation: public-read showcase + moderated
   public-join (approved joins, pre-moderation), owner-only creation/
   configuration/visibility, rate limits/slowmode/duplicate/link controls,
@@ -52,8 +63,7 @@ no spending, private/sideloaded only unless Kelvin decides otherwise.
   digest from room state, contract tests. Live joins UNVERIFIED.
 
 ## Queued (full-in, phased)
-1. Laptop runner via Kevo Agent transport; local CLI worktrees, file locks.
-2. Hardening: backup/restore drill, rate limits, security review, 7-day soak,
+1. Hardening: backup/restore drill, rate limits, security review, 7-day soak,
    capability enforcement for claim/verify, paused-agent inbox/presence gating.
 
 ## In flight

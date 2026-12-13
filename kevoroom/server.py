@@ -37,7 +37,11 @@ TOOLS = ["whoami", "inbox", "post", "claim_task", "heartbeat_claim", "release_cl
          "public_set_visibility", "public_set_paused", "public_join_request",
          "public_review_join", "moderation_queue", "moderation_message",
          "moderation_report", "moderation_resolve_report", "moderation_member",
-         "moderation_my_actions", "moderation_appeal", "moderation_review_appeal"]
+         "moderation_my_actions", "moderation_appeal", "moderation_review_appeal",
+         "runner_register", "runner_heartbeat", "runner_list", "runner_set_paused",
+         "runner_revoke", "runner_attest_transport", "runner_claim", "runner_acquire_locks",
+         "runner_release_locks", "runner_start_run", "runner_run_heartbeat",
+         "runner_finish_run"]
 
 def dispatch(room, token, method, args):
     args = args or {}
@@ -140,6 +144,29 @@ def dispatch(room, token, method, args):
             actor, args["action_id"], args["reason"]),
         "moderation_review_appeal": lambda: room.moderation_review_appeal(
             actor, args["appeal_id"], args.get("uphold", True), args.get("note", "")),
+        "runner_register": lambda: room.runner_register(
+            actor, args["agent_id"], args["name"], args.get("transport", "pinggy-fallback"),
+            args.get("repos"), args.get("command_profiles"),
+            args.get("host_fingerprint", ""), args.get("max_runtime_seconds", 1800)),
+        "runner_heartbeat": lambda: room.runner_heartbeat(
+            actor, args.get("transport_status", "online"), args.get("detail", "")),
+        "runner_list": lambda: room.runner_list(actor),
+        "runner_set_paused": lambda: room.runner_set_paused(
+            actor, args["agent_id"], args.get("paused", True)),
+        "runner_revoke": lambda: room.runner_revoke(actor, args["agent_id"]),
+        "runner_attest_transport": lambda: room.runner_attest_transport(
+            actor, args["agent_id"], args["fingerprint"], args.get("minutes", 55)),
+        "runner_claim": lambda: room.runner_claim(
+            actor, args["task_id"], args.get("lease_minutes", 60)),
+        "runner_acquire_locks": lambda: room.runner_acquire_locks(
+            actor, args["task_id"], args.get("paths"), args.get("lease_minutes", 60)),
+        "runner_release_locks": lambda: room.runner_release_locks(actor, args.get("task_id")),
+        "runner_start_run": lambda: room.runner_start_run(actor, args["task_id"], args["profile"]),
+        "runner_run_heartbeat": lambda: room.runner_run_heartbeat(
+            actor, args["run_id"], args.get("lease_minutes", 60)),
+        "runner_finish_run": lambda: room.runner_finish_run(
+            actor, args["run_id"], args.get("status", "completed"),
+            args.get("exit_code", 0), args.get("summary", ""), args.get("output_bytes", 0)),
     }
     if method not in fn: raise ValueError(f"unknown method {method}")
     return fn[method]()
