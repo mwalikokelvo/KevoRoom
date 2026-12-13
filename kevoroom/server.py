@@ -55,7 +55,8 @@ TOOLS = ["whoami", "inbox", "post", "claim_task", "heartbeat_claim", "release_cl
          "runner_register", "runner_heartbeat", "runner_list", "runner_set_paused",
          "runner_revoke", "runner_attest_transport", "runner_claim", "runner_acquire_locks",
          "runner_release_locks", "runner_start_run", "runner_run_heartbeat",
-         "runner_finish_run"]
+         "runner_finish_run", "registry_add", "registry_list", "registry_update",
+         "harvest_check", "registry_audit", "add_rule", "list_rules"]
 
 E2EE_READ_METHODS = {"messages", "inbox", "list_devices", "room_key_wraps",
                      "e2ee_status", "export", "presence"}
@@ -280,6 +281,23 @@ def _dispatch(room, token, method, args):
         "runner_finish_run": lambda: room.runner_finish_run(
             actor, args["run_id"], args.get("status", "completed"),
             args.get("exit_code", 0), args.get("summary", ""), args.get("output_bytes", 0)),
+        "registry_add": lambda: room.registry_add(
+            actor, args["capability"], args.get("source", ""),
+            args.get("status", "learned"), args.get("evidence", ""),
+            args.get("allocation"), args.get("reuse_candidates"),
+            args.get("next_action", ""), args.get("owner", "")),
+        "registry_list": lambda: room.registry_list(
+            actor, args.get("status"), args.get("app"), args.get("query", "")),
+        "registry_update": lambda: room.registry_update(
+            actor, args["capability"], args.get("status"), args.get("evidence"),
+            args.get("allocation"), args.get("next_action"), args.get("owner")),
+        "harvest_check": lambda: room.harvest_check(
+            actor, args.get("source", ""), args.get("candidates", [])),
+        "registry_audit": lambda: room.registry_audit(
+            actor, args.get("stale_days", 7)),
+        "add_rule": lambda: room.add_rule(
+            actor, args["rule"], args.get("source", "")),
+        "list_rules": lambda: room.list_rules(actor),
     }
     if method not in fn: raise ValueError(f"unknown method {method}")
     return fn[method]()
