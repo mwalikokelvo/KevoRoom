@@ -46,6 +46,9 @@ class UiGateTests(unittest.TestCase):
             self.assertIn(ours, html)
         for token in ("--green:#0b3d2e", "--gold:#b8860b", "--cream:#f7f1e3"):
             self.assertIn(token, css)
+        for banned in (".stars", ".kevo-orb", ".planet", ".orbit-ring"):
+            self.assertNotIn(banned, css)
+        self.assertIn("body.contrast input", css)
         self.assertIn('"planets") name = "table"', app)
 
     def test_ui_gate_documented(self):

@@ -105,6 +105,10 @@ class WorkObjectsTest(unittest.TestCase):
         self.assertEqual(summary["action"], "summary")
         self.assertEqual(self.room.ask_command(
             self.kelvin, "switch mission control")["interface"], "mission")
+        for said, want in (("switch table", "table"), ("switch planets", "table"),
+                           ("switch steward", "mission")):
+            self.assertEqual(self.room.ask_command(
+                self.kelvin, said)["interface"], want)
         preview = self.room.ask_command(self.kelvin, "approve ship the thing")
         self.assertTrue(preview["needs_confirm"])
         row = self.room.db.execute(
