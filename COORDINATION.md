@@ -7,6 +7,11 @@ change that fully solves it. Ad-free, no premium upsell, never commit secrets,
 no spending, private/sideloaded only unless Kelvin decides otherwise.
 
 ## Done recently
+- Prompt Pyramid workflow (Kelvin video Dec 12): finished thing +
+  pass/fail check, research first, interview-me spec, real examples/
+  taste; stop massive prompts, IMPORTANT/ALL CAPS, think-hard/
+  keep-going; short CLAUDE.md/AGENTS.md. See PROMPTING.md. Registry
+  capability + correction rule added; harvest allocated all apps.
 - Capability registry + harvest loop (Kelvin Dec 12): registry of
   learned/queued/built/proven/failed/rejected capabilities with source,
   evidence (mandatory for proven/failed/rejected, UNVERIFIED marked),
