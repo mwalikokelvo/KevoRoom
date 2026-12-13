@@ -1,0 +1,71 @@
+import copy, json, unittest
+from pathlib import Path
+
+from kevoroom.core import Room
+from kevoroom.prompting import validate_gate
+from kevoroom.registry import _norm
+from kevoroom.seed import seed_registry
+
+SEED = Path(__file__).parent.parent / "seed" / "registry.json"
+
+
+def load():
+    return json.loads(SEED.read_text())
+
+
+class SeedTest(unittest.TestCase):
+    def setUp(self):
+        self.room = Room(":memory:")
+        owner = self.room.register_agent("kelvin", "owner")
+        self.kelvin = self.room.auth(owner["token"])
+
+    def test_seed_file_every_queued_built_has_real_gate(self):
+        data = load()
+        names = [_norm(e["capability"]) for e in data["capabilities"]]
+        self.assertEqual(len(names), len(set(names)), "duplicate in seed")
+        rules = [_norm(r["rule"]) for r in data["rules"]]
+        self.assertEqual(len(rules), len(set(rules)), "duplicate rule")
+        for e in data["capabilities"]:
+            if e["status"] in ("queued", "built"):
+                gate = validate_gate(e.get("gate"), e["capability"])
+                self.assertEqual(set(gate) - {"unclear"},
+                                 {"outcome", "check", "research",
+                                  "interview", "examples"})
+
+    def test_seed_twice_is_idempotent(self):
+        data = load()
+        first = seed_registry(self.room, self.kelvin, data)
+        second = seed_registry(self.room, self.kelvin, load())
+        self.assertEqual(first, second)
+        self.assertEqual(first["total"], len(data["capabilities"]))
+        self.assertEqual(first["rules_total"], len(data["rules"]))
+        self.assertEqual(first["duplicates"], [])
+        rows = self.room.registry_list(self.kelvin)["capabilities"]
+        for row in rows:
+            if row["status"] in ("queued", "built"):
+                self.assertIsNotNone(row["prompt_gate"], row["capability"])
+
+    def test_ungated_or_duplicate_seed_writes_nothing(self):
+        data = load()
+        ungated = copy.deepcopy(data)
+        for e in ungated["capabilities"]:
+            if e["status"] == "queued":
+                del e["gate"]
+                break
+        with self.assertRaises(ValueError):
+            seed_registry(self.room, self.kelvin, ungated)
+        dup = copy.deepcopy(data)
+        dup["capabilities"].append(dict(dup["capabilities"][0]))
+        with self.assertRaises(ValueError):
+            seed_registry(self.room, self.kelvin, dup)
+        self.assertEqual(self.room.registry_list(self.kelvin)["total"], 0)
+        self.assertEqual(len(self.room.list_rules(self.kelvin)["rules"]), 0)
+
+    def test_seed_is_owner_only(self):
+        bot = self.room.register_agent("codex", "builder", ["read"])
+        with self.assertRaises(PermissionError):
+            seed_registry(self.room, self.room.auth(bot["token"]), load())
+
+
+if __name__ == "__main__":
+    unittest.main()

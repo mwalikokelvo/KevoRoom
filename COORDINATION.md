@@ -54,8 +54,9 @@ Template for every new task/PR:
   reuse candidates, next action, owner; harvest_check after every
   study/PR (per-app verdict or reject with evidence, duplicates
   flagged); weekly registry_audit (stranded/stale/duplicates/failures);
-  corrections-as-rules. See REGISTRY.md. Workspace seed:
-  ~/workspace/capability-registry/ (34 capabilities, 5 rules).
+  corrections-as-rules. See REGISTRY.md. Seed: seed/registry.json
+  (60 capabilities, 11 rules, Dec 13; every queued/built gated,
+  idempotent owner-applied seed via kevoroom/seed.py).
   Weekly audit cadence + PWA registry view UNVERIFIED/queued.
 - v2 Phase C — the Gate: merge queue (green checks + independent
   review + evidence link, then Kelvin approval, serialised one-at-a-time
