@@ -92,6 +92,57 @@ class RegistryTest(unittest.TestCase):
         out = dispatch(self.room, self.owner["token"], "registry_audit", {})
         self.assertEqual(out["total"], 0)
 
+    def test_review_regressions(self):
+        # String inputs must not silently corrupt data.
+        with self.assertRaises(ValueError):
+            self.room.harvest_check(self.kelvin, "s", "QR pairing")
+        with self.assertRaises(ValueError):
+            self.room.registry_add(self.kelvin, "x", reuse_candidates="AnF orbit")
+        with self.assertRaises(ValueError):
+            self.room.registry_add(self.kelvin, "x", allocation="AnF")
+        with self.assertRaises(ValueError):
+            self.room.harvest_check(self.kelvin, "s", [123])
+        with self.assertRaises(ValueError):
+            self.room.harvest_check(self.kelvin, "s", [{"capability": ""}])
+        self.assertEqual(self.room.registry_list(self.kelvin)["total"], 0)
+        # Normalized upsert: case variants are one row; update finds it.
+        self.room.registry_add(self.kelvin, "Saved views", status="proven",
+                               evidence="PR #11 laptop health OK",
+                               allocation=["KevoRoom", "KevoRoom"])
+        again = self.room.registry_add(self.kelvin, "saved views",
+                                       status="proven", allocation=["shared"])
+        self.assertEqual(again["allocation"], ["shared"])
+        self.assertEqual(again["evidence"], "PR #11 laptop health OK")
+        self.assertEqual(self.room.registry_list(self.kelvin)["total"], 1)
+        out = self.room.registry_update(self.kelvin, "SAVED VIEWS",
+                                        next_action="reuse verdict")
+        self.assertEqual(out["next_action"], "reuse verdict")
+        # Harvest batch pre-validation: invalid later candidate writes nothing.
+        with self.assertRaises(ValueError):
+            self.room.harvest_check(self.kelvin, "s",
+                                    ["Good one", {"capability": "Bad",
+                                                  "allocation": ["Nope"]}])
+        self.assertEqual(self.room.registry_list(self.kelvin)["total"], 1)
+        # Harvest label reflects real status; rule source preserved.
+        out = self.room.harvest_check(self.kelvin, "s", [
+            {"capability": "Extensa here", "status": "rejected",
+             "evidence": "needs dGPU"}])
+        self.assertEqual(out["results"][0]["action"], "registered-rejected")
+        self.room.add_rule(self.kelvin, "Smart allocation", source="Kelvin")
+        self.room.add_rule(self.kelvin, "smart allocation")
+        self.assertEqual(self.room.list_rules(self.kelvin)["rules"][0]["source"],
+                         "Kelvin")
+        with self.assertRaises(ValueError):
+            self.room.registry_audit(self.kelvin, stale_days=-1)
+        with self.assertRaises(ValueError):
+            self.room.registry_list(self.kelvin, status="done")
+        # Non-owner writes blocked on every path.
+        for fn in (lambda: self.room.registry_update(self.codex, "Saved views"),
+                   lambda: self.room.harvest_check(self.codex, "s", ["y"]),
+                   lambda: self.room.add_rule(self.codex, "r")):
+            with self.assertRaises(PermissionError):
+                fn()
+
     def test_export_includes_registry(self):
         self.room.registry_add(self.kelvin, "Gate merge queue", status="built",
                                evidence="PR #15", allocation=["KevoRoom"])

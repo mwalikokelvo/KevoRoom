@@ -37,16 +37,33 @@ def _norm(name):
     return re.sub(r"[^a-z0-9]+", " ", str(name).lower()).strip()
 
 
+def _str_list(value, field):
+    if value is None:
+        return []
+    if not isinstance(value, (list, tuple)) or not all(
+            isinstance(x, str) for x in value):
+        raise ValueError(f"{field} must be a list of strings")
+    return list(dict.fromkeys(value))
+
+
 def _validate(status, allocation, evidence):
     if status not in STATUSES:
         raise ValueError(f"status must be one of {sorted(STATUSES)}")
-    alloc = list(allocation or [])
+    alloc = _str_list(allocation, "allocation")
     bad = [a for a in alloc if a not in APPS]
     if bad:
         raise ValueError(f"unknown allocation {bad}; use {sorted(APPS)}")
     if status in _EVIDENCE_REQUIRED and not str(evidence or "").strip():
         raise ValueError(f"status {status} requires evidence (or UNVERIFIED note)")
     return alloc
+
+
+def _find(room, capability):
+    key = _norm(capability)
+    for r in room.db.execute("SELECT * FROM capabilities"):
+        if _norm(r["capability"]) == key:
+            return r
+    return None
 
 
 def _row(r):
@@ -64,17 +81,19 @@ def registry_add(room, actor, capability, source="", status="learned",
     capability = str(capability or "").strip()
     if not capability:
         raise ValueError("capability required")
-    alloc = _validate(status, allocation, evidence)
-    reuse = [str(x) for x in (reuse_candidates or [])]
+    reuse = _str_list(reuse_candidates, "reuse_candidates")
     _scan(capability, source, evidence, next_action, owner, *reuse)
     now = int(time.time())
-    existing = room.db.execute(
-        "SELECT * FROM capabilities WHERE capability=?", (capability,)).fetchone()
+    existing = _find(room, capability)
     if existing:
         cur = _row(existing)
         source = source or cur["source"]; evidence = evidence or cur["evidence"]
-        alloc = alloc or cur["allocation"]; reuse = reuse or cur["reuse_candidates"]
         next_action = next_action or cur["next_action"]; owner = owner or cur["owner"]
+        # Validate against merged evidence/allocation so re-running a seed
+        # import on proven/failed/rejected entries does not demand evidence
+        # that is already stored.
+        alloc = _validate(status, allocation, evidence) or cur["allocation"]
+        reuse = reuse or cur["reuse_candidates"]
         room.db.execute(
             "UPDATE capabilities SET source=?,status=?,evidence=?,allocation=?,"
             "reuse_candidates=?,next_action=?,owner=?,updated=? WHERE id=?",
@@ -82,6 +101,7 @@ def registry_add(room, actor, capability, source="", status="learned",
              next_action, owner, now, existing["id"]))
         cid = existing["id"]
     else:
+        alloc = _validate(status, allocation, evidence)
         cid = uuid.uuid4().hex[:16]
         room.db.execute(
             "INSERT INTO capabilities VALUES(?,?,?,?,?,?,?,?,?,?,?)",
@@ -95,6 +115,12 @@ def registry_add(room, actor, capability, source="", status="learned",
 
 def registry_list(room, actor, status=None, app=None, query=""):
     room._require_active(actor); _ensure(room)
+    if status is not None and status not in STATUSES:
+        raise ValueError(f"status must be one of {sorted(STATUSES)}")
+    if app is not None and app not in APPS:
+        raise ValueError(f"app must be one of {sorted(APPS)}")
+    if query and not _norm(query):
+        raise ValueError("query has no searchable text")
     rows = [_row(r) for r in room.db.execute(
         "SELECT * FROM capabilities ORDER BY updated DESC")]
     if status:
@@ -114,8 +140,7 @@ def registry_list(room, actor, status=None, app=None, query=""):
 def registry_update(room, actor, capability, status=None, evidence=None,
                     allocation=None, next_action=None, owner=None):
     room._require_owner(actor); _ensure(room)
-    r = room.db.execute("SELECT * FROM capabilities WHERE capability=?",
-                        (capability,)).fetchone()
+    r = _find(room, capability)
     if not r:
         raise ValueError("unknown capability")
     cur = _row(r)
@@ -140,20 +165,35 @@ def harvest_check(room, actor, source, candidates):
     """After a study/PR: check every candidate against all four apps.
 
     New candidates land as `learned` with an explicit per-app verdict still
-    owed (next_action); near-duplicates are flagged instead of duplicated.
-    Returns the checklist so nothing is silently skipped.
+    owed (next_action); exact normalized duplicates are flagged instead of
+    duplicated. Returns the checklist so nothing is silently skipped.
+    The whole batch is pre-validated before anything is written.
     """
     room._require_owner(actor); _ensure(room)
     _scan(source)
+    if not isinstance(candidates, (list, tuple)):
+        raise ValueError("candidates must be a list of strings or objects")
+    prepared = []
+    for cand in candidates:
+        if isinstance(cand, str):
+            cand = {"capability": cand}
+        if not isinstance(cand, dict):
+            raise ValueError("each candidate must be a string or object")
+        name = str(cand.get("capability", "")).strip()
+        if not name:
+            raise ValueError("candidate missing capability; never silently skip")
+        status = cand.get("status", "learned")
+        dup = _find(room, name)
+        _validate(status, cand.get("allocation"),
+                  cand.get("evidence", "") or (dup["evidence"] if dup else ""))
+        _str_list(cand.get("reuse_candidates"), "reuse_candidates")
+        _scan(name, cand.get("source", ""), cand.get("evidence", ""),
+              cand.get("next_action", ""), cand.get("owner", ""))
+        prepared.append((name, cand, status))
     existing = [_row(r) for r in room.db.execute("SELECT * FROM capabilities")]
     by_norm = {_norm(r["capability"]): r for r in existing}
     results = []
-    for cand in candidates or []:
-        if isinstance(cand, str):
-            cand = {"capability": cand}
-        name = str(cand.get("capability", "")).strip()
-        if not name:
-            continue
+    for name, cand, status in prepared:
         dup = by_norm.get(_norm(name))
         if dup:
             results.append({"capability": name, "action": "already-registered",
@@ -163,7 +203,7 @@ def harvest_check(room, actor, source, candidates):
             continue
         entry = registry_add(
             room, actor, name, source=source or cand.get("source", ""),
-            status=cand.get("status", "learned"),
+            status=status,
             evidence=cand.get("evidence", ""),
             allocation=cand.get("allocation"),
             reuse_candidates=cand.get("reuse_candidates"),
@@ -171,7 +211,7 @@ def harvest_check(room, actor, source, candidates):
                                  "harvest verdict per app: AnF/AnFBooks/AnFSpanish/KevoRoom/shared or reject with reason"),
             owner=cand.get("owner", ""))
         by_norm[_norm(name)] = entry
-        results.append({"capability": name, "action": "registered-learned",
+        results.append({"capability": name, "action": f"registered-{status}",
                         "allocation": entry["allocation"],
                         "check_apps": sorted(APPS - {"shared"})})
     room._audit(actor["id"], "harvest_check", f"{source[:120]}: {len(results)}")
@@ -183,6 +223,8 @@ def harvest_check(room, actor, source, candidates):
 def registry_audit(room, actor, stale_days=7):
     """Weekly audit: stranded, stale, duplicates, failures, counts."""
     room._require_active(actor); _ensure(room)
+    if int(stale_days) < 0:
+        raise ValueError("stale_days must be >= 0")
     now = int(time.time()); stale_before = now - int(stale_days) * 86400
     rows = [_row(r) for r in room.db.execute(
         "SELECT * FROM capabilities ORDER BY updated ASC")]
@@ -219,11 +261,14 @@ def add_rule(room, actor, rule, source=""):
         raise ValueError("rule required")
     _scan(rule, source)
     now = int(time.time())
-    existing = room.db.execute(
-        "SELECT id FROM correction_rules WHERE rule=?", (rule,)).fetchone()
+    existing = None
+    for r in room.db.execute("SELECT * FROM correction_rules"):
+        if _norm(r["rule"]) == _norm(rule):
+            existing = r; break
     if existing:
         room.db.execute("UPDATE correction_rules SET source=?,updated=? WHERE id=?",
-                        (source, now, existing["id"])); rid = existing["id"]
+                        (source or existing["source"], now, existing["id"]))
+        rid = existing["id"]
     else:
         rid = uuid.uuid4().hex[:16]
         room.db.execute("INSERT INTO correction_rules VALUES(?,?,?,?,?)",
