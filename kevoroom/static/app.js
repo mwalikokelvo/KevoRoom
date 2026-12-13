@@ -1267,13 +1267,38 @@ $("assist-create").addEventListener("click", async () => {
   } catch (e) { setStatus(e.message); }
 });
 
+
+// Teach-back: user teaches, app asks about gaps (Dec 13 fluency illusion).
+$("tb-start").addEventListener("click", async () => {
+  try {
+    const r = await api("teachback_start",
+      {source: $("tb-source").value, mode: $("tb-mode").value});
+    $("tb-prompt").textContent = r.prompt;
+    $("tb-result").replaceChildren();
+  } catch (e) { setStatus(e.message); }
+});
+$("tb-check").addEventListener("click", async () => {
+  try {
+    const r = await api("teachback_check",
+      {source: $("tb-source").value, explanation: $("tb-explain").value,
+       mode: $("tb-mode").value});
+    const box = $("tb-result"); box.replaceChildren();
+    box.append(el("p", r.reply));
+    (r.questions || []).forEach((q) => box.append(el("p", "? " + q)));
+    if (r.gaps && r.gaps.length)
+      box.append(el("p", "Gaps: " + r.gaps.join(", "), "meta"));
+    box.append(el("p", "Confidence " + Math.round(r.confidence * 100) +
+      "% — " + (r.confidence_note || ""), "meta"));
+  } catch (e) { setStatus(e.message); }
+});
+
 // UI shell: one calm group at a time (Dec 13 overhaul). DOM/API unchanged.
 (function uiShell(){
   const groups={overview:["hero-h","views-h","signin-h","activity-h","needs-h","flight-h","blocked-h","done-h"],
     work:["work-h","board-h","routines-h","notifications-h"],
     partners:["presence-h","seats-h","integrations-h","digest-h"],
     code:["lanes-h","gate-h"],
-    more:["automation-h","catalogue-h","moderation-h","stop-h"]};
+    more:["teachback-h","automation-h","catalogue-h","moderation-h","stop-h"]};
   const owner={}; Object.entries(groups).forEach(([g,ids])=>ids.forEach(id=>owner[id]=g));
   function show(group){
     document.querySelectorAll("main section").forEach(s=>{
@@ -1288,6 +1313,11 @@ $("assist-create").addEventListener("click", async () => {
   window.showGroupFor=(id)=>{const g=owner[id]; if(g) show(g);};
   document.querySelectorAll(".rail button").forEach(b=>b.addEventListener("click",()=>{show(b.dataset.group);window.scrollTo({top:0,behavior:reducedMotion.matches?"auto":"smooth"});}));
   let start="overview"; try{start=localStorage.getItem("kevoroom-ui-group")||"overview";}catch(e){}
-  if(!groups[start] || !localStorage.getItem(tokenKey)) start="overview";
+  const hashGroup=owner[location.hash.slice(1)];
+  if(hashGroup) start=hashGroup;
+  else if(!groups[start] || !localStorage.getItem(tokenKey)) start="overview";
   show(start);
+  if(hashGroup){const jump=()=>{const sec=document.getElementById(location.hash.slice(1)).closest("section");
+    window.scrollTo({top:sec.getBoundingClientRect().top+window.scrollY-190,behavior:"instant"});};
+    jump(); requestAnimationFrame(jump); setTimeout(jump,350);}
 })();
