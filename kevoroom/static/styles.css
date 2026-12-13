@@ -314,3 +314,9 @@ button:disabled{opacity:1;cursor:not-allowed;text-decoration:line-through}
 input::placeholder,textarea::placeholder{color:#4c5d51;opacity:1}
 .ask input::placeholder{color:#e9e2cd}
 body.contrast input::placeholder,body.contrast textarea::placeholder{color:#fff}
+:root{--line:#7a5606;--line2:rgba(11,61,46,.55)}
+input,select,textarea{border-color:#41604f}
+.seat{border-color:#e8cf8a}
+.arch{border-color:#e8cf8a}
+.count-chip{border-color:#e8cf8a}
+body.contrast{--line:#ffff00;--line2:#fff}
