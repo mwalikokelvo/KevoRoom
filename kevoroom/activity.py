@@ -45,7 +45,7 @@ def activity_items(room, now=None):
             "JOIN rooms rm ON rm.id=t.room_id "
             "LEFT JOIN agents ow ON ow.id=t.owner_id "
             "WHERE rm.visibility NOT LIKE 'public%' "
-            "ORDER BY t.updated DESC LIMIT 200"):
+            "ORDER BY CASE WHEN t.status IN ('Verified','Done','Rejected') THEN 1 ELSE 0 END, t.updated DESC LIMIT 200"):
         state, reason = _TASK_STATE.get(r["status"], ("waiting", r["status"]))
         items.append({
             "id": r["id"], "kind": "task", "title": r["title"],
@@ -105,8 +105,8 @@ def parse_ask(query):
         raise ValueError("ask query must be text (max 300 chars)")
     filters = {"state": "", "repo": "", "room": "", "agent": "", "text": ""}
     words = []
-    for token in query.split():
-        m = re.match(r"^(activity|state|repo|room|agent):(.+)$", token, re.I)
+    for token in re.findall(r'\S+:"[^"]*"|\S+', query):
+        m = re.match(r'^(activity|state|repo|room|agent):"?([^"]+)"?$', token, re.I)
         if m:
             key = "state" if m.group(1).lower() in ("activity", "state") else m.group(1).lower()
             filters[key] = m.group(2).strip().lower()
@@ -152,9 +152,13 @@ def ask(room, actor, query=""):
 def list_views(room, actor):
     owner = room._require_owner(actor)
     _ensure(room)
-    return [dict(r) for r in room.db.execute(
+    views = [dict(r) for r in room.db.execute(
         "SELECT id,name,query,created,updated FROM saved_views "
         "WHERE owner_id=? ORDER BY name", (owner["id"],))]
+    for v in views:  # corrupt/legacy rows must never break the PWA
+        v["name"] = v["name"] if isinstance(v["name"], str) and v["name"] else "view"
+        v["query"] = v["query"] if isinstance(v["query"], str) else ""
+    return views
 
 
 def save_view(room, actor, name, query):
@@ -162,6 +166,7 @@ def save_view(room, actor, name, query):
     from .core import _id, _now, _scan
     if not isinstance(name, str) or not name.strip() or len(name) > 80:
         raise ValueError("view name required (max 80 chars)")
+    query = query or ""
     parse_ask(query)  # validate syntax before saving
     _scan(name, query)
     _ensure(room)

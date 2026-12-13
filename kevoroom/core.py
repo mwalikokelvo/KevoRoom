@@ -1213,6 +1213,7 @@ class Room:
         from .marketplace import _ensure as _ensure_marketplace; _ensure_marketplace(self)
         from .public_rooms import _ensure as _ensure_public; _ensure_public(self)
         from .runner import _ensure as _ensure_runner; _ensure_runner(self)
+        from .activity import _ensure as _ensure_activity; _ensure_activity(self)
         out = {}
         for table in ("rooms", "members", "messages", "tasks", "decisions", "audit", "adapters",
                       "devices", "room_key_wraps",
@@ -1221,7 +1222,7 @@ class Room:
                       "catalogue_versions", "catalogue_installs", "catalogue_history",
                       "public_room_settings", "public_join_requests",
                       "moderation_reports", "moderation_actions", "moderation_appeals",
-                      "runners", "runner_runs", "runner_file_locks"):
+                      "runners", "runner_runs", "runner_file_locks", "saved_views"):
             out[table] = [dict(r) for r in self.db.execute(f"SELECT * FROM {table}")]
         out["agents"] = [dict(r) for r in self.db.execute(
             "SELECT id,name,role,kind,capabilities,paused,revoked,last_heartbeat,created FROM agents")]

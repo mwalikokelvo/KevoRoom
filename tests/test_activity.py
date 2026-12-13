@@ -60,5 +60,17 @@ class ActivityViewsTest(unittest.TestCase):
         self.assertEqual(d["views"][0]["name"], "Waiting")
         self.assertGreaterEqual(d["counts"]["activity_waiting"], 2)
 
+    def test_review_fixes_null_query_quoted_room_and_export(self):
+        saved = self.room.save_view(self.kelvin, "empty", None)
+        self.assertEqual(saved["query"], "")
+        self.room.db.execute("UPDATE saved_views SET query=NULL WHERE id=?", (saved["id"],))
+        self.room.db.commit()
+        self.assertEqual(self.room.list_views(self.kelvin)[0]["query"], "")
+        self.assertEqual(parse_ask('room:"my room" activity:waiting')["room"], "my room")
+        self.assertEqual(parse_ask('room:"my room" activity:waiting')["text"], "")
+        exported = self.room.export(self.kelvin)
+        self.assertIn("saved_views", exported)
+        self.assertEqual(len(exported["saved_views"]), 1)
+
 if __name__ == "__main__":
     unittest.main()

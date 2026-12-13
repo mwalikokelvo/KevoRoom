@@ -175,10 +175,11 @@ function renderViews(d) {
     if (x.room) rooms.add(x.room);
     if (x.repo) repos.add(x.repo);
   });
-  [...repos].sort().forEach((repo) => box.append(viewButton("repo:" + repo, "ask:repo:" + repo)));
-  [...rooms].sort().forEach((room) => box.append(viewButton("room:" + room, "ask:room:" + room)));
+  const quoted = (v) => /\s/.test(v) ? '"' + v.replace(/"/g, "") + '"' : v;
+  [...repos].sort().forEach((repo) => box.append(viewButton("repo:" + repo, "ask:repo:" + quoted(repo))));
+  [...rooms].sort().forEach((room) => box.append(viewButton("room:" + room, "ask:room:" + quoted(room))));
   if (d) (d.views || []).forEach((view) => {
-    box.append(viewButton("\u2726 " + view.name, "ask:" + view.query));
+    box.append(viewButton("\u2726 " + view.name, "ask:" + (view.query || "")));
     const del = el("button", "Delete " + view.name, "secondary view-delete");
     del.type = "button";
     del.addEventListener("click", async () => {
