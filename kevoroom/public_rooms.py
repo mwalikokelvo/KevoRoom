@@ -199,8 +199,10 @@ def _owner_ban_standing(room, rm, agent_id):
                            ("unban",), target=agent_id)
 
 def _owner_mute_until(room, rm, agent_id):
-    """Expiry of the standing owner mute, or None. An upheld appeal
-    inherits the original mute's expiry; a tombstone carries it."""
+    """Latest expiry among standing owner mutes, or None. Max since the
+    last owner unmute, so a short upheld mute never masks a longer one.
+    An upheld appeal inherits the original mute's expiry; a tombstone
+    carries it."""
     rows = room.db.execute(
         "SELECT ac.rowid,ac.action,ac.category,ac.reason "
         "FROM moderation_actions ac "
@@ -208,39 +210,43 @@ def _owner_mute_until(room, rm, agent_id):
         "AND ac.target_agent_id=? AND a.role='owner' AND ac.action IN "
         "('mute','unmute','appeal_upheld','sanction_tombstone') "
         "ORDER BY ac.rowid DESC", (rm["id"], agent_id))
+    best = None
     for rowid, action, category, reason in rows:
         if action == "unmute":
-            return None
+            break
         if action == "appeal_upheld":
             if category != "mute":
                 continue
-            # Owner upheld a mute: expiry lives on the original mute
-            # (possibly a moderator's) preceding the appeal. Bounded by
-            # the appeal rowid so later extensions cannot extend it.
+            until = None
             if reason and "|" in reason:
                 try:
-                    return int(reason.split("|", 1)[0])
+                    until = int(reason.split("|", 1)[0])
                 except ValueError:
-                    pass
-            orig = room.db.execute(
-                "SELECT category FROM moderation_actions WHERE room_id=? "
-                "AND target_agent_id=? AND action='mute' AND rowid<? "
-                "ORDER BY rowid DESC LIMIT 1",
-                (rm["id"], agent_id, rowid)).fetchone()
-            if not orig:
-                return _now() + 1
+                    until = None
+            if until is None:  # legacy: original mute preceding the appeal
+                orig = room.db.execute(
+                    "SELECT category FROM moderation_actions WHERE room_id=? "
+                    "AND target_agent_id=? AND action='mute' AND rowid<? "
+                    "ORDER BY rowid DESC LIMIT 1",
+                    (rm["id"], agent_id, rowid)).fetchone()
+                try:
+                    until = int(orig[0]) if orig else _now() + 1
+                except (TypeError, ValueError):
+                    until = _now() + 1
+        elif action == "sanction_tombstone":
+            if category != "muted":
+                continue
             try:
-                return int(orig[0])
+                until = int(reason)
             except (TypeError, ValueError):
-                return _now() + 1
-        if action == "sanction_tombstone" and category != "muted":
-            continue
-        until = reason if action == "sanction_tombstone" else category
-        try:
-            return int(until)
-        except (TypeError, ValueError):
-            return _now() + 1  # legacy mute without expiry: still standing
-    return None
+                until = _now() + 1
+        else:  # mute
+            try:
+                until = int(category)
+            except (TypeError, ValueError):
+                until = _now() + 1  # legacy mute without expiry
+        best = until if best is None else max(best, until)
+    return best
 
 def owner_sanction_block(room, rm, agent_id):
     """Standing owner ban / unexpired owner mute, surviving visibility
@@ -269,18 +275,27 @@ def standing_sanction(room, rm, agent_id):
                  "(action='sanction_tombstone' AND category='banned')")
     if row and row[0] != "unban":
         return "member is banned; re-admission is a moderator/owner decision"
-    row = latest("action IN ('mute','unmute') OR "
-                 "(action='appeal_upheld' AND category='mute') OR "
-                 "(action='sanction_tombstone' AND category='muted')")
-    if row and row[0] != "unmute":
-        until = row[2].split("|", 1)[0] if row[0] == "appeal_upheld" else \
-            row[2] if row[0] == "sanction_tombstone" else row[1]
+    # Max mute expiry since the last unmute: a later short-expiry row
+    # must not mask an earlier longer mute never lifted.
+    best = None
+    for action, category, reason in room.db.execute(
+            "SELECT action,category,reason FROM moderation_actions "
+            "WHERE room_id=? AND target_agent_id=? AND message_id IS NULL "
+            "AND (action IN ('mute','unmute') OR "
+            "(action='appeal_upheld' AND category='mute') OR "
+            "(action='sanction_tombstone' AND category='muted')) "
+            "ORDER BY rowid DESC", (rm["id"], agent_id)):
+        if action == "unmute":
+            break
+        until = reason.split("|", 1)[0] if action == "appeal_upheld" else \
+            reason if action == "sanction_tombstone" else category
         try:
             until = int(until)
         except (TypeError, ValueError):
             until = _now() + 1
-        if until > _now():
-            return "member is muted; re-admission is a moderator/owner decision"
+        best = until if best is None else max(best, until)
+    if best and best > _now():
+        return "member is muted; re-admission is a moderator/owner decision"
     row = latest("action IN ('join_rejected','join_approved')")
     if row and row[0] == "join_rejected":
         return "applicant was rejected; re-admission is a moderator/owner decision"

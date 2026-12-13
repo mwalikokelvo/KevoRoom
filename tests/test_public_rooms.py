@@ -797,6 +797,9 @@ class TestOwnerUpheldModMute(unittest.TestCase):
         r.db.execute("UPDATE moderation_actions SET reason='1' "
                      "WHERE action='sanction_tombstone' AND category='muted' "
                      "AND target_agent_id=?", (self.guest_id,))
+        r.db.execute("UPDATE moderation_actions SET reason='1|expired' "
+                     "WHERE action='appeal_upheld' AND category='mute' "
+                     "AND target_agent_id=?", (self.guest_id,))
         r.db.commit()
         r.add_member(mod, "community", self.guest_id)
 
@@ -970,3 +973,38 @@ class TestStandingSanctionCategories(unittest.TestCase):
         r.db.commit()
         with self.assertRaises(PermissionError):
             self.interlude_add()
+
+class TestShortMuteMasking(unittest.TestCase):
+    def setUp(self):
+        PublicRoomsTest.setUp(self)
+        self.r.create_room(self.guest2, "creator-room5")
+        self.r.public_set_visibility(self.kelvin, "creator-room5", "public-join")
+        for who, wid in ((self.guest, self.guest_id), (self.mod, self.mod_id)):
+            self.r.add_member(self.kelvin, "creator-room5", wid)
+        self.r.moderation_member(self.kelvin, "creator-room5", self.mod_id,
+                                 "moderator")
+        a = self.r.register_agent("mod2", "member", kind="human")
+        self.mod2, mod2_id = self.r.auth(a["token"]), a["agent_id"]
+        self.r.add_member(self.kelvin, "creator-room5", mod2_id)
+        self.r.moderation_member(self.kelvin, "creator-room5", mod2_id,
+                                 "moderator")
+
+    def test_short_upheld_mute_does_not_mask_long_mute(self):
+        r, k, mod = self.r, self.kelvin, self.mod
+        short = r.moderation_member(mod, "creator-room5", self.guest_id,
+                                    "mute", minutes=1)
+        appeal = r.moderation_appeal(self.guest, short["action_id"], "please")
+        r.moderation_member(self.mod2, "creator-room5", self.guest_id, "mute",
+                            minutes=43200)
+        r.moderation_review_appeal(k, appeal["appeal_id"], uphold=True)
+        # short mute expires; 30-day mute still stands
+        r.db.execute("UPDATE moderation_actions SET category='1' "
+                     "WHERE id=?", (short["action_id"],))
+        r.db.execute("UPDATE moderation_actions SET reason='1|expired' "
+                     "WHERE action='appeal_upheld' AND category='mute' "
+                     "AND target_agent_id=?", (self.guest_id,))
+        r.db.commit()
+        r.public_set_visibility(k, "creator-room5", "private")
+        r.add_member(k, "creator-room5", self.guest2_id)
+        with self.assertRaises(PermissionError):
+            r.add_member(self.guest2, "creator-room5", self.guest_id)
