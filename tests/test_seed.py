@@ -69,6 +69,7 @@ class SeedTest(unittest.TestCase):
             db = str(Path(tmp) / "room.db")
             room = Room(db)
             owner = room.register_agent("kelvin", "owner")
+            room.db.close()  # Windows: open sqlite blocks temp cleanup
             token_file = Path(tmp) / "owner-token.txt"
             token_file.write_text(owner["token"] + "\n", encoding="utf-8")
             out = io.StringIO()
@@ -80,6 +81,27 @@ class SeedTest(unittest.TestCase):
             summary = json.loads(out.getvalue())
             self.assertEqual(summary["total"], len(load()["capabilities"]))
             self.assertEqual(summary["duplicates"], [])
+
+    def test_reseed_preserves_recorded_failure(self):
+        data = load()
+        seed_registry(self.room, self.kelvin, data)
+        first = data["capabilities"][0]
+        self.room.registry_update(
+            self.kelvin, first["capability"], status="failed",
+            evidence="device test failed Dec 13; keep this evidence")
+        summary = seed_registry(self.room, self.kelvin, load())
+        self.assertEqual([p["capability"] for p in summary["preserved"]],
+                         [first["capability"]])
+        row = [r for r in self.room.registry_list(self.kelvin)["capabilities"]
+               if r["capability"] == first["capability"]][0]
+        self.assertEqual(row["status"], "failed")
+        self.assertIn("keep this evidence", row["evidence"])
+        self.assertIsNotNone(row["prompt_gate"])
+        # Explicit overwrite restores the seed snapshot.
+        seed_registry(self.room, self.kelvin, load(), overwrite=True)
+        row = [r for r in self.room.registry_list(self.kelvin)["capabilities"]
+               if r["capability"] == first["capability"]][0]
+        self.assertEqual(row["status"], first["status"])
 
     def test_seed_is_owner_only(self):
         bot = self.room.register_agent("codex", "builder", ["read"])

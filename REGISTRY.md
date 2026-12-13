@@ -45,7 +45,12 @@ python -m kevoroom.seed seed/registry.json \
 `kevoroom/seed.py` pre-validates the whole seed (gates, duplicates,
 allocation, evidence, secret scan) before writing, then upserts by
 normalized name, so re-running is idempotent: same counts, no
-duplicates (proven in `tests/test_seed.py`).
+duplicates (proven in `tests/test_seed.py`). Failure memory wins over
+the snapshot: a capability whose live status/evidence/next_action has
+diverged (e.g. marked `failed` after a device test) keeps its live
+operational state on re-seed — gate/allocation/reuse still refresh —
+and is reported under `preserved`; `--overwrite` replaces live state
+with the snapshot only when explicitly requested.
 
 `built` ≠ `proven`. Failure memory is first-class: failures stay
 `failed` with evidence and are never re-claimed as working.

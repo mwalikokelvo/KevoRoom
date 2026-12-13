@@ -66,24 +66,48 @@ def _pre_validate(data):
         _scan(rule, _str(r.get("source", ""), "source"))
 
 
-def seed_registry(room, actor, data):
-    """Upsert every seed capability + rule. Safe to re-run."""
+def seed_registry(room, actor, data, overwrite=False):
+    """Upsert every seed capability + rule. Safe to re-run.
+
+    Failure memory wins over the snapshot: if a capability already in
+    the room has diverged from the seed (e.g. marked failed with
+    failure evidence after a device test), re-seeding refreshes
+    gate/allocation/reuse/source/owner but preserves its live status,
+    evidence and next_action, and reports it under "preserved". Pass
+    overwrite=True (CLI --overwrite) only when the seed snapshot
+    should replace live operational state.
+    """
     room._require_owner(actor)
     _pre_validate(data)
+    existing = {_norm(r["capability"]): r for r in
+                room.registry_list(actor)["capabilities"]}
+    preserved = []
     for e in data["capabilities"]:
+        status = e.get("status", "learned")
+        evidence = e.get("evidence", "")
+        next_action = e.get("next_action", "")
+        cur = existing.get(_norm(e["capability"]))
+        if cur and not overwrite and (
+                cur["status"], cur["evidence"], cur["next_action"]) != (
+                status, evidence, next_action):
+            preserved.append({"capability": cur["capability"],
+                              "live_status": cur["status"],
+                              "seed_status": status})
+            status, evidence = cur["status"], cur["evidence"]
+            next_action = cur["next_action"]
         room.registry_add(
             actor, e["capability"], source=e.get("source", ""),
-            status=e.get("status", "learned"),
-            evidence=e.get("evidence", ""),
+            status=status, evidence=evidence,
             allocation=e.get("allocation"),
             reuse_candidates=e.get("reuse_candidates"),
-            next_action=e.get("next_action", ""),
+            next_action=next_action,
             owner=e.get("owner", ""), gate=e.get("gate"))
     for r in data.get("rules", []):
         room.add_rule(actor, r["rule"], source=r.get("source", ""))
     audit = room.registry_audit(actor)
     return {"seeded_capabilities": len(data["capabilities"]),
             "seeded_rules": len(data.get("rules", [])),
+            "preserved": preserved,
             "total": audit["total"], "counts": audit["counts"],
             "duplicates": audit["duplicates"],
             "rules_total": len(room.list_rules(actor)["rules"])}
@@ -95,13 +119,21 @@ def main(argv=None):
     parser.add_argument("--db", default="kevoroom.db")
     parser.add_argument("--token-file", required=True,
                         help="file holding the owner token (never printed)")
+    parser.add_argument("--overwrite", action="store_true",
+                        help="replace live status/evidence/next_action "
+                             "with the seed snapshot (default: preserve)")
     args = parser.parse_args(argv)
     from .core import Room
     room = Room(args.db)
-    actor = room.auth(Path(args.token_file).read_text(
-        encoding="utf-8").strip())
-    data = json.loads(Path(args.seed).read_text(encoding="utf-8"))
-    print(json.dumps(seed_registry(room, actor, data), indent=2))
+    try:
+        actor = room.auth(Path(args.token_file).read_text(
+            encoding="utf-8").strip())
+        data = json.loads(Path(args.seed).read_text(encoding="utf-8"))
+        print(json.dumps(seed_registry(room, actor, data,
+                                       overwrite=args.overwrite),
+                         indent=2))
+    finally:
+        room.db.close()
     return 0
 
 
