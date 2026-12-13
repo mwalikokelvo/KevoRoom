@@ -8,6 +8,7 @@ let lastDashboard = null;
 let activeView = "all";
 let askQuery = "";
 let loading = false;
+let activeAsk = "";
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 function scrollToId(id) {
   document.getElementById(id).scrollIntoView({behavior: reducedMotion.matches ? "auto" : "smooth"});
@@ -56,7 +57,7 @@ function clearDashboard() {
   $("live-state").textContent = "Live updates off until sign-in.";
   $("digest").textContent = "No digest loaded yet.";
   $("pause-state").textContent = "Pause state unknown until loaded.";
-  paused = null; publicPaused = null; lastDashboard = null; activeView = "all"; askQuery = ""; $("ask").value = ""; renderViews(null);
+  paused = null; publicPaused = null; lastDashboard = null; activeView = "all"; askQuery = ""; activeAsk = ""; $("ask").value = ""; renderViews(null);
   $("stop").textContent = "Pause all agents";
   $("public-pause-state").textContent = "Public rooms state unknown until loaded.";
   $("public-stop").textContent = "Pause all public rooms";
@@ -148,7 +149,7 @@ function viewButton(label, value) {
       $("ask").value = value.slice(4);
       await askRoom(value.slice(4), false);
     } else {
-      askQuery = "";
+      askQuery = ""; activeAsk = "";
       if (["waiting","working","blocked","done"].includes(value)) {
         $("ask").value = "activity:" + value;
         await askRoom("activity:" + value, false);
@@ -242,7 +243,7 @@ function applySearch() {
     card.hidden = !show;
   });
 }
-async function askRoom(raw, announce = true) {
+async function askRoom(raw, announce = true, scroll = true) {
   const q = raw.trim();
   const lower = q.toLowerCase();
   const jumps = {automation:"automation-h", catalogue:"catalogue-h",
@@ -255,13 +256,14 @@ async function askRoom(raw, announce = true) {
     return;
   }
   try {
+    activeAsk = q;
     const out = await api("ask", {query: q});
     askQuery = "";
     renderViews(lastDashboard);
     renderActivity(out.items);
     applySearch();
     if (announce) setStatus("Ask: " + out.total + " matching activity item(s).");
-    scrollToId("activity-h");
+    if (scroll) scrollToId("activity-h");
   } catch (e) { setStatus(e.message); }
 }
 async function load() {
@@ -287,6 +289,10 @@ async function load() {
     $("pause-state").textContent = paused ? "All agents are paused." : "Agents are active.";
     $("stop").textContent = paused ? "Resume all agents" : "Pause all agents";
     renderModeration(d.moderation, d.public_paused);
+    if (activeAsk) {
+      const out = await api("ask", {query: activeAsk});
+      if (gen === generation) renderActivity(out.items);
+    }
     applySearch();
     await loadRecipes(gen);
     await loadCatalogue(gen);
@@ -320,6 +326,28 @@ setInterval(() => {
   });
   if (!document.hidden && localStorage.getItem(tokenKey)) load();
 }, 15000);
+function setInterface(name) {
+  document.body.dataset.interface = name;
+  document.querySelectorAll("[data-interface]").forEach((b) =>
+    b.setAttribute("aria-pressed", String(b.dataset.interface === name)));
+  const show = {
+    orbit: ["hero","views","activity","panels","presence"],
+    mission: ["hero","views","activity","panels"],
+    inbox: ["views","panels"],
+    board: ["views","panels","presence"],
+    timeline: ["views","activity"]
+  }[name] || ["hero","views","activity","panels","presence"];
+  const map = {hero:document.querySelector(".hero"),
+               views:document.querySelector(".views-panel"),
+               activity:document.querySelector(".activity-panel"),
+               panels:document.querySelector(".panel-grid"),
+               presence:document.querySelector('[aria-labelledby="presence-h"]')};
+  Object.entries(map).forEach(([key, node]) => { if (node) node.hidden = !show.includes(key); });
+  localStorage.setItem("kevoroom-interface", name);
+}
+document.querySelectorAll("[data-interface]").forEach((b) =>
+  b.addEventListener("click", () => setInterface(b.dataset.interface)));
+setInterface(localStorage.getItem("kevoroom-interface") || "orbit");
 renderViews(null);
 $("save").addEventListener("click", async () => {
   const token = $("token").value.trim();

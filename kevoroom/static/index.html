@@ -64,6 +64,13 @@
       </div>
       <button id="new-view" type="button" class="secondary">+ New view</button>
     </div>
+    <div id="interfaces" class="views" aria-label="Interfaces">
+      <button type="button" class="view-chip" data-interface="orbit" aria-pressed="true">Orbit</button>
+      <button type="button" class="view-chip" data-interface="mission" aria-pressed="false">Mission Control</button>
+      <button type="button" class="view-chip" data-interface="inbox" aria-pressed="false">Inbox</button>
+      <button type="button" class="view-chip" data-interface="board" aria-pressed="false">Board</button>
+      <button type="button" class="view-chip" data-interface="timeline" aria-pressed="false">Timeline</button>
+    </div>
     <div id="views" class="views" aria-label="Saved and room views"></div>
     <p class="meta">Ask understands activity:waiting, activity:working, repo:AnF, room:ops, agent:codex. New view saves the current Ask query in the room.</p>
   </section>
@@ -93,7 +100,7 @@
   </section>
 
   <div class="panel-grid">
-    <section aria-labelledby="needs-h"><h2 id="needs-h">Needs you</h2><div id="needs"></div></section>
+    <section aria-labelledby="needs-h"><h2 id="needs-h">Asks waiting on you</h2><div id="needs"></div></section>
     <section aria-labelledby="flight-h"><h2 id="flight-h">In flight</h2><div id="flight"></div></section>
     <section aria-labelledby="blocked-h"><h2 id="blocked-h">Blocked</h2><div id="blocked"></div></section>
     <section aria-labelledby="done-h"><h2 id="done-h">Done today</h2><div id="done"></div></section>

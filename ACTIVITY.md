@@ -34,3 +34,9 @@ leak past Forget-token. Saving the same name updates the view.
 The PWA refreshes the dashboard every 15 seconds while visible and signed
 in, and timers tick with each refresh. This is polling, not push/SSE;
 live partner traffic remains UNVERIFIED until partners connect.
+
+## Interfaces
+
+Orbit (partners around the Kevo orb), Mission Control, Inbox (asks first),
+Board, and Timeline are switchable front-door interfaces over the same
+live activity snapshot. Polling preserves the active Ask/view filter.

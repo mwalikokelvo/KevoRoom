@@ -48,10 +48,10 @@ class PwaTest(unittest.TestCase):
 
     def test_static_shell_manifest_and_offline_rules(self):
         html = (STATIC / "index.html").read_text(encoding="utf-8")
-        for text in ("Needs you", "In flight", "Blocked", "Done today",
+        for text in ("Asks waiting on you", "In flight", "Blocked", "Done today",
                      "Emergency stop", "manifest.webmanifest", "Ask",
                      "New view", "activity:waiting", "partner-orbit",
-                     "kevo-orb", "Automation builder", "Private catalogue",
+                     "kevo-orb", "Mission Control", "Inbox", "Board", "Timeline", "Automation builder", "Private catalogue",
                      "Public rooms"):
             self.assertIn(text, html)
         manifest = json.loads((STATIC / "manifest.webmanifest").read_text(encoding="utf-8"))
@@ -72,7 +72,7 @@ class PwaTest(unittest.TestCase):
         for text in ("kevo-orb", "orbital-arc", "partner-orbit", "timeline",
                      "prefers-reduced-motion", "backdrop-filter"):
             self.assertIn(text, css)
-        for text in ("askRoom", "renderActivity", "renderOrbit", "save_view", "activity:waiting", "15000"):
+        for text in ("askRoom", "renderActivity", "renderOrbit", "save_view", "activity:waiting", "15000", "activeAsk", "setInterface"):
             self.assertIn(text, app)
         self.assertEqual(manifest["theme_color"], "#04110f")
         self.assertIn("ellipse", (STATIC / "icon.svg").read_text(encoding="utf-8"))
