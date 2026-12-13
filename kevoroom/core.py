@@ -244,6 +244,11 @@ class Room:
             raise PermissionError("owner or room creator only")
         cur = self.db.execute("INSERT OR IGNORE INTO members(room_id,agent_id,role,status) "
                               "VALUES(?,?,'member','active')", (room["id"], agent_id))
+        if room["visibility"].startswith("public") and actor["role"] == "owner" \
+                and cur.rowcount == 1:
+            from .public_rooms import _record
+            _record(self, room, actor["id"], "join_approved", target=agent_id,
+                    reason="owner add_member")
         if room["e2ee"] and cur.rowcount == 1:  # new member: client must wrap/rotate
             self.db.execute("UPDATE rooms SET key_pending=1 WHERE id=?", (room["id"],))
         self.db.commit(); self._audit(actor["id"], "add_member", f"{room['name']}:{agent_id}")

@@ -160,33 +160,33 @@ def _int(value, lo, hi, field):
         raise ValueError(f"{field} must be {lo}..{hi}")
     return value
 
-def _latest_action_by_owner(room, rm, actions, message_id=None, target=None):
-    """True when the latest relevant restrictive action was the owner's.
-    Lenient reversals of owner actions are owner-only; stricter moderator
-    actions stay allowed."""
+def _owner_standing(room, rm, restrictive, lenient, message_id=None, target=None):
+    """True when an owner restrictive action stands since the last owner
+    lenient action. Intervening moderator actions never clear it, so a
+    moderator cannot launder an owner sanction by inserting their own."""
+    actions = tuple(restrictive) + tuple(lenient)
     q = ",".join("?" * len(actions))
-    sql = (f"SELECT ac.actor_id,a.role FROM moderation_actions ac "
+    sql = (f"SELECT ac.action FROM moderation_actions ac "
            f"JOIN agents a ON a.id=ac.actor_id WHERE ac.room_id=? "
-           f"AND ac.action IN ({q})")
+           f"AND a.role='owner' AND ac.action IN ({q})")
     params = [rm["id"], *actions]
     if message_id is not None:
         sql += " AND ac.message_id=?"; params.append(message_id)
     if target is not None:
         sql += " AND ac.target_agent_id=?"; params.append(target)
+    if "appeal_upheld" in restrictive:
+        # An upheld appeal only stands for its original sanction type,
+        # recorded in category; it must not block unrelated reversals.
+        base = [a for a in restrictive if a != "appeal_upheld"]
+        sql += (" AND (ac.action<>'appeal_upheld' OR ac.category IN (%s))"
+                % ",".join("?" * len(base)))
+        params += base
     row = room.db.execute(sql + " ORDER BY ac.rowid DESC LIMIT 1", params).fetchone()
-    return bool(row and row[1] == "owner")
+    return bool(row and row[0] in restrictive)
 
 def owner_join_rejected(room, rm, agent_id):
-    return _latest_action_by_owner(
-        room, rm, ("join_rejected", "join_approved"), target=agent_id) and \
-        _latest_join_was_rejection(room, rm, agent_id)
-
-def _latest_join_was_rejection(room, rm, agent_id):
-    row = room.db.execute(
-        "SELECT action FROM moderation_actions WHERE room_id=? "
-        "AND target_agent_id=? AND action IN ('join_rejected','join_approved') "
-        "ORDER BY rowid DESC LIMIT 1", (rm["id"], agent_id)).fetchone()
-    return bool(row and row[0] == "join_rejected")
+    return _owner_standing(room, rm, ("join_rejected",), ("join_approved",),
+                           target=agent_id)
 
 def _record(room, rm, actor_id, action, message_id=None, target=None,
             category=None, reason=""):
@@ -615,8 +615,9 @@ def moderate_message(room, actor, message_id, action, reason=""):
         author_m = membership(room, rm["id"], msg["agent_id"])
         if author_m and author_m["role"] == "moderator" and msg["agent_id"] != actor["id"]:
             raise PermissionError("only the owner moderates moderators' posts")
-    if action == "restore" and actor["role"] != "owner" and _latest_action_by_owner(
-            room, rm, ("remove", "reject", "appeal_upheld"), message_id=message_id):
+    if action == "restore" and actor["role"] != "owner" and _owner_standing(
+            room, rm, ("remove", "reject", "appeal_upheld"),
+            ("restore",), message_id=message_id):
         raise PermissionError("only the owner reverses an owner takedown")
     if action == "restore" and msg["body"] == "[purged]":
         raise ValueError("purged content cannot be restored")
@@ -672,25 +673,39 @@ def moderate_member(room, actor, room_id, agent_id, action, minutes=60, reason="
     if action == "unmute" and status != "muted":
         raise ValueError("only a muted member can be unmuted")
     if action in ("unban", "unmute") and agent["role"] != "owner" and \
-            _latest_action_by_owner(room, rm, ("ban", "mute", "appeal_upheld"),
-                                    target=agent_id):
+            _owner_standing(room, rm,
+                            ("ban", "appeal_upheld") if action == "unban"
+                            else ("mute", "appeal_upheld"),
+                            (action,), target=agent_id):
         raise PermissionError("only the owner reverses an owner ban/mute")
-    if action == "trust" and agent["role"] != "owner" and \
-            owner_join_rejected(room, rm, agent_id):
+    if action == "trust" and agent["role"] != "owner" and (
+            owner_join_rejected(room, rm, agent_id) or _owner_standing(
+                room, rm, ("member",), ("trust", "moderator"), target=agent_id)):
         raise PermissionError(
-            "the owner rejected this applicant; only the owner can trust them")
+            "only the owner reverses an owner rejection/demotion")
     if action in ("trust", "moderator", "member") and status == "banned":
         raise ValueError("cannot change the role of a banned member; unban first")
     if action == "mute":
         minutes = _int(minutes, 1, 43200, "minutes")
+        until = max(_now() + minutes * 60, m["muted_until"] or 0)
         room.db.execute(
             "UPDATE members SET status='muted',muted_until=? WHERE room_id=? AND agent_id=?",
-            (_now() + minutes * 60, rm["id"], agent_id))
+            (until, rm["id"], agent_id))
     elif action == "ban":
         room.db.execute(
-            "UPDATE members SET status='banned',muted_until=0 WHERE room_id=? AND agent_id=?",
+            "UPDATE members SET status='banned' WHERE room_id=? AND agent_id=?",
             (rm["id"], agent_id))
-    elif action in ("unban", "unmute"):
+    elif action == "unban":
+        # A still-standing mute survives the ban/unban round trip.
+        if (m["muted_until"] or 0) > _now():
+            room.db.execute(
+                "UPDATE members SET status='muted' WHERE room_id=? AND agent_id=?",
+                (rm["id"], agent_id))
+        else:
+            room.db.execute(
+                "UPDATE members SET status='active',muted_until=0 WHERE room_id=? AND agent_id=?",
+                (rm["id"], agent_id))
+    elif action == "unmute":
         room.db.execute(
             "UPDATE members SET status='active',muted_until=0 WHERE room_id=? AND agent_id=?",
             (rm["id"], agent_id))
@@ -774,13 +789,15 @@ def review_appeal(room, actor, appeal_id, uphold=True, note=""):
                 original["actor_id"] == ap["target_agent_id"]:
             raise PermissionError(
                 "only the owner reviews appeals involving moderator posts/actions")
+    newer = room.db.execute(
+        "SELECT 1 FROM moderation_actions WHERE rowid>? AND room_id=? AND "
+        "action IN ('remove','reject','mute','ban') AND "
+        "((message_id IS NOT NULL AND message_id=?) OR "
+        " (target_agent_id IS NOT NULL AND target_agent_id=? AND message_id IS NULL))",
+        (original["rowid"], rm["id"], ap["message_id"], ap["target_agent_id"])).fetchone()
+    if newer and actor["role"] != "owner":
+        raise ValueError("a newer moderation action supersedes this appeal; owner review only")
     if not uphold:
-        newer = room.db.execute(
-            "SELECT 1 FROM moderation_actions WHERE rowid>? AND room_id=? AND "
-            "action IN ('remove','reject','mute','ban') AND "
-            "((message_id IS NOT NULL AND message_id=?) OR "
-            " (target_agent_id IS NOT NULL AND target_agent_id=? AND message_id IS NULL))",
-            (original["rowid"], rm["id"], ap["message_id"], ap["target_agent_id"])).fetchone()
         if newer:
             raise ValueError("a newer moderation action supersedes this one; appeal cannot overturn it")
         if ap["action"] in ("remove", "reject") and ap["message_id"]:
@@ -806,13 +823,30 @@ def review_appeal(room, actor, appeal_id, uphold=True, note=""):
             room.db.execute(
                 "UPDATE messages SET moderation_status='visible' WHERE id=?",
                 (ap["message_id"],))
-        if ap["action"] in ("mute", "ban"):
+        if ap["action"] == "mute":
             room.db.execute(
                 "UPDATE members SET status='active',muted_until=0 "
                 "WHERE room_id=? AND agent_id=?", (rm["id"], ap["target_agent_id"]))
+        if ap["action"] == "ban":
+            current = membership(room, rm["id"], ap["target_agent_id"])
+            if current and (current["muted_until"] or 0) > _now():
+                room.db.execute(
+                    "UPDATE members SET status='muted' "
+                    "WHERE room_id=? AND agent_id=?", (rm["id"], ap["target_agent_id"]))
+            else:
+                room.db.execute(
+                    "UPDATE members SET status='active',muted_until=0 "
+                    "WHERE room_id=? AND agent_id=?", (rm["id"], ap["target_agent_id"]))
     room.db.commit()
     _record(room, rm, actor["id"], f"appeal_{status}",
-            message_id=ap["message_id"], target=ap["target_agent_id"], reason=note)
+            message_id=ap["message_id"], target=ap["target_agent_id"],
+            category=ap["action"], reason=note)
+    if not uphold:
+        lenient = {"remove": "restore", "reject": "restore",
+                   "mute": "unmute", "ban": "unban"}[ap["action"]]
+        _record(room, rm, actor["id"], lenient,
+                message_id=ap["message_id"], target=ap["target_agent_id"],
+                reason="appeal overturned")
     return {"ok": True, "status": status}
 
 # -- queue ------------------------------------------------------------------------

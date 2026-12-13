@@ -610,3 +610,70 @@ class PublicRoomsReviewRound6Test(unittest.TestCase):
             self.r.add_member(self.mod, "community", hopeful_id)
         # Owner can still approve the re-request.
         self.r.public_review_join(self.kelvin, req2["request_id"], True)
+
+class TestOwnerSanctionLaundering(unittest.TestCase):
+    def setUp(self):
+        PublicRoomsTest.setUp(self)
+        for who in (self.guest, self.mod):
+            req = self.r.public_join_request(who, "community")
+            self.r.public_review_join(self.kelvin, req["request_id"], True)
+        self.r.moderation_member(self.kelvin, "community", self.mod_id, "moderator")
+        self.r.public_configure(self.kelvin, "community", post_policy="members")
+
+    def test_join_rejection_laundering_blocked(self):
+        r, k, mod = self.r, self.kelvin, self.mod
+        a = r.register_agent("late", "member", kind="human")
+        late, late_id = r.auth(a["token"]), a["agent_id"]
+        req = r.public_join_request(late, "community")
+        r.public_review_join(k, req["request_id"], False)
+        req2 = r.public_join_request(late, "community")
+        r.public_review_join(mod, req2["request_id"], False)
+        with self.assertRaises(PermissionError):
+            r.add_member(mod, "community", late_id)
+        req3 = r.public_join_request(late, "community")
+        with self.assertRaises(PermissionError):
+            r.public_review_join(mod, req3["request_id"], True)
+        r.add_member(k, "community", late_id)  # owner add clears rejection
+        r.moderation_member(mod, "community", late_id, "trust")
+
+    def test_mute_shortening_and_ban_round_trip(self):
+        r, k, mod = self.r, self.kelvin, self.mod
+        r.moderation_member(k, "community", self.guest_id, "mute", minutes=43200)
+        before = r.db.execute("SELECT muted_until FROM members WHERE agent_id=?",
+                              (self.guest_id,)).fetchone()[0]
+        r.moderation_member(mod, "community", self.guest_id, "mute", minutes=1)
+        after = r.db.execute("SELECT muted_until FROM members WHERE agent_id=?",
+                             (self.guest_id,)).fetchone()[0]
+        self.assertEqual(before, after)
+        with self.assertRaises(PermissionError):
+            r.moderation_member(mod, "community", self.guest_id, "unmute")
+        r.moderation_member(mod, "community", self.guest_id, "ban")
+        out = r.moderation_member(mod, "community", self.guest_id, "unban")
+        self.assertEqual(out["member"]["status"], "muted")
+        with self.assertRaises(PermissionError):
+            r.moderation_member(mod, "community", self.guest_id, "unmute")
+
+    def test_stale_appeal_uphold_laundering_blocked(self):
+        r, k, mod = self.r, self.kelvin, self.mod
+        r.moderation_member(k, "community", self.guest_id, "trust")
+        posted = r.post_message(self.guest, "community", "hello")
+        removed = r.moderation_message(mod, posted["message_id"], "remove", "x")
+        appeal = r.moderation_appeal(self.guest, removed["action_id"], "please")
+        r.moderation_message(k, posted["message_id"], "restore")
+        r.moderation_message(k, posted["message_id"], "remove", "owner final")
+        a = r.register_agent("mod2", "member", kind="human")
+        mod2, mod2_id = r.auth(a["token"]), a["agent_id"]
+        r.add_member(k, "community", mod2_id)
+        r.moderation_member(k, "community", mod2_id, "moderator")
+        with self.assertRaises(ValueError):
+            r.moderation_review_appeal(mod2, appeal["appeal_id"], uphold=True)
+        with self.assertRaises(PermissionError):
+            r.moderation_message(mod, posted["message_id"], "restore")
+
+    def test_owner_demotion_not_mod_reversible(self):
+        r, k, mod = self.r, self.kelvin, self.mod
+        r.moderation_member(k, "community", self.guest_id, "trust")
+        r.moderation_member(k, "community", self.guest_id, "member")
+        with self.assertRaises(PermissionError):
+            r.moderation_member(mod, "community", self.guest_id, "trust")
+        r.moderation_member(k, "community", self.guest_id, "trust")
