@@ -799,3 +799,42 @@ class TestOwnerUpheldModMute(unittest.TestCase):
                      "AND target_agent_id=?", (self.guest_id,))
         r.db.commit()
         r.add_member(mod, "community", self.guest_id)
+
+class TestExtensionAppealLaundering(unittest.TestCase):
+    def setUp(self):
+        PublicRoomsTest.setUp(self)
+        for who in (self.guest, self.mod):
+            req = self.r.public_join_request(who, "community")
+            self.r.public_review_join(self.kelvin, req["request_id"], True)
+        self.r.moderation_member(self.kelvin, "community", self.mod_id, "moderator")
+        a = self.r.register_agent("mod2", "member", kind="human")
+        self.mod2, mod2_id = self.r.auth(a["token"]), a["agent_id"]
+        self.r.add_member(self.kelvin, "community", mod2_id)
+        self.r.moderation_member(self.kelvin, "community", mod2_id, "moderator")
+
+    def test_extension_overturn_cannot_launder_owner_upheld_mute(self):
+        r, k, mod = self.r, self.kelvin, self.mod
+        muted = r.moderation_member(mod, "community", self.guest_id, "mute",
+                                    minutes=600)
+        appeal = r.moderation_appeal(self.guest, muted["action_id"], "please")
+        r.moderation_review_appeal(k, appeal["appeal_id"], uphold=True)
+        ext = r.moderation_member(mod, "community", self.guest_id, "mute",
+                                  minutes=600)
+        appeal2 = r.moderation_appeal(self.guest, ext["action_id"], "please")
+        with self.assertRaises(PermissionError):
+            r.moderation_review_appeal(self.mod2, appeal2["appeal_id"],
+                                       uphold=False)
+        with self.assertRaises(PermissionError):
+            r.post_message(self.guest, "community", "free again")
+
+    def test_creator_without_membership_cannot_add(self):
+        r, k = self.r, self.kelvin
+        room = r.create_room(self.mod, "creator-room")
+        r.public_set_visibility(k, "creator-room", "public-join")
+        r.add_member(k, "creator-room", self.mod_id)
+        r.moderation_member(k, "creator-room", self.mod_id, "ban")
+        r.public_set_visibility(k, "creator-room", "private")
+        with self.assertRaises(PermissionError):
+            r.add_member(self.mod, "creator-room", self.mod_id)
+        with self.assertRaises(PermissionError):
+            r.add_member(self.mod, "creator-room", self.guest_id)

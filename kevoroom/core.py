@@ -244,8 +244,14 @@ class Room:
             existing = membership(self, room["id"], agent_id)
             if existing and existing["status"] == "banned":
                 raise PermissionError("banned member must be unbanned through moderation")
-        elif actor["role"] != "owner" and room["created_by"] != actor["id"]:
-            raise PermissionError("owner or room creator only")
+        elif actor["role"] != "owner":
+            # Creator rights require current membership: a creator removed
+            # by public->private conversion cannot resurrect admin rights.
+            from .public_rooms import membership
+            mine = membership(self, room["id"], actor["id"])
+            if room["created_by"] != actor["id"] or not mine \
+                    or mine["status"] == "banned":
+                raise PermissionError("owner or current-member room creator only")
         cur = self.db.execute("INSERT OR IGNORE INTO members(room_id,agent_id,role,status) "
                               "VALUES(?,?,'member','active')", (room["id"], agent_id))
         if not room["visibility"].startswith("public") \

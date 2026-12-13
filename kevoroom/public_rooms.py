@@ -217,6 +217,11 @@ def _owner_mute_until(room, rm, agent_id):
             # Owner upheld a mute: expiry lives on the original mute
             # (possibly a moderator's) preceding the appeal. Bounded by
             # the appeal rowid so later extensions cannot extend it.
+            if reason and "|" in reason:
+                try:
+                    return int(reason.split("|", 1)[0])
+                except ValueError:
+                    pass
             orig = room.db.execute(
                 "SELECT category FROM moderation_actions WHERE room_id=? "
                 "AND target_agent_id=? AND action='mute' AND rowid<? "
@@ -908,6 +913,16 @@ def review_appeal(room, actor, appeal_id, uphold=True, note=""):
         (original["rowid"], rm["id"], ap["message_id"], ap["target_agent_id"])).fetchone()
     if newer and actor["role"] != "owner":
         raise ValueError("a newer moderation action supersedes this appeal; owner review only")
+    if not uphold and actor["role"] != "owner":
+        if ap["action"] in ("mute", "ban") and \
+                owner_sanction_block(room, rm, ap["target_agent_id"]):
+            raise PermissionError(
+                "a standing owner sanction covers this member; owner review only")
+        if ap["action"] in ("remove", "reject") and ap["message_id"] and \
+                _owner_standing(room, rm, ("remove", "reject", "appeal_upheld"),
+                                ("restore",), message_id=ap["message_id"]):
+            raise PermissionError(
+                "a standing owner takedown covers this post; owner review only")
     if not uphold:
         if newer:
             raise ValueError("a newer moderation action supersedes this one; appeal cannot overturn it")
@@ -948,6 +963,27 @@ def review_appeal(room, actor, appeal_id, uphold=True, note=""):
                 room.db.execute(
                     "UPDATE members SET status='active',muted_until=0 "
                     "WHERE room_id=? AND agent_id=?", (rm["id"], ap["target_agent_id"]))
+    if uphold:  # re-apply if lifted/extended since the original action
+        if ap["action"] == "mute":
+            try:
+                until = int(original.get("category"))
+            except (TypeError, ValueError):
+                until = 0
+            current = membership(room, rm["id"], ap["target_agent_id"])
+            if current and current["status"] != "banned" and until > _now():
+                room.db.execute(
+                    "UPDATE members SET status='muted',muted_until=MAX(muted_until,?) "
+                    "WHERE room_id=? AND agent_id=?",
+                    (until, rm["id"], ap["target_agent_id"]))
+            note = f"{until}|{note}"
+        elif ap["action"] == "ban":
+            room.db.execute(
+                "UPDATE members SET status='banned' WHERE room_id=? AND agent_id=?",
+                (rm["id"], ap["target_agent_id"]))
+        elif ap["action"] in ("remove", "reject") and ap["message_id"]:
+            room.db.execute(
+                "UPDATE messages SET moderation_status='removed' WHERE id=? "
+                "AND body<>'[purged]'", (ap["message_id"],))
     room.db.commit()
     _record(room, rm, actor["id"], f"appeal_{status}",
             message_id=ap["message_id"], target=ap["target_agent_id"],
