@@ -2,7 +2,7 @@
 // Offline shell only. API responses and tokens are never cached.
 // Network-first so shell security fixes reach installed PWAs immediately;
 // cache is only the offline fallback.
-const CACHE = "kevo-room-shell-v2";
+const CACHE = "kevo-room-shell-v3";
 const SHELL = ["/", "/index.html", "/app.js", "/styles.css", "/manifest.webmanifest",
                "/icon.svg", "/icon-192.png", "/icon-512.png"];
 self.addEventListener("install", (e) => {

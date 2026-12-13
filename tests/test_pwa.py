@@ -47,25 +47,35 @@ class PwaTest(unittest.TestCase):
         self.assertEqual(len(d["decisions"]), 50)
 
     def test_static_shell_manifest_and_offline_rules(self):
-        html = (STATIC / "index.html").read_text()
-        for text in ("Needs you", "In flight", "Blocked", "Done today",
-                     "Emergency stop", "manifest.webmanifest"):
+        html = (STATIC / "index.html").read_text(encoding="utf-8")
+        for text in ("Asks waiting on you", "In flight", "Blocked", "Done today",
+                     "Emergency stop", "manifest.webmanifest", "Ask",
+                     "New view", "activity:waiting", "partner-orbit",
+                     "kevo-orb", "Mission Control", "Inbox", "Board", "Timeline", "Automation builder", "Private catalogue",
+                     "Public rooms"):
             self.assertIn(text, html)
-        manifest = json.loads((STATIC / "manifest.webmanifest").read_text())
+        manifest = json.loads((STATIC / "manifest.webmanifest").read_text(encoding="utf-8"))
         self.assertEqual(manifest["display"], "standalone")
         self.assertTrue(manifest["icons"])
-        sw = (STATIC / "sw.js").read_text()
+        sw = (STATIC / "sw.js").read_text(encoding="utf-8")
         self.assertIn('url.pathname.startsWith("/api/")', sw)
         self.assertIn("url.origin !== self.location.origin", sw)
         self.assertIn("fetch(e.request).then", sw)  # network-first shell
         self.assertNotIn("localStorage", sw)
-        app = (STATIC / "app.js").read_text()
+        app = (STATIC / "app.js").read_text(encoding="utf-8")
         self.assertNotIn("innerHTML", app)  # room text can never inject markup
         self.assertIn("kevoroom-owner-token", app)
         self.assertIn("clearDashboard", app)  # forget/auth-fail clears screen
         self.assertIn("Showing ", app)  # truncation surfaced
-        css = (STATIC / "styles.css").read_text()
+        css = (STATIC / "styles.css").read_text(encoding="utf-8")
         self.assertIn("body.large", css); self.assertIn("body.contrast", css)
+        for text in ("kevo-orb", "orbital-arc", "partner-orbit", "timeline",
+                     "prefers-reduced-motion", "backdrop-filter"):
+            self.assertIn(text, css)
+        for text in ("askRoom", "renderActivity", "renderOrbit", "save_view", "activity:waiting", "15000", "activeAsk", "setInterface"):
+            self.assertIn(text, app)
+        self.assertEqual(manifest["theme_color"], "#04110f")
+        self.assertIn("ellipse", (STATIC / "icon.svg").read_text(encoding="utf-8"))
 
     def test_http_serves_pwa_with_security_headers(self):
         srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(self.room))
