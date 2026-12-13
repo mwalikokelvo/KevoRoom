@@ -111,6 +111,23 @@ no spending, private/sideloaded only unless Kelvin decides otherwise.
 - (v2 Phases A-C built; remaining is deployment proof + soak + live
   partner joins, gated below)
 - Deployment + soak + live partner joins (gated below).
+- Video study 2026-12-12 (The Next New Thing, five open-source Grok Bot
+  alternatives: Agent Zero/Hermes/Buzz/Rakazo/MausBot; ideas only,
+  original code; study in workspace kevo-room-research):
+  1. Per-partner model + reasoning-effort settings, main vs utility model
+     split, allowance/cost meter (no spending by default).
+  2. Voice huddle/call surface in a room, separate voice-provider choice,
+     real-device test gate before claiming it works.
+  3. QR/device pairing for Kelvin's phone + push-notification delivery
+     test (self-hosted push = known weak point; UNVERIFIED until proven).
+  4. Chief-of-staff roster/org view: queue owner, builders, reviewer,
+     escalation path — Kelvin's lanes visible.
+  5. Import existing agent profile (instructions/memory/skills) as a new
+     partner with permission diff + Kelvin approval; never secrets.
+  6. Shared-space scope controls: exactly which bots/conversations/
+     routines a space shares, reviewable before inviting anyone.
+  7. One-job trial harness: same brief to two partners; compare time to
+     first useful answer, unsupported claims, review time, cost.
 
 ## In flight
 - (none)
