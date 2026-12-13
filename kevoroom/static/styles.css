@@ -283,3 +283,13 @@ body.contrast button,body.contrast .button-link{background:#ffff00;color:#000;bo
 body.contrast button.secondary,body.contrast button.ghost{background:#000;color:#ffff00}
 body.contrast .summary,body.contrast .table-note,body.contrast .seat-state{color:#fff}
 body.contrast :focus-visible{outline-color:#ffff00}
+body.contrast .seat{background:#000;color:#ffff00;border-color:#ffff00}
+body.contrast .view-chip{background:#000;color:#ffff00;border-color:#ffff00}
+body.contrast .view-chip[aria-pressed="true"]{background:#ffff00;color:#000}
+body.contrast .rail button{background:#000;color:#fff}
+body.contrast .rail button[aria-pressed="true"]{background:#ffff00;color:#000}
+body.contrast .top-actions button.ghost{background:#000;color:#ffff00}
+body.contrast .ask button{background:#ffff00;color:#000}
+body.contrast .lane-row{background:#000;color:#fff}
+body.contrast .count-chip strong{color:#ffff00}
+body.contrast .hero .eyebrow,body.contrast .arch-fleur,body.contrast .table-label,body.contrast .crest{color:#ffff00;border-color:#ffff00}
