@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0b3d2e">
+<meta name="theme-color" content="#04110f">
 <title>Kevo Room</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
@@ -11,16 +11,63 @@
 <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
-<header>
-  <h1>Kevo Room</h1>
-  <p id="summary" aria-live="polite">Sign in to see what needs you.</p>
-  <div class="row">
-    <button id="refresh" type="button">Refresh</button>
-    <button id="contrast" type="button" aria-pressed="false">High contrast</button>
-    <button id="text" type="button" aria-pressed="false">Larger text</button>
-  </div>
+<div class="stars" aria-hidden="true"></div>
+<header class="topbar">
+  <a class="brand" href="#top" aria-label="Kevo Room home">
+    <span class="mini-orb" aria-hidden="true"><span></span></span>
+    <span>Kevo Room</span>
+  </a>
+  <form id="ask-form" class="ask" role="search">
+    <label class="sr-only" for="ask">Ask Kevo Room</label>
+    <span class="ask-mark" aria-hidden="true">✦</span>
+    <input id="ask" type="search" autocomplete="off" placeholder="Ask — needs, blocked, partners, a room…">
+    <button type="submit">Ask</button>
+  </form>
+  <nav class="top-actions" aria-label="Display and refresh">
+    <button id="refresh" type="button" class="ghost">Refresh</button>
+    <button id="contrast" type="button" class="ghost" aria-pressed="false">Contrast</button>
+    <button id="text" type="button" class="ghost" aria-pressed="false">Larger text</button>
+  </nav>
 </header>
-<main>
+
+<main id="top">
+  <section class="hero" aria-labelledby="hero-h">
+    <div class="orbital-arc" aria-hidden="true"></div>
+    <div class="hero-copy">
+      <p class="eyebrow">Kelvin · Kevo · partners</p>
+      <h1 id="hero-h">One room.<br>Every partner in orbit.</h1>
+      <p id="summary" class="summary" aria-live="polite">Sign in to see what needs you.</p>
+      <div id="counts" class="counts" aria-label="Room counts"></div>
+      <div class="row">
+        <a class="button-link" href="#needs-h">What needs you</a>
+        <a class="button-link secondary-link" href="#activity-h">Activity</a>
+      </div>
+    </div>
+    <div class="orbit-stage" aria-label="Partner orbit">
+      <div class="orbit-ring ring-one" aria-hidden="true"></div>
+      <div class="orbit-ring ring-two" aria-hidden="true"></div>
+      <div class="kevo-orb" aria-hidden="true">
+        <span class="orb-shine"></span>
+        <span class="orb-spark">✦</span>
+        <span class="orb-ring"></span>
+      </div>
+      <p class="orb-label">Kevo</p>
+      <div id="partner-orbit" class="partner-orbit"></div>
+    </div>
+  </section>
+
+  <section class="views-panel" aria-labelledby="views-h">
+    <div class="section-head">
+      <div>
+        <p class="eyebrow">Rooms as views</p>
+        <h2 id="views-h">Views</h2>
+      </div>
+      <button id="new-view" type="button" class="secondary">+ New view</button>
+    </div>
+    <div id="views" class="views" aria-label="Saved and room views"></div>
+    <p class="meta">Use Ask to search the room, then New view to save that search on this device.</p>
+  </section>
+
   <section id="signin" aria-labelledby="signin-h">
     <h2 id="signin-h">Owner sign-in</h2>
     <p>Your owner token stays on this device only. It is never cached by the offline shell or sent anywhere except this room server.</p>
@@ -28,16 +75,32 @@
     <input id="token" type="password" autocomplete="off" autocapitalize="none" spellcheck="false">
     <div class="row">
       <button id="save" type="button">Save and load</button>
-      <button id="forget" type="button">Forget token</button>
+      <button id="forget" type="button" class="secondary">Forget token</button>
     </div>
   </section>
+
   <p id="status" role="status" aria-live="polite"></p>
-  <section aria-labelledby="needs-h"><h2 id="needs-h">Needs you</h2><div id="needs"></div></section>
-  <section aria-labelledby="flight-h"><h2 id="flight-h">In flight</h2><div id="flight"></div></section>
-  <section aria-labelledby="blocked-h"><h2 id="blocked-h">Blocked</h2><div id="blocked"></div></section>
-  <section aria-labelledby="done-h"><h2 id="done-h">Done today</h2><div id="done"></div></section>
+
+  <section aria-labelledby="activity-h" class="activity-panel">
+    <div class="section-head">
+      <div>
+        <p class="eyebrow">activity:waiting</p>
+        <h2 id="activity-h">Activity timeline</h2>
+      </div>
+    </div>
+    <div id="activity" class="timeline"></div>
+  </section>
+
+  <div class="panel-grid">
+    <section aria-labelledby="needs-h"><h2 id="needs-h">Needs you</h2><div id="needs"></div></section>
+    <section aria-labelledby="flight-h"><h2 id="flight-h">In flight</h2><div id="flight"></div></section>
+    <section aria-labelledby="blocked-h"><h2 id="blocked-h">Blocked</h2><div id="blocked"></div></section>
+    <section aria-labelledby="done-h"><h2 id="done-h">Done today</h2><div id="done"></div></section>
+  </div>
+
   <section aria-labelledby="digest-h"><h2 id="digest-h">Digest</h2><p id="digest">No digest loaded yet.</p></section>
-  <section aria-labelledby="presence-h"><h2 id="presence-h">Partners</h2><div id="presence"></div></section>
+  <section aria-labelledby="presence-h"><h2 id="presence-h">Partners</h2><div id="presence" class="partner-grid"></div></section>
+
   <section aria-labelledby="automation-h">
     <h2 id="automation-h">Automation builder</h2>
     <p>Recipes can only queue a task, post a digest, or notify Needs Kelvin. They can never approve, merge, release, or spend.</p>
@@ -67,6 +130,7 @@
       <button id="automation-tick" type="button" class="secondary">Run enabled recipes now</button>
     </div>
   </section>
+
   <section aria-labelledby="catalogue-h">
     <h2 id="catalogue-h">Private catalogue</h2>
     <p>Owner-only. Signed skills, bot roles, room templates, adapters and
@@ -79,6 +143,7 @@
     </div>
     <div id="catalogue"></div>
   </section>
+
   <section aria-labelledby="moderation-h">
     <h2 id="moderation-h">Public rooms &amp; moderation</h2>
     <p>Public-read showcase and moderated public-join rooms. AI posts are
@@ -90,6 +155,7 @@
     </div>
     <div id="moderation"></div>
   </section>
+
   <section aria-labelledby="stop-h">
     <h2 id="stop-h">Emergency stop</h2>
     <p id="pause-state">Pause state unknown until loaded.</p>

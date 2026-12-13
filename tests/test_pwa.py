@@ -49,7 +49,10 @@ class PwaTest(unittest.TestCase):
     def test_static_shell_manifest_and_offline_rules(self):
         html = (STATIC / "index.html").read_text()
         for text in ("Needs you", "In flight", "Blocked", "Done today",
-                     "Emergency stop", "manifest.webmanifest"):
+                     "Emergency stop", "manifest.webmanifest", "Ask",
+                     "New view", "activity:waiting", "partner-orbit",
+                     "kevo-orb", "Automation builder", "Private catalogue",
+                     "Public rooms"):
             self.assertIn(text, html)
         manifest = json.loads((STATIC / "manifest.webmanifest").read_text())
         self.assertEqual(manifest["display"], "standalone")
@@ -66,6 +69,13 @@ class PwaTest(unittest.TestCase):
         self.assertIn("Showing ", app)  # truncation surfaced
         css = (STATIC / "styles.css").read_text()
         self.assertIn("body.large", css); self.assertIn("body.contrast", css)
+        for text in ("kevo-orb", "orbital-arc", "partner-orbit", "timeline",
+                     "prefers-reduced-motion", "backdrop-filter"):
+            self.assertIn(text, css)
+        for text in ("askRoom", "renderActivity", "renderOrbit", "kevoroom-views"):
+            self.assertIn(text, app)
+        self.assertEqual(manifest["theme_color"], "#04110f")
+        self.assertIn("ellipse", (STATIC / "icon.svg").read_text())
 
     def test_http_serves_pwa_with_security_headers(self):
         srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(self.room))
