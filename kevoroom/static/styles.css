@@ -320,3 +320,13 @@ input,select,textarea{border-color:#41604f}
 .arch{border-color:#e8cf8a}
 .count-chip{border-color:#e8cf8a}
 body.contrast{--line:#ffff00;--line2:#fff}
+.timeline-item::before{border-left:2px solid #41604f}
+.graph-edge{stroke:#7a5606;stroke-width:2}
+.graph-partner{stroke:#7a5606;stroke-width:2}
+.graph-conv{stroke:#7a5606;stroke-width:2}
+.crest{border-color:#e8cf8a}
+input[type="checkbox"]{accent-color:var(--green)}
+:focus-visible{outline:3px solid #7a5606}
+.topbar :focus-visible,.hero :focus-visible{outline-color:#f2b705}
+body.contrast .timeline-item::before{border-left-color:#fff}
+body.contrast .graph-edge{stroke:#ffff00}
