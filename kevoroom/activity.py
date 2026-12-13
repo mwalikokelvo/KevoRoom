@@ -36,7 +36,7 @@ def _age(now, epoch):
     return max(0, now - int(epoch or now))
 
 
-def activity_items(room, now=None):
+def activity_items(room, now=None, actor=None):
     """All live activity rows (owner dashboard scope: non-public rooms)."""
     now = int(now or time.time())
     items = []
@@ -68,7 +68,7 @@ def activity_items(room, now=None):
             "age_seconds": _age(now, r["created"]), "lease_expires": 0,
         })
     stale_ids = {a["id"] for a in room.stale_agents()}
-    for p in room.presence():
+    for p in room.presence(actor):
         if p["role"] == "owner":
             continue
         if p["revoked"]:
@@ -123,7 +123,7 @@ def ask(room, actor, query=""):
     from .core import _scan
     _scan(query if isinstance(query, str) else "")
     filters = parse_ask(query)
-    items = activity_items(room)
+    items = activity_items(room, actor=actor)
     def keep(item):
         if filters["state"] and item["state"] != filters["state"]:
             return False
