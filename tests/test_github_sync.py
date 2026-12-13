@@ -101,7 +101,7 @@ class GitHubSyncTest(unittest.TestCase):
                                         "- Kelvin PWA. -> Done", "queue_hygiene")
         self.assertFalse(p["direct_main_write"])
         self.assertTrue(p["branch"].startswith("kevo/coordination-"))
-        agent = self.room.register_agent("codex", "builder", [])
+        agent = self.room.register_agent("codex", "builder", ["read", "post", "claim"])
         codex = self.room.auth(agent["token"])
         self.room.add_member(self.owner, self.rm, codex["id"])
         with self.assertRaises(PermissionError):
@@ -132,7 +132,7 @@ class ReviewRegressionTest(unittest.TestCase):
         self.room = Room(":memory:")
         o = self.room.register_agent("kelvin", "owner", [])
         self.owner = self.room.auth(o["token"])
-        a = self.room.register_agent("codex", "builder", [])
+        a = self.room.register_agent("codex", "builder", ["read", "post", "claim"])
         self.codex = self.room.auth(a["token"])
         self.rm = self.room.create_room(self.owner, "ops")["room_id"]
         self.room.add_member(self.owner, self.rm, self.codex["id"])
@@ -171,7 +171,7 @@ class ReviewRegressionTest(unittest.TestCase):
         self.assertTrue(out["conflicts"])  # no crash, no orphan
 
     def test_poll_authorizes_first_and_binds_repo(self):
-        outsider = self.room.auth(self.room.register_agent("grok", "builder", [])["token"])
+        outsider = self.room.auth(self.room.register_agent("grok", "builder", ["read", "post", "claim", "verify"])["token"])
         called = []
         with self.assertRaises(PermissionError):
             self.room.github_poll(outsider, self.rm, "o/r",
@@ -192,8 +192,8 @@ class Round2RegressionTest(unittest.TestCase):
     def setUp(self):
         self.room = Room(":memory:")
         self.owner = self.room.auth(self.room.register_agent("kelvin", "owner", [])["token"])
-        self.codex = self.room.auth(self.room.register_agent("codex", "builder", [])["token"])
-        self.grok = self.room.auth(self.room.register_agent("grok", "builder", [])["token"])
+        self.codex = self.room.auth(self.room.register_agent("codex", "builder", ["read", "post", "claim"])["token"])
+        self.grok = self.room.auth(self.room.register_agent("grok", "builder", ["read", "post", "claim", "verify"])["token"])
         self.rm = self.room.create_room(self.owner, "ops")["room_id"]
         for a in (self.codex, self.grok):
             self.room.add_member(self.owner, self.rm, a["id"])
@@ -248,8 +248,8 @@ class Round3RegressionTest(unittest.TestCase):
     def test_check_failure_cannot_launder_real_evidence(self):
         room = Room(":memory:")
         owner = room.auth(room.register_agent("kelvin", "owner", [])["token"])
-        codex = room.auth(room.register_agent("codex", "builder", [])["token"])
-        grok = room.auth(room.register_agent("grok", "builder", [])["token"])
+        codex = room.auth(room.register_agent("codex", "builder", ["read", "post", "claim"])["token"])
+        grok = room.auth(room.register_agent("grok", "builder", ["read", "post", "claim", "verify"])["token"])
         rm = room.create_room(owner, "ops")["room_id"]
         for a in (codex, grok): room.add_member(owner, rm, a["id"])
         t = room.create_task(codex, rm, "Work #7", repo="mwalikokelvo/KevoRoom")
@@ -276,8 +276,8 @@ class Round4RegressionTest(unittest.TestCase):
     def test_blocked_real_evidence_cannot_be_laundered(self):
         room = Room(":memory:")
         owner = room.auth(room.register_agent("kelvin", "owner", [])["token"])
-        codex = room.auth(room.register_agent("codex", "builder", [])["token"])
-        grok = room.auth(room.register_agent("grok", "builder", [])["token"])
+        codex = room.auth(room.register_agent("codex", "builder", ["read", "post", "claim"])["token"])
+        grok = room.auth(room.register_agent("grok", "builder", ["read", "post", "claim", "verify"])["token"])
         rm = room.create_room(owner, "ops")["room_id"]
         for a in (codex, grok): room.add_member(owner, rm, a["id"])
         t = room.create_task(codex, rm, "Work #7", repo="mwalikokelvo/KevoRoom")

@@ -144,9 +144,38 @@ class Room:
                 f"public rooms never grant decision/merge/release/spending "
                 f"authority; {what} belongs in a private room")
 
+    def _require_capability(self, actor, capability):
+        agent = self._agent(actor["id"])
+        if agent["role"] == "owner":
+            return agent
+        try:
+            caps = json.loads(agent["capabilities"] or "[]")
+        except (TypeError, ValueError):
+            caps = []
+        if not isinstance(caps, list) or capability not in caps:
+            raise PermissionError(f"{capability} capability required (owner-granted)")
+        return agent
+    def _require_owner(self, actor):
+        agent = self._agent(actor["id"])
+        if agent["role"] != "owner" or agent["revoked"]:
+            raise PermissionError("owner only")
+        return agent
+
     # -- identity / presence ---------------------------------------------
     def register_agent(self, name, role="agent", capabilities=None, kind=None):
-        _scan(name, role, json.dumps(capabilities or []))
+        if not isinstance(name, str) or not name.strip() or len(name) > 80:
+            raise ValueError("agent name required (max 80 chars)")
+        if not isinstance(role, str) or not role.strip() or len(role) > 40:
+            raise ValueError("agent role required (max 40 chars)")
+        capabilities = capabilities or []
+        if not isinstance(capabilities, list) or not all(isinstance(c, str) for c in capabilities):
+            raise ValueError("capabilities must be a list of strings")
+        from .adapters import KNOWN_CAPABILITIES
+        unknown = sorted(set(capabilities) - KNOWN_CAPABILITIES)
+        if unknown:
+            raise ValueError(f"unknown capabilities: {', '.join(unknown)}")
+        capabilities = sorted(set(capabilities))
+        _scan(name, role, json.dumps(capabilities))
         if kind is None:
             kind = "human" if role in ("owner", "human") else "ai"
         if kind not in ("human", "ai"):
@@ -155,10 +184,12 @@ class Room:
         self.db.execute("INSERT INTO agents(id,name,role,capabilities,token_hash,"
                         "paused,revoked,last_heartbeat,created,kind) "
                         "VALUES(?,?,?,?,?,0,0,0,?,?)",
-                        (aid, name, role, json.dumps(capabilities or []), _hash(tok), _now(), kind))
+                        (aid, name, role, json.dumps(capabilities), _hash(tok), _now(), kind))
         self.db.commit(); self._audit(aid, "register", name)
         return {"agent_id": aid, "name": name, "role": role, "kind": kind, "token": tok}
     def auth(self, token):
+        if not isinstance(token, str) or not token or len(token) > 256:
+            raise PermissionError("bad or revoked token")
         r = self.db.execute("SELECT * FROM agents WHERE token_hash=?", (_hash(token or ""),)).fetchone()
         if not r or r["revoked"]: raise PermissionError("bad or revoked token")
         return dict(r)
@@ -166,6 +197,21 @@ class Room:
         self.db.execute("UPDATE agents SET last_heartbeat=? WHERE id=?", (_now(), agent["id"]))
         self.db.commit(); return {"ok": True, "at": _now()}
     def presence(self, actor=None):
+        with self.lock:
+            return self._presence(actor)
+    def _presence(self, actor=None):
+        if actor is not None:
+            fresh = self._agent(actor["id"])
+            if fresh["revoked"]:
+                raise PermissionError("agent revoked")
+            if fresh["role"] != "owner" and self._paused(fresh):
+                return [{"id": fresh["id"], "name": fresh["name"],
+                         "role": fresh["role"], "kind": fresh.get("kind"),
+                         "paused": fresh["paused"], "revoked": fresh["revoked"],
+                         "last_heartbeat": fresh["last_heartbeat"],
+                         "online": _now() - fresh["last_heartbeat"] < 300,
+                         "current_claim": None}]
+            actor = fresh
         out = []
         for r in self.db.execute("SELECT id,name,role,kind,paused,revoked,last_heartbeat FROM agents"):
             d = dict(r); d["online"] = _now() - d["last_heartbeat"] < 300
@@ -346,11 +392,17 @@ class Room:
                 "ai_generated": bool(ai),
                 "author_label": "AI" if ai else "Human"}
     def list_messages(self, actor, room_id, limit=50):
+        with self.lock:
+            return self._list_messages(actor, room_id, limit)
+    def _list_messages(self, actor, room_id, limit=50):
         limit = max(1, min(int(limit), 500))
         room = self._room(room_id)
         if room["visibility"].startswith("public"):
             from .public_rooms import visible_messages
             return visible_messages(self, actor, room, limit)
+        fresh = self._agent(actor["id"])
+        if fresh["role"] != "owner" and self._paused(fresh, room):
+            raise PermissionError("paused by emergency stop")
         self._require_member(actor, room)
         owner = actor["role"] == "owner"
         rows = self.db.execute(
@@ -367,6 +419,9 @@ class Room:
             d["author_label"] = "AI" if d["ai_generated"] else "Human"; out.append(d)
         return out[::-1]
     def inbox(self, actor):
+        with self.lock:
+            return self._inbox(actor)
+    def _inbox(self, actor):
         self.heartbeat(actor)
         agent = self._agent(actor["id"])
         if agent["role"] != "owner" and self._paused(agent):
@@ -388,12 +443,14 @@ class Room:
         decisions = [dict(r) for r in self.db.execute(
             "SELECT d.* FROM decisions d JOIN rooms rm ON rm.id=d.room_id "
             "WHERE d.approver_id=? AND d.outcome IS NULL "
-            "AND rm.visibility NOT LIKE 'public%'", (actor["id"],))]
+            "AND rm.visibility NOT LIKE 'public%' AND (rm.paused=0 OR ?)",
+            (actor["id"], 1 if actor["role"] == "owner" else 0))]
         tasks = [dict(r) for r in self.db.execute(
             "SELECT t.* FROM tasks t JOIN members mb ON mb.room_id=t.room_id "
             "JOIN rooms rm ON rm.id=t.room_id "
-            "WHERE mb.agent_id=? AND t.status='Queued' AND rm.visibility NOT LIKE 'public%'",
-            (actor["id"],))]
+            "WHERE mb.agent_id=? AND t.status='Queued' AND rm.visibility NOT LIKE 'public%' "
+            "AND (rm.paused=0 OR ?)",
+            (actor["id"], 1 if actor["role"] == "owner" else 0))]
         for d in mentions:
             d["ai_generated"] = bool(d.get("ai_generated"))
             d["author_label"] = "AI" if d["ai_generated"] else "Human"
@@ -480,7 +537,12 @@ class Room:
         return {"id": did, "agent_id": actor["id"], "name": name,
                 "public_key": public_key, "fingerprint": fp, "revoked": 0}
     def list_devices(self, actor, agent_id=None, room_id=None):
+        with self.lock:
+            return self._list_devices(actor, agent_id, room_id)
+    def _list_devices(self, actor, agent_id=None, room_id=None):
         agent = self._agent(actor["id"])
+        if agent["role"] != "owner" and self._paused(agent):
+            raise PermissionError("paused by emergency stop")
         target = agent_id or actor["id"]
         if target != actor["id"] and agent["role"] != "owner":
             room = self._room(room_id) if room_id else None
@@ -570,7 +632,14 @@ class Room:
                 "wraps": len(wraps)}
     def room_key_wraps(self, actor, room_id):
         """Wraps the caller may fetch: own devices; recovery wrap owner-only."""
-        room = self._room(room_id); self._require_member(actor, room)
+        with self.lock:
+            return self._room_key_wraps(actor, room_id)
+    def _room_key_wraps(self, actor, room_id):
+        room = self._room(room_id)
+        fresh = self._agent(actor["id"])
+        if fresh["role"] != "owner" and self._paused(fresh, room):
+            raise PermissionError("paused by emergency stop")
+        self._require_member(actor, room)
         rows = self.db.execute(
             "SELECT w.* FROM room_key_wraps w LEFT JOIN devices d ON d.id=w.device_id "
             "WHERE w.room_id=? AND ((w.kind='device' AND d.agent_id=? AND d.revoked=0) "
@@ -582,7 +651,14 @@ class Room:
         return {"room": room["name"], "key_version": room["key_version"],
                 "key_pending": bool(room["key_pending"]), "wraps": out}
     def e2ee_status(self, actor, room_id):
-        room = self._room(room_id); self._require_member(actor, room)
+        with self.lock:
+            return self._e2ee_status(actor, room_id)
+    def _e2ee_status(self, actor, room_id):
+        room = self._room(room_id)
+        fresh = self._agent(actor["id"])
+        if fresh["role"] != "owner" and self._paused(fresh, room):
+            raise PermissionError("paused by emergency stop")
+        self._require_member(actor, room)
         return {"room": room["name"], "e2ee": bool(room["e2ee"]),
                 "key_version": room["key_version"],
                 "key_pending": bool(room["key_pending"]),
@@ -614,6 +690,7 @@ class Room:
         t = self._task(task_id); room = self._room(t["room_id"])
         self._require_not_public(room, "task claims")
         self._require_active(actor, room); self._require_member(actor, room, write=True)
+        self._require_capability(actor, "claim")
         with self.lock:
             cur = self.db.execute(
                 "UPDATE tasks SET owner_id=?,status='Claimed',lease_expires=?,updated=? WHERE id=? AND "
@@ -668,6 +745,7 @@ class Room:
         t = self._task(task_id); room = self._room(t["room_id"])
         self._require_not_public(room, "verification")
         self._require_active(actor, room)
+        self._require_capability(actor, "verify")
         if not self._is_member(room["id"], actor["id"]): raise PermissionError("verifier must be a room member")
         if t["owner_id"] == actor["id"]: raise PermissionError("verifier cannot be the builder")
         if t["status"] != "In review" or not t["evidence"]:
@@ -1090,7 +1168,10 @@ class Room:
 
     # -- export / audit / allowance -------------------------------------------
     def export(self, actor):
-        if actor["role"] != "owner": raise PermissionError("owner only")
+        with self.lock:
+            return self._export(actor)
+    def _export(self, actor):
+        actor = self._require_owner(actor)
         from .github_sync import _ensure; _ensure(self)
         from .automation import _ensure as _ensure_automation; _ensure_automation(self)
         from .marketplace import _ensure as _ensure_marketplace; _ensure_marketplace(self)
@@ -1111,10 +1192,10 @@ class Room:
         self._audit(actor["id"], "export"); return out
     def audit_log(self, actor, limit=100):
         limit = max(1, min(int(limit), 500))
-        if actor["role"] != "owner": raise PermissionError("owner only")
+        self._require_owner(actor)
         return [dict(r) for r in self.db.execute("SELECT * FROM audit ORDER BY id DESC LIMIT ?", (limit,))]
     def allowance(self, actor=None):
-        if actor is not None and actor["role"] != "owner": raise PermissionError("owner only")
+        if actor is not None: self._require_owner(actor)
         return [dict(r) for r in self.db.execute(
             "SELECT a.name, COUNT(au.id) AS actions FROM agents a LEFT JOIN audit au ON au.agent_id=a.id GROUP BY a.id")]
 

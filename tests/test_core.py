@@ -6,8 +6,8 @@ class CoreTest(unittest.TestCase):
     def setUp(self):
         self.r = Room(":memory:")
         k = self.r.register_agent("kelvin", "owner"); self.kelvin = self.r.auth(k["token"]); self.owner_token = k["token"]
-        c = self.r.register_agent("codex", "builder"); self.codex = self.r.auth(c["token"]); self.codex_id = c["agent_id"]
-        v = self.r.register_agent("kevo", "reviewer"); self.kevo = self.r.auth(v["token"])
+        c = self.r.register_agent("codex", "builder", ["read", "post", "claim"]); self.codex = self.r.auth(c["token"]); self.codex_id = c["agent_id"]
+        v = self.r.register_agent("kevo", "reviewer", ["read", "post", "claim", "verify"]); self.kevo = self.r.auth(v["token"])
         self.room = self.r.create_room(self.kelvin, "ops")
         self.r.add_member(self.kelvin, "ops", self.codex_id)
         self.r.add_member(self.kelvin, "ops", v["agent_id"])

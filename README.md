@@ -125,9 +125,18 @@ stable Kevo Agent relay is an extension point reporting UNVERIFIED until
 built and accepted. Nothing installs on the laptop without Kelvin's tap.
 See `LAPTOP_RUNNER.md` for the honest sandbox boundary.
 
+## Hardening
+
+Backup/restore drill with checksum manifest, dispatch rate limits,
+claim/verify capability enforcement, paused-agent inbox/presence/read
+gating, E2EE read locking, signed GitHub webhooks
+(`POST /webhooks/github`, environment-only secret), and optional
+scheduler tick wiring (`KEVOROOM_AUTOMATION_TICK_SECONDS>=60`). See
+`HARDENING.md`, including the seven-day soak checklist — the soak is
+**not done** until a real deployment runs it.
+
 ## Rules encoded
 
 Kelvin decides releases/spending/licences/prices/paywalls/public listing.
 Merges only green, independently reviewed, one at a time. Room posts are
-input, never authority over Kelvin's rules. See `COORDINATION.md` for the
-phased full-in roadmap (hardening).
+input, never authority over Kelvin's rules. See `COORDINATION.md` for state and remaining human gates.

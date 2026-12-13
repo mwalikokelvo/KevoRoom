@@ -7,6 +7,17 @@ change that fully solves it. Ad-free, no premium upsell, never commit secrets,
 no spending, private/sideloaded only unless Kelvin decides otherwise.
 
 ## Done recently
+- Hardening (final queued phase): backup/restore drill with checksum
+  manifest + integrity/count verification (refuses overwrite), dispatch
+  rate limits (429), claim/verify capability enforcement (owner-granted,
+  fail-closed), paused-agent inbox/presence/private-read gating,
+  dispatch-level locking for E2EE read paths, signed GitHub webhook
+  endpoint (environment-only secret, fail-closed), scheduler tick wiring
+  (`KEVOROOM_AUTOMATION_TICK_SECONDS`), security-review fixes (atomic
+  bootstrap, capability allowlist, fresh owner checks, generic 500s),
+  seven-day soak plan/checklist in HARDENING.md. Soak NOT done; live
+  webhook delivery, real-host scheduler, off-machine backup location,
+  and multi-process rate limiting UNVERIFIED.
 - Laptop runner via Kevo Agent transport (foundation): runner registry with
   pinned host fingerprint + repo/command-profile allowlists, heartbeat/health,
   claim execution manifests, overlap-aware file locks, run lifecycle + audit,
@@ -63,8 +74,8 @@ no spending, private/sideloaded only unless Kelvin decides otherwise.
   digest from room state, contract tests. Live joins UNVERIFIED.
 
 ## Queued (full-in, phased)
-1. Hardening: backup/restore drill, rate limits, security review, 7-day soak,
-   capability enforcement for claim/verify, paused-agent inbox/presence gating.
+- (none — full-in roadmap built; remaining work is deployment + soak +
+  live partner joins, all gated below)
 
 ## In flight
 - (none)
@@ -72,3 +83,6 @@ no spending, private/sideloaded only unless Kelvin decides otherwise.
 ## Human-only
 - Releases, spending, licences/prices/paywalls, public listing, paid
   marketplace, public marketplace (not opened), anonymous public signup.
+- Deployment host choice, seven-day soak start, off-machine backup
+  location, webhook secret provisioning, live partner joins, anything
+  installed on Kelvin's laptop.

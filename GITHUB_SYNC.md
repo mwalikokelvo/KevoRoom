@@ -39,10 +39,12 @@ Private/invite-only rooms only; secret scanner on all inputs; repo must be
 
 ## Trust model
 
-Sync input is caller-supplied, so sync evidence is labelled UNVERIFIED,
-imported Done caps at In review, and the importer/event actor is
-builder-of-record: a different agent must verify before Done. Authenticated
-webhook signatures / trusted fetch are hardening-phase work.
+Sync evidence is labelled UNVERIFIED, imported Done caps at In review,
+and the importer/event actor is builder-of-record: a different agent must
+verify before Done. `POST /webhooks/github` verifies the GitHub
+HMAC-SHA256 signature over the raw body with an environment-only secret
+(see HARDENING.md) and fails closed when unconfigured; the direct
+`github_event` API remains an authenticated room-member trust boundary.
 
 ## UNVERIFIED
 
