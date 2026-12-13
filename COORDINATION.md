@@ -178,6 +178,48 @@ no spending, private/sideloaded only unless Kelvin decides otherwise.
   templates (ideas only, original implementation), no secrets in
   folders, public rooms never gain folder write access by default.
 
+- Toolbox study 2026-12-12 (delphitools / delphi.tools; indie browser
+  tools catalogue, 92 tools in README across Audio & Video, Calculators,
+  Colour, Dev Tools, Images & Assets, Other, PDF, Print, Social Media,
+  Typography & Text, plus live-site flagships Substrata/Errata/Schemata;
+  free, no logins/paywalls/data collection, local-only processing,
+  0BSD for project code with third-party/artwork/model carve-outs;
+  ideas only, original code/art, no copied code despite permissive
+  licence, no runtime CDN/model fetches in our build):
+  1. Local-first Tools hub in Kevo Room + AnF: searchable catalogue,
+     categories, greatest-hits shelf, favourites/recents (device-only),
+     every tool offline/private, files never uploaded, clear
+     input -> preview -> download flow, batch where safe.
+  2. Colour/typography pack: colour converter, palette
+     generator/extractor, contrast checker (WCAG), colour-blindness
+     simulator, gradient/harmony, line-height/typography calculators,
+     word counter, text diff, large type — serves AnF/AnFBooks/
+     AnFSpanish UI + reading work directly.
+  3. Image pack: compressor, converter/resize, metadata stripper
+     (EXIF/GPS), favicon generator, background remover (local model
+     only if free/offline proven, else UNVERIFIED), clipper/stitcher/
+     splitter, SVG optimiser, paste-image.
+  4. Audio/video pack: trimmer, extractor, normaliser, waveform,
+     frame extractor, subtitle converter/studio, auto-subtitle via
+     local ears only, video-to-GIF/compressor with size target.
+  5. PDF/document pack: images-to-PDF, organiser/rotate/crop,
+     page numbers, compressor, preflight, redact/sign/forms only with
+     Kelvin approval surface; document converter Markdown/HTML/EPUB.
+  6. Dev pack: JSON formatter, JWT decoder (decode only, warn never
+     paste secrets), regex tester, cron builder, UUID, encoding/base
+     converter, HTTP status reference, meta-tag generator.
+  7. Social/QR pack: QR/barcode generator, social cropper, matte
+     generator, watermarker, seamless-scroll; print imposer/zine
+     for parish/retreat handouts.
+  8. Workflows/experiments shelf: chain tools (e.g. strip metadata ->
+     compress -> matte -> QR), saved recipes owner-only, dry-run,
+     emergency stop; experiments clearly labelled, never on by default
+     in a way that uploads or spends.
+  Boundaries: private/sideloaded, no spending, no ads/premium, no
+  uploads/analytics, no secrets pasted into tools (warn + local-only),
+  heavy WASM/model tools gated by size/offline proof on Kelvin
+  laptop/phone before claiming they work.
+
 ## In flight
 - (none)
 
