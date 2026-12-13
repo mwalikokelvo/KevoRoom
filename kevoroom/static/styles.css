@@ -310,3 +310,7 @@ body.contrast button.danger{background:#ff6b6b;color:#000;border-color:#ff6b6b}
 .seat[data-state="Stale"] .seat-initial,.seat[data-state="Offline"] .seat-initial{opacity:1;border-style:dotted}
 .hero{background:linear-gradient(135deg,#082e22 0%,var(--green) 62%,#0e4634 100%)}
 .seat:hover{background:rgba(0,0,0,.22)}
+button:disabled{opacity:1;cursor:not-allowed;text-decoration:line-through}
+input::placeholder,textarea::placeholder{color:#4c5d51;opacity:1}
+.ask input::placeholder{color:#e9e2cd}
+body.contrast input::placeholder,body.contrast textarea::placeholder{color:#fff}
