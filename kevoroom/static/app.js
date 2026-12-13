@@ -250,14 +250,14 @@ async function askRoom(raw, announce = true, scroll = true) {
                  marketplace:"catalogue-h", moderation:"moderation-h",
                  public:"moderation-h", emergency:"stop-h", stop:"stop-h"};
   if (jumps[lower]) {
-    activeView = "all"; askQuery = "";
+    activeView = "all"; askQuery = ""; activeAsk = "";
     renderViews(lastDashboard); applySearch(); scrollToId(jumps[lower]);
     if (announce) setStatus("Showing " + document.getElementById(jumps[lower]).textContent + ".");
     return;
   }
   try {
-    activeAsk = q;
     const out = await api("ask", {query: q});
+    activeAsk = q;
     askQuery = "";
     renderViews(lastDashboard);
     renderActivity(out.items);
@@ -290,8 +290,10 @@ async function load() {
     $("stop").textContent = paused ? "Resume all agents" : "Pause all agents";
     renderModeration(d.moderation, d.public_paused);
     if (activeAsk) {
-      const out = await api("ask", {query: activeAsk});
-      if (gen === generation) renderActivity(out.items);
+      try {
+        const out = await api("ask", {query: activeAsk});
+        if (gen === generation) renderActivity(out.items);
+      } catch (e) { activeAsk = ""; }
     }
     applySearch();
     await loadRecipes(gen);
@@ -347,7 +349,9 @@ function setInterface(name) {
 }
 document.querySelectorAll("[data-interface]").forEach((b) =>
   b.addEventListener("click", () => setInterface(b.dataset.interface)));
-setInterface(localStorage.getItem("kevoroom-interface") || "orbit");
+const storedInterface = localStorage.getItem("kevoroom-interface");
+setInterface(["orbit","mission","inbox","board","timeline"].includes(storedInterface)
+  ? storedInterface : "orbit");
 renderViews(null);
 $("save").addEventListener("click", async () => {
   const token = $("token").value.trim();
