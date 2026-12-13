@@ -1,8 +1,8 @@
 """Unified work objects: conversations, runs, routines, notifications, Ask commands.
 
 One conversation links partner thread <-> task <-> decision <-> repo/PR.
-Every interface (Planets/Board/Inbox/Graph/Timeline/Messenger/Arena/
-Mission Control/Focus) renders this same state; switching changes
+Every interface (Table/Board/Inbox/Graph/Timeline/Messenger/Arena/
+Steward/Focus) renders this same state; switching changes
 presentation only. Original implementation; ideas only from studies.
 E2EE rooms: conversation messages are envelope-only, server-blind.
 Public rooms never hold work objects.
@@ -10,7 +10,7 @@ Public rooms never hold work objects.
 import json, re, time
 from .core import _id, _now, _scan
 
-INTERFACES = ("planets", "board", "inbox", "graph", "timeline",
+INTERFACES = ("table", "board", "inbox", "graph", "timeline",
               "messenger", "arena", "mission", "focus")
 RUN_STATUSES = {"working", "waiting", "blocked", "done", "failed"}
 PR_REF_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#[0-9]{1,9}$")
@@ -588,8 +588,9 @@ def ask_command(room, actor, command, confirm=False, gate=None):
                          + " · blocked: " + str(counts.get("blocked", 0)))}
     if verb in ("switch", "interface", "view"):
         name = rest.replace(" ", "-")
-        aliases = {"orbit": "planets", "mission-control": "mission",
-                   "control": "mission"}
+        aliases = {"orbit": "table", "planets": "table",
+                   "mission-control": "mission", "control": "mission",
+                   "steward": "mission"}
         name = aliases.get(name, name)
         if name not in INTERFACES:
             raise ValueError("interface must be one of " + ", ".join(INTERFACES))

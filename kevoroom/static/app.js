@@ -53,7 +53,7 @@ function fill(id, items, empty, total) {
 }
 function clearDashboard() {
   generation += 1;
-  ["needs", "flight", "blocked", "done", "presence", "recipes", "catalogue", "moderation", "activity", "partner-orbit", "counts", "work-view", "routines", "notifications", "git-repos", "lanes", "board", "seats", "integrations", "gate", "assists"].forEach((id) => $(id).replaceChildren());
+  ["needs", "flight", "blocked", "done", "presence", "recipes", "catalogue", "moderation", "activity", "partner-table", "counts", "work-view", "routines", "notifications", "git-repos", "lanes", "board", "seats", "integrations", "gate", "assists"].forEach((id) => $(id).replaceChildren());
   $("summary").textContent = "Sign in to see what needs you.";
   $("live-state").textContent = "Live updates off until sign-in.";
   $("digest").textContent = "No digest loaded yet.";
@@ -124,18 +124,20 @@ function renderCounts(d) {
     box.append(chip);
   });
 }
-function renderOrbit(presence) {
-  const box = $("partner-orbit"); box.replaceChildren();
-  const spots = [[50,7],[82,24],[88,62],[68,88],[32,88],[12,62],[18,24],[50,94]];
-  presence.slice(0, spots.length).forEach((p, i) => {
+function renderTableSeats(presence) {
+  const box = $("partner-table"); box.replaceChildren();
+  presence.slice(0, 8).forEach((p) => {
     const state = partnerState(p);
-    const b = el("button", p.name, "planet");
+    const b = el("button", "", "seat");
     b.type = "button"; b.dataset.state = state;
-    b.style.left = spots[i][0] + "%"; b.style.top = spots[i][1] + "%";
+    const initial = el("span", (p.name || "?").slice(0, 1).toUpperCase(), "seat-initial");
+    const label = el("span", p.name, "seat-name");
+    const st = el("span", state, "seat-state");
+    b.append(initial, label, st);
     b.setAttribute("aria-label", p.name + ", " + state + ". Show partner details.");
     b.addEventListener("click", () => {
       activeView = "partners"; askQuery = p.name.toLowerCase(); $("ask").value = p.name;
-      if (document.body.dataset.interface === "mission" || document.body.dataset.interface === "timeline") setInterface("planets");
+      if (document.body.dataset.interface === "mission" || document.body.dataset.interface === "timeline") setInterface("table");
       renderViews(lastDashboard); applySearch(); scrollToId("presence-h");
     });
     box.append(b);
@@ -301,7 +303,7 @@ async function load(quiet = false) {
       : focused && focused.dataset && focused.dataset.view ? "view:" + focused.dataset.view : "";
     lastDashboard = d;
     $("summary").textContent = d.summary;
-    renderCounts(d); renderOrbit(d.presence); renderViews(d); renderActivity(d.activity || []);
+    renderCounts(d); renderTableSeats(d.presence); renderViews(d); renderActivity(d.activity || []);
     renderWork(d); renderRoutines(d.routines || []); renderNotifications(d.notifications || []);
     renderGitRepos(d.git_repos || []); renderBoard(d.board);
     renderSeats(d.seats); renderIntegrations(d.integrations);
@@ -361,15 +363,15 @@ setInterval(() => {
   if (!document.hidden && localStorage.getItem(tokenKey)) load(true);
 }, 15000);
 function setInterface(name) {
-  const names = ["planets","board","inbox","graph","timeline","messenger","arena","mission","focus"];
-  if (name === "orbit") name = "planets";
-  if (!names.includes(name)) name = "planets";
+  const names = ["table","board","inbox","graph","timeline","messenger","arena","mission","focus"];
+  if (name === "orbit" || name === "planets") name = "table";
+  if (!names.includes(name)) name = "table";
   document.body.dataset.interface = name;
   if (window.showGroup) window.showGroup("overview");
   document.querySelectorAll("[data-interface]").forEach((b) =>
     b.setAttribute("aria-pressed", String(b.dataset.interface === name)));
   const show = {
-    planets: ["hero","views","activity","panels","presence"],
+    table: ["hero","views","activity","panels","presence"],
     board: ["views","panels"], inbox: ["views","panels"],
     graph: ["views"], timeline: ["views","activity"],
     messenger: ["views"], arena: ["views","presence"],
@@ -386,7 +388,7 @@ function setInterface(name) {
 }
 document.querySelectorAll("[data-interface]").forEach((b) =>
   b.addEventListener("click", () => setInterface(b.dataset.interface)));
-setInterface(localStorage.getItem("kevoroom-interface") || "planets");
+setInterface(localStorage.getItem("kevoroom-interface") || "table");
 renderViews(null);
 $("save").addEventListener("click", async () => {
   const token = $("token").value.trim();
@@ -691,7 +693,7 @@ function renderWork(d) {
   const box = $("work-view"); if (!box) return;
   box.replaceChildren();
   const convs = (d && d.conversations) || [];
-  const name = document.body.dataset.interface || "planets";
+  const name = document.body.dataset.interface || "table";
   $("work-meta").textContent = convs.length + " conversation(s) \u00b7 " +
     convs.filter((c) => c.urgency === 0).length + " need Kelvin \u00b7 interface: " + name;
   if (!convs.length && name !== "arena" && name !== "mission") {
@@ -746,8 +748,8 @@ function renderWork(d) {
   } else if (name === "timeline") {
     [...convs].sort((a, b) => b.updated - a.updated)
       .forEach((c) => box.append(convCard(c)));
-  } else if (name === "planets") {
-    box.append(el("p", "Moons: conversations orbiting each partner.", "meta"));
+  } else if (name === "table") {
+    box.append(el("p", "At the table: conversations grouped by the partner who holds them.", "meta"));
     convs.forEach((c) => box.append(convCard(c)));
   } else {
     convs.forEach((c) => box.append(convCard(c)));
@@ -943,7 +945,7 @@ document.addEventListener("keydown", (e) => {
     e.preventDefault(); $("ask").focus(); return;
   }
   if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
-  const names = ["planets","board","inbox","graph","timeline","messenger","arena","mission","focus"];
+  const names = ["table","board","inbox","graph","timeline","messenger","arena","mission","focus"];
   if (/^[1-9]$/.test(e.key)) { setInterface(names[Number(e.key) - 1]); return; }
   if (e.key === "j" || e.key === "k") {
     const cards = [...document.querySelectorAll(".work-card")];

@@ -51,8 +51,8 @@ class PwaTest(unittest.TestCase):
         html = (STATIC / "index.html").read_text(encoding="utf-8")
         for text in ("Asks waiting on you", "In flight", "Blocked", "Done today",
                      "Emergency stop", "manifest.webmanifest", "Ask",
-                     "New view", "activity:waiting", "partner-orbit",
-                     "kevo-orb", "Mission Control", "Inbox", "Board", "Timeline", "Automation builder", "Private catalogue",
+                     "New view", "activity:waiting", "partner-table",
+                     "arch-fleur", "Steward", "Inbox", "Board", "Timeline", "Automation builder", "Private catalogue",
                      "Public rooms"):
             self.assertIn(text, html)
         manifest = json.loads((STATIC / "manifest.webmanifest").read_text(encoding="utf-8"))
@@ -70,13 +70,13 @@ class PwaTest(unittest.TestCase):
         self.assertIn("Showing ", app)  # truncation surfaced
         css = (STATIC / "styles.css").read_text(encoding="utf-8")
         self.assertIn("body.large", css); self.assertIn("body.contrast", css)
-        for text in ("kevo-orb", "orbital-arc", "partner-orbit", "timeline",
+        for text in ("arch-fleur", "seat-grid", "timeline",
                      "prefers-reduced-motion", "backdrop-filter"):
             self.assertIn(text, css)
-        for text in ("askRoom", "renderActivity", "renderOrbit", "save_view", "activity:waiting", "15000", "activeAsk", "setInterface"):
+        for text in ("askRoom", "renderActivity", "renderTableSeats", "save_view", "activity:waiting", "15000", "activeAsk", "setInterface"):
             self.assertIn(text, app)
-        self.assertEqual(manifest["theme_color"], "#04110f")
-        self.assertIn("ellipse", (STATIC / "icon.svg").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["theme_color"], "#0b3d2e")
+        self.assertIn("&#9884;", (STATIC / "icon.svg").read_text(encoding="utf-8"))
 
     def test_http_serves_pwa_with_security_headers(self):
         srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(self.room))
