@@ -58,6 +58,14 @@ def _validate(status, allocation, evidence):
     return alloc
 
 
+def _str(value, field, required=False):
+    if value is None and not required:
+        return ""
+    if not isinstance(value, str):
+        raise ValueError(f"{field} must be a string")
+    return value
+
+
 def _find(room, capability):
     key = _norm(capability)
     for r in room.db.execute("SELECT * FROM capabilities"):
@@ -78,9 +86,11 @@ def registry_add(room, actor, capability, source="", status="learned",
                  next_action="", owner=""):
     """Owner writes; idempotent upsert by capability name."""
     room._require_owner(actor); _ensure(room)
-    capability = str(capability or "").strip()
-    if not capability:
-        raise ValueError("capability required")
+    capability = _str(capability, "capability", required=True).strip()
+    if not capability or not _norm(capability):
+        raise ValueError("capability required with searchable text")
+    source = _str(source, "source"); evidence = _str(evidence, "evidence")
+    next_action = _str(next_action, "next_action"); owner = _str(owner, "owner")
     reuse = _str_list(reuse_candidates, "reuse_candidates")
     _scan(capability, source, evidence, next_action, owner, *reuse)
     now = int(time.time())
@@ -140,6 +150,13 @@ def registry_list(room, actor, status=None, app=None, query=""):
 def registry_update(room, actor, capability, status=None, evidence=None,
                     allocation=None, next_action=None, owner=None):
     room._require_owner(actor); _ensure(room)
+    capability = _str(capability, "capability", required=True)
+    if evidence is not None:
+        evidence = _str(evidence, "evidence")
+    if next_action is not None:
+        next_action = _str(next_action, "next_action")
+    if owner is not None:
+        owner = _str(owner, "owner")
     r = _find(room, capability)
     if not r:
         raise ValueError("unknown capability")
@@ -170,25 +187,29 @@ def harvest_check(room, actor, source, candidates):
     The whole batch is pre-validated before anything is written.
     """
     room._require_owner(actor); _ensure(room)
+    source = _str(source, "source")
     _scan(source)
-    if not isinstance(candidates, (list, tuple)):
-        raise ValueError("candidates must be a list of strings or objects")
+    if not isinstance(candidates, (list, tuple)) or not candidates:
+        raise ValueError("candidates must be a non-empty list of strings or objects")
     prepared = []
     for cand in candidates:
         if isinstance(cand, str):
             cand = {"capability": cand}
         if not isinstance(cand, dict):
             raise ValueError("each candidate must be a string or object")
-        name = str(cand.get("capability", "")).strip()
-        if not name:
+        name = _str(cand.get("capability", ""), "capability", required=True).strip()
+        if not name or not _norm(name):
             raise ValueError("candidate missing capability; never silently skip")
+        for field in ("source", "evidence", "next_action", "owner"):
+            if field in cand:
+                _str(cand[field], field)
         status = cand.get("status", "learned")
         dup = _find(room, name)
         _validate(status, cand.get("allocation"),
                   cand.get("evidence", "") or (dup["evidence"] if dup else ""))
-        _str_list(cand.get("reuse_candidates"), "reuse_candidates")
+        reuse = _str_list(cand.get("reuse_candidates"), "reuse_candidates")
         _scan(name, cand.get("source", ""), cand.get("evidence", ""),
-              cand.get("next_action", ""), cand.get("owner", ""))
+              cand.get("next_action", ""), cand.get("owner", ""), *reuse)
         prepared.append((name, cand, status))
     existing = [_row(r) for r in room.db.execute("SELECT * FROM capabilities")]
     by_norm = {_norm(r["capability"]): r for r in existing}
@@ -256,9 +277,10 @@ def registry_audit(room, actor, stale_days=7):
 def add_rule(room, actor, rule, source=""):
     """Corrections-as-rules: Kelvin's correction saved once, applied everywhere."""
     room._require_owner(actor); _ensure(room)
-    rule = str(rule or "").strip()
-    if not rule:
-        raise ValueError("rule required")
+    rule = _str(rule, "rule", required=True).strip()
+    source = _str(source, "source")
+    if not rule or not _norm(rule):
+        raise ValueError("rule required with searchable text")
     _scan(rule, source)
     now = int(time.time())
     existing = None

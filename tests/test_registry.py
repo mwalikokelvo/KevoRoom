@@ -142,6 +142,29 @@ class RegistryTest(unittest.TestCase):
                    lambda: self.room.add_rule(self.codex, "r")):
             with self.assertRaises(PermissionError):
                 fn()
+        # Harvest pre-validation complete: secret/type errors write nothing.
+        before = self.room.registry_list(self.kelvin)["total"]
+        for bad in ({"capability": "Bad", "reuse_candidates": ["api_key=supersecretvalue123"]},
+                    {"capability": "Bad", "evidence": ["x"]},
+                    {"capability": "Bad", "owner": ["x"]}):
+            with self.assertRaises(ValueError):
+                self.room.harvest_check(self.kelvin, "s", ["Good one", bad])
+        self.assertEqual(self.room.registry_list(self.kelvin)["total"], before)
+        with self.assertRaises(ValueError):
+            self.room.harvest_check(self.kelvin, "s", [])
+        with self.assertRaises(ValueError):
+            self.room.registry_add(self.kelvin, ["x"])
+        with self.assertRaises(ValueError):
+            self.room.registry_add(self.kelvin, "x2", owner=["x"])
+        with self.assertRaises(ValueError):
+            self.room.registry_update(self.kelvin, None)
+        # Empty-normalized names rejected, never collide into one row.
+        for fn in (lambda: self.room.registry_add(self.kelvin, "!!!"),
+                   lambda: self.room.registry_add(self.kelvin, "???"),
+                   lambda: self.room.add_rule(self.kelvin, "!!!"),
+                   lambda: self.room.add_rule(self.kelvin, "???")):
+            with self.assertRaises(ValueError):
+                fn()
 
     def test_export_includes_registry(self):
         self.room.registry_add(self.kelvin, "Gate merge queue", status="built",
