@@ -308,3 +308,5 @@ body.contrast .brand,body.contrast .brand small,body.contrast .ask-mark{color:#f
 body.contrast button.danger{background:#ff6b6b;color:#000;border-color:#ff6b6b}
 .seat[data-state="Paused"],.seat[data-state="Revoked"]{opacity:1;border-style:dashed}
 .seat[data-state="Stale"] .seat-initial,.seat[data-state="Offline"] .seat-initial{opacity:1;border-style:dotted}
+.hero{background:linear-gradient(135deg,#082e22 0%,var(--green) 62%,#0e4634 100%)}
+.seat:hover{background:rgba(0,0,0,.22)}
