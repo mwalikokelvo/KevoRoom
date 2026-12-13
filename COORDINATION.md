@@ -304,6 +304,26 @@ Template for every new task/PR:
   4. Extensa duplicate: already studied/rejected for Kelvin laptop,
      no new queue.
 
+- Three-videos harvest (Kelvin Dec 13, 2026; study:
+  workspace kevo-room-research/THREE-VIDEOS-DEC13-STUDY.md):
+  1. Website signs: clear-CTA audit QUEUED shared (one primary
+     action/screen, screenshot pass/fail, AnFSpanish web + KevoRoom
+     front door first); local help + human handoff QUEUED slice
+     (offline FAQ, handoff to apps email; no third-party chat
+     embed); SEO rejected private apps, AnFSpanish web basics only
+     if Kelvin wants discoverability (interview first).
+  2. Prompt Pyramid video: already implemented as forever gate
+     Dec 13 all repos + Grok/Dot/bots paste; no new queue, bot
+     compliance UNVERIFIED until next runs.
+  3. Local AI hosting: Ollama-vs-llama.cpp same-4B residency/latency
+     test QUEUED AnF post-0.1.67 only, never blocks gate, no laptop
+     install without Kelvin tap; 7B-in-8GB claim does not fit real
+     load history. REJECTED: Open WebUI dependency, ComfyUI/Flux/LTX
+     on integrated graphics, Beowulf cluster (one laptop),
+     Hetzner/Modal/RunPod paid cloud (no spending). Abliterated
+     models: no new queue, heretic 9B escalation already shipped
+     path, licence/safety/residency proof before any swap.
+
 ## In flight
 - (none)
 
