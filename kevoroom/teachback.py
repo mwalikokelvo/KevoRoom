@@ -114,7 +114,7 @@ def check(source, explanation, mode="anf"):
         allw = re.findall(r"[a-záéíóúñü]+", text.lower())
         hits = sum(1 for w in allw if w in SPANISH)
         spanish_ratio = round(hits / max(len(allw), 1), 2)
-        if spanish_ratio < 0.12:
+        if spanish_ratio < 0.25:
             questions.append("En español, por favor — inténtalo otra vez.")
     def grams(t):
         w = _words(t)
@@ -125,9 +125,18 @@ def check(source, explanation, mode="anf"):
     if copied:
         questions.insert(0, "That is the material copied back, not "
                             "taught. Close it and explain in your own words.")
+    allw2 = re.findall(r"[a-záéíóúñü]+", text.lower())
+    stop_share = (sum(1 for w in allw2 if w in STOP) / len(allw2)
+                  if allw2 else 0)
+    uniq = len(set(allw2)) / len(allw2) if allw2 else 0
+    salad = stop_share < 0.15 or uniq < 0.5
+    if salad and not copied:
+        questions.insert(0, "That is a list of words, not teaching. "
+                            "Explain it in full sentences, like I know "
+                            "nothing.")
     coverage = len(covered) / len(wanted) if wanted else 0
-    done = coverage >= 0.75 and not vague and not copied and words >= 25 and (
-        spanish_ratio is None or spanish_ratio >= 0.12)
+    done = coverage >= 0.75 and not vague and not copied and not salad and words >= 25 and (
+        spanish_ratio is None or spanish_ratio >= 0.25)
     return {
         "refused_homework": False, "done": done,
         "covered": covered, "gaps": missing, "vague": vague,

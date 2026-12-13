@@ -85,6 +85,23 @@ class Teachback(unittest.TestCase):
                   "Haz mi tarea", "write\nmy essay for me"):
             self.assertTrue(check(SOURCE, t)["refused_homework"], t)
 
+    def test_keyword_salad_not_done(self):
+        from kevoroom.teachback import concepts as _c
+        cs = _c(SOURCE)
+        for salad in (" ".join(cs * 4),
+                      " ".join(cs) + " banana table window garden river "
+                      "mountain pencil ocean winter summer market bridge "
+                      "candle forest harbor meadow velvet copper",
+                      " and ".join(cs * 3)):
+            self.assertFalse(check(SOURCE, salad)["done"], salad)
+
+    def test_spanish_garnish_tail_not_done(self):
+        r = check(SOURCE, "Plants use sunlight and water to make glucose "
+                          "and oxygen in their leaves every day for energy "
+                          "and growth in the garden el la de en y que es "
+                          "un una con", "anfspanish")
+        self.assertFalse(r["done"])
+
     def test_bad_inputs(self):
         with self.assertRaises(ValueError):
             start("", "anf")
