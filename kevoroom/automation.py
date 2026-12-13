@@ -335,6 +335,11 @@ def automation_tick(room, actor):
     results = []
     for r in room.db.execute("SELECT * FROM automation_recipes WHERE enabled=1 ORDER BY created"):
         r = dict(r); rm = room._room(r["room_id"])
+        if rm["visibility"].startswith("public"):
+            room._audit(actor["id"], "automation_tick",
+                        f"{r['name']}: skipped, public room")
+            results.append({"recipe": r["name"], "status": "skipped_public_room", "runs": []})
+            continue
         if rm["paused"]:
             room._audit(actor["id"], "automation_tick", f"{r['name']}: skipped, room paused")
             results.append({"recipe": r["name"], "status": "skipped_room_paused", "runs": []})

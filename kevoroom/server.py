@@ -32,7 +32,12 @@ TOOLS = ["whoami", "inbox", "post", "claim_task", "heartbeat_claim", "release_cl
          "automation_tick",
          "marketplace_publish", "marketplace_search", "marketplace_preview",
          "marketplace_install", "marketplace_rollback",
-         "marketplace_uninstall", "marketplace_installed"]
+         "marketplace_uninstall", "marketplace_installed",
+         "public_list", "public_info", "public_configure",
+         "public_set_visibility", "public_set_paused", "public_join_request",
+         "public_review_join", "moderation_queue", "moderation_message",
+         "moderation_report", "moderation_resolve_report", "moderation_member",
+         "moderation_my_actions", "moderation_appeal", "moderation_review_appeal"]
 
 def dispatch(room, token, method, args):
     args = args or {}
@@ -42,11 +47,13 @@ def dispatch(room, token, method, args):
             if actor["role"] != "owner": raise PermissionError("owner only invites agents")
             room._require_active(actor)
             if args.get("role", "agent") == "owner": raise PermissionError("cannot invite another owner")
-            return room.register_agent(args["name"], args.get("role", "agent"), args.get("capabilities"))
-        return room.register_agent(args["name"], "owner", args.get("capabilities"))
+            return room.register_agent(args["name"], args.get("role", "agent"),
+                                       args.get("capabilities"), args.get("kind"))
+        return room.register_agent(args["name"], "owner", args.get("capabilities"), "human")
     actor = room.auth(token)
     fn = {
-        "whoami": lambda: {"agent_id": actor["id"], "name": actor["name"], "role": actor["role"]},
+        "whoami": lambda: {"agent_id": actor["id"], "name": actor["name"],
+                           "role": actor["role"], "kind": actor.get("kind")},
         "heartbeat": lambda: room.heartbeat(actor),
         "presence": lambda: room.presence(actor),
         "create_room": lambda: room.create_room(actor, args["name"], args.get("visibility", "private"), args.get("e2ee", False)),
@@ -103,6 +110,36 @@ def dispatch(room, token, method, args):
         "marketplace_rollback": lambda: room.marketplace_rollback(actor, args["slug"], args.get("version"), args.get("approve", False)),
         "marketplace_uninstall": lambda: room.marketplace_uninstall(actor, args["slug"], args.get("approve", False)),
         "marketplace_installed": lambda: room.marketplace_installed(actor),
+        "public_list": lambda: room.public_list(actor),
+        "public_info": lambda: room.public_info(actor, args["room"]),
+        "public_configure": lambda: room.public_configure(
+            actor, args["room"], args.get("rules"), args.get("post_policy"),
+            args.get("rate_limit_per_hour"), args.get("slowmode_seconds"),
+            args.get("links_allowed")),
+        "public_set_visibility": lambda: room.public_set_visibility(
+            actor, args["room"], args["visibility"]),
+        "public_set_paused": lambda: room.public_set_paused(actor, args.get("paused", True)),
+        "public_join_request": lambda: room.public_join_request(
+            actor, args["room"], args.get("reason", "")),
+        "public_review_join": lambda: room.public_review_join(
+            actor, args["request_id"], args.get("approve", True), args.get("note", "")),
+        "moderation_queue": lambda: room.moderation_queue(actor, args.get("room")),
+        "moderation_message": lambda: room.moderation_message(
+            actor, args["message_id"], args["action"], args.get("reason", "")),
+        "moderation_report": lambda: room.moderation_report(
+            actor, args["message_id"], args.get("category", "other"),
+            args.get("details", "")),
+        "moderation_resolve_report": lambda: room.moderation_resolve_report(
+            actor, args["report_id"], args.get("action", "dismiss"),
+            args.get("note", "")),
+        "moderation_member": lambda: room.moderation_member(
+            actor, args["room"], args["agent_id"], args["action"],
+            args.get("minutes", 60), args.get("reason", "")),
+        "moderation_my_actions": lambda: room.moderation_my_actions(actor),
+        "moderation_appeal": lambda: room.moderation_appeal(
+            actor, args["action_id"], args["reason"]),
+        "moderation_review_appeal": lambda: room.moderation_review_appeal(
+            actor, args["appeal_id"], args.get("uphold", True), args.get("note", "")),
     }
     if method not in fn: raise ValueError(f"unknown method {method}")
     return fn[method]()

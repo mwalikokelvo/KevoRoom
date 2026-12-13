@@ -402,6 +402,8 @@ def decide_writeback(room, actor, proposal_id, approve=True):
     r = room.db.execute("SELECT * FROM writeback_proposals WHERE id=?", (proposal_id,)).fetchone()
     if not r: raise ValueError("unknown proposal")
     rm = room._room(r["room_id"]); room._require_active(actor, rm)
+    if rm["visibility"].startswith("public"):
+        raise PermissionError("GitHub sync requires a private or invite-only room")
     if room._agent(actor["id"])["role"] != "owner":
         raise PermissionError("owner approves write-back proposals")
     if r["status"] != "Proposed": raise ValueError("proposal already decided")

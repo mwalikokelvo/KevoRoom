@@ -2,6 +2,7 @@
 const $ = (id) => document.getElementById(id);
 const tokenKey = "kevoroom-owner-token";
 let paused = null;
+let publicPaused = null;
 let generation = 0;
 
 function setStatus(text) { $("status").textContent = text; }
@@ -40,12 +41,14 @@ function fill(id, items, empty, total) {
 }
 function clearDashboard() {
   generation += 1;
-  ["needs", "flight", "blocked", "done", "presence", "recipes", "catalogue"].forEach((id) => $(id).replaceChildren());
+  ["needs", "flight", "blocked", "done", "presence", "recipes", "catalogue", "moderation"].forEach((id) => $(id).replaceChildren());
   $("summary").textContent = "Sign in to see what needs you.";
   $("digest").textContent = "No digest loaded yet.";
   $("pause-state").textContent = "Pause state unknown until loaded.";
-  paused = null;
+  paused = null; publicPaused = null;
   $("stop").textContent = "Pause all agents";
+  $("public-pause-state").textContent = "Public rooms state unknown until loaded.";
+  $("public-stop").textContent = "Pause all public rooms";
 }
 async function decide(id, outcome) {
   if (!confirm(outcome + " this decision? This record is permanent.")) return;
@@ -94,6 +97,7 @@ async function load() {
     paused = d.global_paused;
     $("pause-state").textContent = paused ? "All agents are paused." : "Agents are active.";
     $("stop").textContent = paused ? "Resume all agents" : "Pause all agents";
+    renderModeration(d.moderation, d.public_paused);
     await loadRecipes(gen);
     await loadCatalogue(gen);
     setStatus("Loaded " + new Date(d.generated_at * 1000).toLocaleTimeString() + ".");
@@ -271,4 +275,87 @@ async function loadCatalogue(gen) {
 }
 $("catalogue-search").addEventListener("click", async () => {
   try { await loadCatalogue(generation); } catch (e) { setStatus(e.message); }
+});
+
+function modButton(label, method, args, confirmText, secondary) {
+  const b = el("button", label, secondary ? "secondary" : "");
+  b.type = "button";
+  b.addEventListener("click", async () => {
+    if (confirmText && !confirm(confirmText)) return;
+    try {
+      await api(method, args);
+      setStatus(label + " done.");
+      await load();
+    } catch (e) { setStatus(e.message); }
+  });
+  return b;
+}
+function renderModeration(queue, isPublicPaused) {
+  publicPaused = !!isPublicPaused;
+  $("public-pause-state").textContent = publicPaused
+    ? "All public rooms are paused (kill switch on). You can still moderate."
+    : "Public rooms are open.";
+  $("public-stop").textContent = publicPaused
+    ? "Resume public rooms" : "Pause all public rooms";
+  const cards = [];
+  (queue.pending_messages || []).forEach((m) => {
+    const c = el("article", "", "card");
+    c.append(el("h3", "Pending post · " + m.room));
+    c.append(el("p", m.author + " (" + m.author_label + "): " + m.body));
+    const row = el("div", "", "row");
+    row.append(
+      modButton("Approve post", "moderation_message",
+                {message_id: m.id, action: "approve"}),
+      modButton("Reject post", "moderation_message",
+                {message_id: m.id, action: "reject"}, "Reject this post?", true));
+    c.append(row); cards.push(c);
+  });
+  (queue.open_reports || []).forEach((r) => {
+    const c = el("article", "", "card");
+    c.append(el("h3", "Report · " + r.category + " · " + r.room));
+    c.append(el("p", r.author + " (" + (r.author_label || "Human") + "): " + r.message_body));
+    if (r.details) c.append(el("p", r.details, "meta"));
+    const row = el("div", "", "row");
+    row.append(
+      modButton("Remove (takedown)", "moderation_resolve_report",
+                {report_id: r.id, action: "remove"}, "Remove this content?"),
+      modButton("Dismiss report", "moderation_resolve_report",
+                {report_id: r.id, action: "dismiss"}, null, true));
+    c.append(row); cards.push(c);
+  });
+  (queue.join_requests || []).forEach((j) => {
+    const c = el("article", "", "card");
+    c.append(el("h3", "Join request · " + j.room));
+    c.append(el("p", j.agent_name + " (" + (j.agent_kind === "ai" ? "AI" : "Human") +
+                "): " + j.reason));
+    const row = el("div", "", "row");
+    row.append(
+      modButton("Approve join", "public_review_join",
+                {request_id: j.id, approve: true}),
+      modButton("Reject join", "public_review_join",
+                {request_id: j.id, approve: false}, null, true));
+    c.append(row); cards.push(c);
+  });
+  (queue.appeals || []).forEach((a) => {
+    const c = el("article", "", "card");
+    c.append(el("h3", "Appeal · " + a.action + " · " + a.room));
+    c.append(el("p", a.appellant + ": " + a.reason));
+    const row = el("div", "", "row");
+    row.append(
+      modButton("Uphold", "moderation_review_appeal",
+                {appeal_id: a.id, uphold: true}),
+      modButton("Overturn", "moderation_review_appeal",
+                {appeal_id: a.id, uphold: false}, "Overturn and undo the action?", true));
+    c.append(row); cards.push(c);
+  });
+  fill("moderation", cards, "Moderation queue is clear.");
+}
+$("public-stop").addEventListener("click", async () => {
+  const next = !publicPaused;
+  if (!confirm(next ? "Pause all public rooms now?" : "Resume public rooms?")) return;
+  try {
+    await api("public_set_paused", {paused: next});
+    setStatus(next ? "Public rooms paused." : "Public rooms resumed.");
+    await load();
+  } catch (e) { setStatus(e.message); }
 });
