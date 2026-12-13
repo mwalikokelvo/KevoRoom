@@ -164,3 +164,5 @@ section{scroll-margin-top:8.5rem}
 body.contrast .state-chip{color:#ffff00}
 .view-delete{min-height:2.2rem;padding:.2rem .55rem;border-radius:999px}
 @media (max-width:520px){.planet{width:4.1rem;height:4.1rem;font-size:.68rem}section{scroll-margin-top:11rem}}
+
+[hidden]{display:none!important}
