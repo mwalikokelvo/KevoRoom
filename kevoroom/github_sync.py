@@ -333,6 +333,52 @@ def handle_github_event(room, actor, room_id, event_type, payload, delivery_id, 
                               "check event raced a state change; sync update skipped")
         summary = f"{event_type} {conclusion or action}: {check.get('name', '')}".strip()
         provenance = url
+    elif event_type == "issues":
+        issue = payload.get("issue")
+        if not isinstance(issue, dict):
+            raise ValueError("payload needs issue object")
+        number, title = issue.get("number"), str(issue.get("title", ""))[:500]
+        url = str(issue.get("html_url") or f"https://github.com/{repo}/issues/{number}")
+        if not isinstance(number, int) or isinstance(number, bool) or number < 1 or not title:
+            raise ValueError("issue payload needs number and title")
+        if url.lower() != f"https://github.com/{repo}/issues/{number}":
+            raise ValueError("issue html_url does not match repo/number")
+        key = f"{rm['id']}:{repo}:issue:{number}"
+        prev = room.db.execute(
+            "SELECT * FROM sync_items WHERE source_key=?", (key,)).fetchone()
+        closed = action == "closed" or issue.get("state") == "closed"
+        status = "In review" if closed else "Queued"
+        if prev and prev["task_id"]:
+            task_id = prev["task_id"]
+            task = room._task(task_id)
+            if task["status"] in PROTECTED and task["status"] != "In review":
+                _conflict(room, key, repo, rm["id"],
+                          f"issue event {action} ignored: task is {task['status']}")
+            elif _real_evidence(task):
+                _conflict(room, key, repo, rm["id"],
+                          "issue event ignored: task has non-sync evidence")
+            else:
+                room.db.execute(
+                    "UPDATE tasks SET status=?,evidence=?,owner_id=?,updated=? "
+                    "WHERE id=? AND status=? AND owner_id IS ? AND evidence IS ?",
+                    (status, f"UNVERIFIED sync: issue {action or 'updated'} {url}",
+                     actor["id"], _now(), task_id, task["status"],
+                     task["owner_id"], task["evidence"]))
+                room.db.commit()
+        else:
+            task_id = _id()
+            room.db.execute(
+                "INSERT INTO tasks VALUES(?,?,?,?,?,?,0,?,?,?,?)",
+                (task_id, rm["id"], f"Issue #{number}: {title}"[:500], repo,
+                 status, actor["id"], f"UNVERIFIED sync: {url}", None,
+                 _now(), _now()))
+            room.db.commit()
+        room.db.execute(
+            "INSERT OR REPLACE INTO sync_items VALUES(?,?,?,?,?,NULL,?,?,?,?,?)",
+            (key, "issue", repo, rm["id"], task_id, title, status, url,
+             hashlib.sha256(url.encode()).hexdigest(), _now()))
+        room.db.commit()
+        summary, provenance = f"Issue #{number} {action or 'updated'}: {title}", url
     else:
         return {"ok": True, "duplicate": False, "ignored": True,
                 "summary": f"ignored event {event_type} {action}".strip()}

@@ -1027,6 +1027,9 @@ class Room:
                 "activity": activity[:100], "views": list_views(self, actor),
                 "conversations": conversations[:50], "routines": routines,
                 "notifications": notifications, "interfaces": list(INTERFACES),
+                "git_repos": self.git_list_repos(actor),
+                "board": self.board(actor), "seats": self.seats(actor),
+                "integrations": self.integrations_status(actor),
                 "runners": runner_health_summary(self),
                 "global_paused": bool(g and g[0] == "1"),
                 "public_paused": public_paused(self),
@@ -1111,6 +1114,44 @@ class Room:
     def ask_command(self, actor, command, confirm=False):
         from .work import ask_command
         with self.lock: return ask_command(self, actor, command, confirm)
+
+    # -- git read-only side (see gitread.py; never writes a repo) ----------
+    def git_register_repo(self, actor, name, path, github="", never_merge=None):
+        from .gitread import register_repo
+        with self.lock: return register_repo(self, actor, name, path, github, never_merge)
+    def git_list_repos(self, actor):
+        from .gitread import list_repos
+        with self.lock: return list_repos(self, actor)
+    def git_overview(self, actor, name, limit=60):
+        from .gitread import overview
+        with self.lock: return overview(self, actor, name, limit)
+    def git_commit(self, actor, name, sha):
+        from .gitread import commit_detail
+        with self.lock: return commit_detail(self, actor, name, sha)
+    def git_diff_between(self, actor, name, base, head):
+        from .gitread import diff_between
+        with self.lock: return diff_between(self, actor, name, base, head)
+    def git_file_history(self, actor, name, path):
+        from .gitread import file_history
+        with self.lock: return file_history(self, actor, name, path)
+    def git_blame(self, actor, name, path, limit=300):
+        from .gitread import blame
+        with self.lock: return blame(self, actor, name, path, limit)
+    def git_pr_issue_lanes(self, actor):
+        from .gitread import pr_issue_lanes
+        with self.lock: return pr_issue_lanes(self, actor)
+    def board(self, actor, include_snoozed=False):
+        from .gitread import board
+        with self.lock: return board(self, actor, include_snoozed)
+    def board_mark(self, actor, item_key, pinned=None, snooze_minutes=None):
+        from .gitread import board_mark
+        with self.lock: return board_mark(self, actor, item_key, pinned, snooze_minutes)
+    def seats(self, actor):
+        from .gitread import seats
+        with self.lock: return seats(self, actor)
+    def integrations_status(self, actor):
+        from .gitread import integrations_status
+        with self.lock: return integrations_status(self, actor)
 
     # -- GitHub sync (see github_sync.py; proposals only, never main) --------
     def github_import_coordination(self, actor, room_id, repo, markdown, ref="main"):
@@ -1303,6 +1344,7 @@ class Room:
         from .runner import _ensure as _ensure_runner; _ensure_runner(self)
         from .activity import _ensure as _ensure_activity; _ensure_activity(self)
         from .work import _ensure as _ensure_work; _ensure_work(self)
+        from .gitread import _ensure as _ensure_git; _ensure_git(self)
         out = {}
         for table in ("rooms", "members", "messages", "tasks", "decisions", "audit", "adapters",
                       "devices", "room_key_wraps",
@@ -1313,7 +1355,8 @@ class Room:
                       "moderation_reports", "moderation_actions", "moderation_appeals",
                       "runners", "runner_runs", "runner_file_locks", "saved_views",
                       "conversations", "conv_participants", "conv_messages",
-                      "conv_reads", "runs", "routines", "notifications"):
+                      "conv_reads", "runs", "routines", "notifications",
+                      "git_repos", "board_marks"):
             out[table] = [dict(r) for r in self.db.execute(f"SELECT * FROM {table}")]
         out["agents"] = [dict(r) for r in self.db.execute(
             "SELECT id,name,role,kind,capabilities,paused,revoked,last_heartbeat,created FROM agents")]
