@@ -303,3 +303,6 @@ body.contrast .timeline-dot{background:#ffff00}
 body.contrast .lane-dot-on{color:#ffff00}
 body.contrast .seat-initial{color:#ffff00;border-color:#ffff00}
 body.contrast a{color:#ffff00}
+body.contrast{--green:#ffff00;--green-2:#ffff00;--gold:#ffff00;--gold-soft:#ffff00;--cream:#000;--paper:#000;--ink:#fff;--muted:#fff;--accent:#ffff00;--on-accent:#000}
+body.contrast .brand,body.contrast .brand small,body.contrast .ask-mark{color:#ffff00}
+body.contrast button.danger{background:#ff6b6b;color:#000;border-color:#ff6b6b}
