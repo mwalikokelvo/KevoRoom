@@ -33,7 +33,7 @@ def backup_database(source, destination):
     source, destination = Path(source), Path(destination)
     if not source.is_file():
         raise ValueError("source database does not exist")
-    if destination.exists() or Path(str(destination) + MANIFEST_SUFFIX).exists():
+    if destination.exists() or destination.is_symlink() or Path(str(destination) + MANIFEST_SUFFIX).exists() or Path(str(destination) + MANIFEST_SUFFIX).is_symlink():
         raise ValueError("backup destination already exists; refusing overwrite")
     destination.parent.mkdir(parents=True, exist_ok=True)
     src = sqlite3.connect(f"file:{source.resolve()}?mode=ro", uri=True)
@@ -82,7 +82,7 @@ def verify_backup(backup):
 def restore_database(backup, destination):
     """Verified restore to a NEW path only; never overwrites a live DB."""
     backup, destination = Path(backup), Path(destination)
-    if destination.exists():
+    if destination.exists() or destination.is_symlink():
         raise ValueError("restore destination exists; refusing overwrite")
     manifest = verify_backup(backup)
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -116,10 +116,13 @@ class RateLimiter:
         limit, window = self.limits.get(category, self.limits["default"])
         now = self.clock()
         with self.lock:
-            # Opportunistic cleanup keeps memory bounded by active keys.
-            if len(self.buckets) > 10000:
+            # Hard cap: prune expired, then fail closed for new keys rather
+            # than growing memory without bound under key rotation.
+            if len(self.buckets) >= 10000 and (key, category) not in self.buckets:
                 self.buckets = {k: v for k, v in self.buckets.items()
-                                if now - v[0] < window}
+                                if now - v[0] < self.limits.get(k[1], self.limits["default"])[1]}
+                if len(self.buckets) >= 10000:
+                    raise PermissionError("rate limit exceeded; retry later")
             start, count = self.buckets.get((key, category), (now, 0))
             if now - start >= window:
                 start, count = now, 0

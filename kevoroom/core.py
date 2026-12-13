@@ -686,6 +686,9 @@ class Room:
         if not r: raise ValueError("unknown task")
         return dict(r)
     def claim_task(self, actor, task_id, lease_minutes=60):
+        with self.lock:  # checks + update atomic vs revoke/pause
+            return self._claim_task(actor, task_id, lease_minutes)
+    def _claim_task(self, actor, task_id, lease_minutes=60):
         lease_minutes = max(1, min(int(lease_minutes), 1440))
         t = self._task(task_id); room = self._room(t["room_id"])
         self._require_not_public(room, "task claims")
@@ -756,15 +759,27 @@ class Room:
         if cur.rowcount != 1: raise ValueError("task state changed; cannot verify")
         self._audit(actor["id"], "verify", f"{t['title']}:{status}"); return {"ok": True, "status": status}
     def list_tasks(self, actor, room_id=None):
+        with self.lock:
+            return self._list_tasks(actor, room_id)
+    def _list_tasks(self, actor, room_id=None):
+        fresh = self._agent(actor["id"])
+        if fresh["revoked"]:
+            raise PermissionError("agent revoked")
         if room_id:
             room = self._room(room_id); self._require_not_public(room, "tasks")
+            if fresh["role"] != "owner" and self._paused(fresh, room):
+                raise PermissionError("paused by emergency stop")
             self._require_member(actor, room)
             rows = self.db.execute("SELECT * FROM tasks WHERE room_id=? ORDER BY created", (room["id"],))
         else:
+            if fresh["role"] != "owner" and self._paused(fresh):
+                raise PermissionError("paused by emergency stop")
             rows = self.db.execute("SELECT t.* FROM tasks t JOIN members mb ON mb.room_id=t.room_id "
                                    "JOIN rooms rm ON rm.id=t.room_id "
                                    "WHERE mb.agent_id=? AND rm.visibility NOT LIKE 'public%' "
-                                   "ORDER BY t.created", (actor["id"],))
+                                   "AND (rm.paused=0 OR ?) "
+                                   "ORDER BY t.created",
+                                   (actor["id"], 1 if fresh["role"] == "owner" else 0))
         return [dict(r) for r in rows]
 
     # -- decisions -----------------------------------------------------------
@@ -995,10 +1010,12 @@ class Room:
         from .github_sync import import_coordination
         with self.lock:
             return import_coordination(self, actor, room_id, repo, markdown, ref)
-    def github_event(self, actor, room_id, event_type, payload, delivery_id):
+    def github_event(self, actor, room_id, event_type, payload, delivery_id,
+                     expected_repo=None):
         from .github_sync import handle_github_event
         with self.lock:
-            return handle_github_event(self, actor, room_id, event_type, payload, delivery_id)
+            return handle_github_event(self, actor, room_id, event_type, payload,
+                                       delivery_id, expected_repo=expected_repo)
     def github_poll(self, actor, room_id, repo, fetcher):
         from .github_sync import poll_github
         with self.lock:

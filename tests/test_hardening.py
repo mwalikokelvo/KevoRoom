@@ -54,6 +54,10 @@ class HardeningTest(unittest.TestCase):
             self.r.list_messages(self.codex, "ops")
         with self.assertRaises(PermissionError):
             self.r.list_devices(self.codex)
+        with self.assertRaises(PermissionError):  # no task-title leak while paused
+            self.r.list_tasks(self.codex, "ops")
+        with self.assertRaises(PermissionError):
+            self.r.list_tasks(self.codex)
         # Owner still sees everything while paused (emergency-stop control).
         self.assertGreater(len(self.r.presence(self.owner)), 1)
         # Room pause hides queued tasks/decisions from non-owner inbox.
@@ -106,6 +110,18 @@ class HardeningTest(unittest.TestCase):
         with self.assertRaises(PermissionError):
             dispatch(self.r, self.otok, "whoami", {}, limiter=tight, client_key="c1")
 
+    def test_rate_limit_token_rotation_cannot_bypass(self):
+        tight = RateLimiter({"default": (2, 60), "register_agent": (2, 60),
+                             "github_event": (2, 60)})
+        for i in range(2):
+            with self.assertRaises(PermissionError):  # bad token, still counted
+                dispatch(self.r, f"fake-{i}", "whoami", {},
+                         limiter=tight, client_key="attacker")
+        with self.assertRaises(PermissionError) as ctx:
+            dispatch(self.r, "fake-3", "whoami", {},
+                     limiter=tight, client_key="attacker")
+        self.assertIn("rate limit", str(ctx.exception))
+
     def test_github_webhook_signature(self):
         payload = {"action": "opened",
                    "repository": {"full_name": "mwalikokelvo/KevoRoom"},
@@ -133,6 +149,10 @@ class HardeningTest(unittest.TestCase):
             handle_github_webhook(self.r, raw, bad, env)
         with self.assertRaises(PermissionError):  # unconfigured fails closed
             handle_github_webhook(self.r, raw, headers, {})
+        bound = dict(env, KEVOROOM_GITHUB_WEBHOOK_REPO="other/repo")
+        headers2 = dict(headers, **{"X-GitHub-Delivery": "delivery-3"})
+        with self.assertRaises(ValueError):  # repo binding rejects other repos
+            handle_github_webhook(self.r, raw, headers2, bound)
 
     def test_dispatch_e2ee_read_locking(self):
         # Holding the room lock blocks an E2EE read dispatched on another

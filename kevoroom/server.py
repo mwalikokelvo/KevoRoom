@@ -1,5 +1,5 @@
 """HTTP + MCP-friendly JSON-RPC surface over the thin core. Stdlib only."""
-import hashlib, json, os, threading
+import json, os, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from .core import Room
@@ -52,8 +52,9 @@ def dispatch(room, token, method, args, limiter=None, client_key="local"):
         raise ValueError("args must be an object")
     if limiter is not None:
         category = method if method in ("register_agent", "github_event") else "default"
-        key = hashlib.sha256(f"{client_key}:{token or ''}".encode()).hexdigest()
-        limiter.check(key, category)
+        # Bucket by client only: keying on the unauthenticated token would
+        # let token rotation mint a fresh bucket per request.
+        limiter.check(str(client_key), category)
     # Dispatch-level locking for E2EE read paths (and bootstrap registration)
     # so a concurrent revoke/rotation/pause cannot interleave with a read.
     if method in E2EE_READ_METHODS or method == "register_agent":
@@ -195,12 +196,14 @@ def handle_github_webhook(room, raw_body, headers, environ=None):
     Configuration is environment-only (secret never stored): 
     KEVOROOM_GITHUB_WEBHOOK_SECRET, KEVOROOM_GITHUB_WEBHOOK_ROOM,
     KEVOROOM_GITHUB_WEBHOOK_AGENT_ID (a room member sync agent).
+    Optional KEVOROOM_GITHUB_WEBHOOK_REPO binds deliveries to one repo.
     Signature is verified over the raw body before JSON parsing.
     """
     env = os.environ if environ is None else environ
     secret = env.get("KEVOROOM_GITHUB_WEBHOOK_SECRET", "")
     room_id = env.get("KEVOROOM_GITHUB_WEBHOOK_ROOM", "")
     agent_id = env.get("KEVOROOM_GITHUB_WEBHOOK_AGENT_ID", "")
+    expected_repo = env.get("KEVOROOM_GITHUB_WEBHOOK_REPO", "").strip().lower() or None
     if not secret or not room_id or not agent_id:
         raise PermissionError("github webhook not configured")
     get = headers.get if hasattr(headers, "get") else lambda k, d=None: d
@@ -216,7 +219,8 @@ def handle_github_webhook(room, raw_body, headers, environ=None):
         actor = room._agent(agent_id)
         if actor["revoked"]:
             raise PermissionError("webhook sync agent revoked")
-        return room.github_event(actor, room_id, event_type, payload, delivery_id)
+        return room.github_event(actor, room_id, event_type, payload, delivery_id,
+                                 expected_repo=expected_repo)
 
 def start_scheduler(room, interval_seconds, stop_event=None):
     """Interval automation_tick wiring. Owner actor; emergency stop inside

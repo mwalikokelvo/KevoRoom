@@ -26,8 +26,9 @@ python3 -m kevoroom.hardening restore backups/kevoroom-YYYYMMDD.db restored.db
 ## Rate limits
 
 In-memory fixed-window limiter at the HTTP/dispatch boundary
-(`kevoroom/hardening.py`): 120 requests/minute per client+token by
-default, 10/minute for `register_agent`, 60/minute for `github_event`
+(`kevoroom/hardening.py`): 120 requests/minute per client by
+default (never keyed on the unauthenticated token, so token rotation
+cannot mint fresh buckets; bucket memory is hard-capped), 10/minute for `register_agent`, 60/minute for `github_event`
 and the webhook endpoint. Excess returns HTTP 429. Per-process only —
 a multi-process deployment needs a shared limiter (UNVERIFIED, no host
 chosen yet). Public-room slowmode/rate limits and automation per-recipe
@@ -67,10 +68,12 @@ Environment-only configuration, secret never stored:
 KEVOROOM_GITHUB_WEBHOOK_SECRET=<set in host secret store, never commit>
 KEVOROOM_GITHUB_WEBHOOK_ROOM=ops
 KEVOROOM_GITHUB_WEBHOOK_AGENT_ID=<room-member sync agent id>
+KEVOROOM_GITHUB_WEBHOOK_REPO=owner/name   # optional repo binding
 ```
 
 Unconfigured or badly signed deliveries fail closed (403). Delivery IDs
-remain idempotent. Live GitHub delivery is UNVERIFIED until a deployed
+remain idempotent. Emergency stop also stops webhook ingestion (403);
+GitHub redelivery after resume is manual once retries exhaust. Live GitHub delivery is UNVERIFIED until a deployed
 room receives a real webhook.
 
 ## Scheduler tick wiring
