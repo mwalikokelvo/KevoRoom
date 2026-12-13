@@ -1,0 +1,73 @@
+# Laptop runner via Kevo Agent transport
+
+Foundation only. **Nothing is installed on Kelvin's laptop by this code.**
+Installation, pairing, and any service/tray app are Kelvin's tap only, after
+the Kevo Agent acceptance gates in the design pass on the real laptop.
+
+## What exists now (proven by tests)
+
+Server side (`runner_*` API/MCP tools, owner-gated registration):
+- Runner registry bound to a room agent identity: transport kind, pinned
+  SSH host fingerprint, repo allowlist, command-profile allowlist, runtime cap.
+- Heartbeat/health: online / degraded / offline / paused / revoked / unknown,
+  active run, file-lock count; visible in Kelvin's dashboard payload.
+- Claim execution manifest: task claim only for allowlisted repos; deterministic
+  `kevo/<task>-<slug>` branch + worktree name; shell=false, network=false,
+  scrubbed environment, runtime/output caps.
+- File locks: repo-relative paths only (never `.git`, never escapes),
+  overlap-aware conflicts across claims, expiry tied to the claim lease.
+- Run lifecycle: start / heartbeat / finish with audit; one active run per
+  runner; finishing a run never completes the task — evidence still goes
+  through `complete_task` and independent verification.
+- Pause (emergency stop): blocks claim/locks/start, flags the active run
+  `abort_requested`, heartbeat still allowed. Revoke: runner + identity +
+  devices revoked, locks released, active runs aborted, claims re-queued.
+
+Local side (`python -m kevoroom.runner`, stdlib only):
+- `health`, `pause`, `resume`, `revoke-local`, `heartbeat`, `claim`,
+  `run <profile> --worktree <path>`, `worktree-create`.
+- Worktrees: created outside the repo checkout via `git worktree add -b`;
+  removal refuses paths outside the worktrees root.
+- Execution: allowlisted argv profiles only (`git_status`, `git_diff`,
+  `git_diff_stat`, `git_log`, `python_unittest`, `node_test`). No shell,
+  no caller-supplied arguments, scrubbed environment, timeout and output
+  caps, local JSONL audit without command output or tokens.
+- Local file locks with expiry and owner-token release.
+- Room client: token from environment only, never argv; plain HTTP only to
+  localhost, HTTPS otherwise.
+
+## Honest sandbox boundary
+
+This is **not an OS sandbox against malicious repository code** — a test
+suite in a trusted repo can still do what that repo's code does. The gate is:
+Kelvin-owned identity + claim lease + repo allowlist + assigned worktree +
+allowlisted commands + scrubbed env + caps + locks + audit + pause/revoke.
+Only trusted repos/tasks belong on the runner until real OS isolation
+(separate Windows account/AppContainer/VM) is designed and proven.
+
+## Transport
+
+Interface first, per Kevo Agent design:
+- `pinggy-fallback`: current fallback. The rotating address is supplied at
+  runtime and never stored in the room or repo. Reachability is not trust:
+  health stays `degraded` until the existing watcher verifies the pinned
+  SSH host fingerprint for that address; only then `online`.
+- `stable-relay`: Kevo Agent extension point. Reports offline/UNVERIFIED
+  until the relay + Windows service are built and pass every acceptance
+  gate (restart-before-login, sleep/wake, Wi-Fi change, kill/recovery,
+  pause/revoke, fingerprint mismatch, seven-day soak). It never silently
+  falls back to another transport; fallback is an explicit choice.
+- `local`: same-machine development/testing.
+
+No general remote shell and no arbitrary port forwarding exist here. Kevo
+Agent v1 forwards only to local OpenSSH; the runner executes only the
+allowlisted profiles above inside assigned worktrees.
+
+## UNVERIFIED
+
+- Real-laptop install/pairing, Windows service/tray, DPAPI key storage.
+- Stable relay (Cloudflare Worker/Durable Object) and its auth/replay review.
+- Live Pinggy transport health against Kelvin's laptop through this runner.
+- Windows execution of the local CLI (CI covers windows-latest unit tests;
+  real laptop behaviour, paths, and process kill semantics unproven).
+- Log streaming, OS-level isolation, signed updates/rollback.

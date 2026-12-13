@@ -880,7 +880,9 @@ class Room:
         _ensure_public(self)
         queue = moderation_queue(self, actor)
         counts["moderation"] = sum(queue["counts"].values())
+        from .runner import runner_health_summary
         return {"generated_at": now, "summary": summary, "counts": counts,
+                "runners": runner_health_summary(self),
                 "global_paused": bool(g and g[0] == "1"),
                 "public_paused": public_paused(self),
                 "moderation": queue,
@@ -1019,6 +1021,48 @@ class Room:
         from .marketplace import require_installed_scope
         with self.lock: return require_installed_scope(self, slug, scope)
 
+    # -- laptop runner (see runner.py; code only, installs nothing) ----------
+    def runner_register(self, actor, agent_id, name, transport="pinggy-fallback",
+                        repos=None, command_profiles=None, host_fingerprint="",
+                        max_runtime_seconds=1800):
+        from .runner import register_runner
+        with self.lock:
+            return register_runner(self, actor, agent_id, name, transport, repos,
+                                   command_profiles, host_fingerprint, max_runtime_seconds)
+    def runner_heartbeat(self, actor, transport_status="online", detail=""):
+        from .runner import runner_heartbeat
+        with self.lock: return runner_heartbeat(self, actor, transport_status, detail)
+    def runner_list(self, actor):
+        from .runner import runner_list
+        with self.lock: return runner_list(self, actor)
+    def runner_set_paused(self, actor, agent_id, paused=True):
+        from .runner import runner_set_paused
+        with self.lock: return runner_set_paused(self, actor, agent_id, paused)
+    def runner_revoke(self, actor, agent_id):
+        from .runner import runner_revoke
+        with self.lock: return runner_revoke(self, actor, agent_id)
+    def runner_claim(self, actor, task_id, lease_minutes=60):
+        from .runner import runner_claim
+        with self.lock: return runner_claim(self, actor, task_id, lease_minutes)
+    def runner_acquire_locks(self, actor, task_id, paths, lease_minutes=60):
+        from .runner import runner_acquire_locks
+        with self.lock: return runner_acquire_locks(self, actor, task_id, paths, lease_minutes)
+    def runner_release_locks(self, actor, task_id=None):
+        from .runner import runner_release_locks
+        with self.lock: return runner_release_locks(self, actor, task_id)
+    def runner_start_run(self, actor, task_id, profile):
+        from .runner import runner_start_run
+        with self.lock: return runner_start_run(self, actor, task_id, profile)
+    def runner_run_heartbeat(self, actor, run_id, lease_minutes=60):
+        from .runner import runner_run_heartbeat
+        with self.lock: return runner_run_heartbeat(self, actor, run_id, lease_minutes)
+    def runner_finish_run(self, actor, run_id, status="completed", exit_code=0,
+                          summary="", output_bytes=0):
+        from .runner import runner_finish_run
+        with self.lock:
+            return runner_finish_run(self, actor, run_id, status, exit_code,
+                                     summary, output_bytes)
+
     # -- export / audit / allowance -------------------------------------------
     def export(self, actor):
         if actor["role"] != "owner": raise PermissionError("owner only")
@@ -1026,6 +1070,7 @@ class Room:
         from .automation import _ensure as _ensure_automation; _ensure_automation(self)
         from .marketplace import _ensure as _ensure_marketplace; _ensure_marketplace(self)
         from .public_rooms import _ensure as _ensure_public; _ensure_public(self)
+        from .runner import _ensure as _ensure_runner; _ensure_runner(self)
         out = {}
         for table in ("rooms", "members", "messages", "tasks", "decisions", "audit", "adapters",
                       "devices", "room_key_wraps",
@@ -1033,7 +1078,8 @@ class Room:
                       "automation_recipes", "automation_versions", "automation_runs",
                       "catalogue_versions", "catalogue_installs", "catalogue_history",
                       "public_room_settings", "public_join_requests",
-                      "moderation_reports", "moderation_actions", "moderation_appeals"):
+                      "moderation_reports", "moderation_actions", "moderation_appeals",
+                      "runners", "runner_runs", "runner_file_locks"):
             out[table] = [dict(r) for r in self.db.execute(f"SELECT * FROM {table}")]
         out["agents"] = [dict(r) for r in self.db.execute(
             "SELECT id,name,role,kind,capabilities,paused,revoked,last_heartbeat,created FROM agents")]

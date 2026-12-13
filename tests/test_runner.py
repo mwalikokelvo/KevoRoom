@@ -1,0 +1,192 @@
+import json, os, subprocess, tempfile, unittest
+from pathlib import Path
+from kevoroom import Room
+from kevoroom.runner import (LocalFileLock, PinggyFallbackTransport, RoomClient,
+                             RunnerState, SandboxExecutor, StableRelayTransport,
+                             WorktreeManager)
+from kevoroom.server import TOOLS, dispatch
+
+FP = "SHA256:" + "A" * 43
+
+class RunnerServer(unittest.TestCase):
+    def setUp(self):
+        self.r = Room(":memory:")
+        k = self.r.register_agent("kelvin", "owner")
+        self.kelvin = self.r.auth(k["token"]); self.owner_token = k["token"]
+        a = self.r.register_agent("laptop-runner", "runner")
+        self.runner = self.r.auth(a["token"]); self.runner_id = a["agent_id"]
+        self.runner_token = a["token"]
+        b = self.r.register_agent("laptop-runner-2", "runner")
+        self.runner2 = self.r.auth(b["token"]); self.runner2_id = b["agent_id"]
+        self.r.create_room(self.kelvin, "ops")
+        self.r.add_member(self.kelvin, "ops", self.runner_id)
+        self.r.add_member(self.kelvin, "ops", self.runner2_id)
+        for aid, name in ((self.runner_id, "laptop"), (self.runner2_id, "laptop2")):
+            self.r.runner_register(self.kelvin, aid, name, "pinggy-fallback",
+                                   ["mwalikokelvo/KevoRoom"],
+                                   ["git_status", "python_unittest"], FP)
+
+    def test_register_validation_and_owner_only(self):
+        with self.assertRaises(PermissionError):
+            self.r.runner_register(self.runner, self.runner2_id, "x", "local",
+                                   ["KevoRoom"], ["git_status"])
+        with self.assertRaises(ValueError):  # remote needs pinned fingerprint
+            self.r.runner_register(self.kelvin, self.runner_id, "x",
+                                   "pinggy-fallback", ["KevoRoom"], ["git_status"], "")
+        with self.assertRaises(ValueError):  # no arbitrary commands, ever
+            self.r.runner_register(self.kelvin, self.runner_id, "x", "local",
+                                   ["KevoRoom"], ["rm_rf"])
+        with self.assertRaises(ValueError):
+            self.r.runner_register(self.kelvin, self.runner_id, "x", "local",
+                                   [], ["git_status"])
+        listed = self.r.runner_list(self.runner)
+        self.assertEqual([x["agent_id"] for x in listed], [self.runner_id])  # self only
+        self.assertEqual(len(self.r.runner_list(self.kelvin)), 2)
+
+    def test_heartbeat_health_pause_revoke(self):
+        h = self.r.runner_heartbeat(self.runner, "online", "watcher verified")
+        self.assertEqual(h["health"], "online")
+        self.assertEqual(self.r.runner_heartbeat(self.runner, "degraded")["health"], "degraded")
+        self.r.runner_set_paused(self.kelvin, self.runner_id, True)
+        h = self.r.runner_heartbeat(self.runner, "online")  # heartbeat still allowed
+        self.assertEqual(h["health"], "paused"); self.assertTrue(h["paused"])
+        t = self.r.create_task(self.kelvin, "ops", "Paused work", repo="KevoRoom")
+        with self.assertRaises(PermissionError):
+            self.r.runner_claim(self.runner, t["task_id"])
+        self.r.runner_set_paused(self.kelvin, self.runner_id, False)
+        self.r.runner_claim(self.runner, t["task_id"])
+        self.r.runner_revoke(self.kelvin, self.runner_id)
+        with self.assertRaises(PermissionError):
+            self.r.auth(self.runner_token)
+        task = [x for x in self.r.list_tasks(self.kelvin, "ops")][0]
+        self.assertEqual(task["status"], "Queued"); self.assertIsNone(task["owner_id"])
+        self.assertEqual(self.r.runner_list(self.kelvin)[0]["health"], "revoked")
+
+    def test_claim_manifest_repo_allowlist_and_run_lifecycle(self):
+        bad = self.r.create_task(self.kelvin, "ops", "Other repo", repo="AnF")
+        with self.assertRaises(PermissionError):
+            self.r.runner_claim(self.runner, bad["task_id"])
+        t = self.r.create_task(self.kelvin, "ops", "Fix the thing!", repo="KevoRoom")
+        claim = self.r.runner_claim(self.runner, t["task_id"])
+        m = claim["manifest"]
+        self.assertTrue(m["branch"].startswith("kevo/")); self.assertFalse(m["shell"])
+        self.assertFalse(m["network"]); self.assertIn("git_status", m["command_profiles"])
+        with self.assertRaises(PermissionError):  # profile not allowlisted for runner
+            self.r.runner_start_run(self.runner, t["task_id"], "node_test")
+        run = self.r.runner_start_run(self.runner, t["task_id"], "git_status")
+        with self.assertRaises(PermissionError):  # one active run per runner
+            self.r.runner_start_run(self.runner, t["task_id"], "git_status")
+        hb = self.r.runner_run_heartbeat(self.runner, run["run_id"])
+        self.assertFalse(hb["abort_requested"])
+        self.r.runner_set_paused(self.kelvin, self.runner_id, True)
+        hb = self.r.runner_run_heartbeat(self.runner, run["run_id"])
+        self.assertTrue(hb["abort_requested"])  # pause reaches the active run
+        done = self.r.runner_finish_run(self.runner, run["run_id"], "aborted", -1, "paused")
+        self.assertEqual(done["status"], "aborted")
+        with self.assertRaises(ValueError):  # finished runs are immutable
+            self.r.runner_finish_run(self.runner, run["run_id"], "completed", 0)
+        actions = [a["action"] for a in self.r.audit_log(self.kelvin)]
+        for expected in ("runner_register", "runner_claim", "runner_run_start",
+                         "runner_pause", "runner_run_finish"):
+            self.assertIn(expected, actions)
+
+    def test_file_locks_conflict_overlap_and_release(self):
+        t1 = self.r.create_task(self.kelvin, "ops", "One", repo="KevoRoom")
+        t2 = self.r.create_task(self.kelvin, "ops", "Two", repo="KevoRoom")
+        self.r.runner_claim(self.runner, t1["task_id"])
+        self.r.runner_claim(self.runner2, t2["task_id"])
+        self.r.runner_acquire_locks(self.runner, t1["task_id"], ["kevoroom/core.py"])
+        with self.assertRaises(PermissionError):  # same file, other claim
+            self.r.runner_acquire_locks(self.runner2, t2["task_id"], ["kevoroom/core.py"])
+        with self.assertRaises(PermissionError):  # parent dir overlaps child lock
+            self.r.runner_acquire_locks(self.runner2, t2["task_id"], ["kevoroom"])
+        self.r.runner_acquire_locks(self.runner2, t2["task_id"], ["tests/test_runner.py"])
+        for bad_path in ("../escape.py", "/abs.py", ".git/config", "C:/win.py"):
+            with self.assertRaises(ValueError):
+                self.r.runner_acquire_locks(self.runner, t1["task_id"], [bad_path])
+        self.r.runner_release_locks(self.runner, t1["task_id"])
+        self.assertTrue(self.r.runner_acquire_locks(
+            self.runner2, t2["task_id"], ["kevoroom/core.py"])["ok"])
+
+    def test_dispatch_dashboard_export(self):
+        self.assertIn("runner_claim", TOOLS)
+        out = dispatch(self.r, self.runner_token, "runner_heartbeat",
+                       {"transport_status": "online"})
+        self.assertEqual(out["health"], "online")
+        dash = self.r.dashboard(self.kelvin)
+        self.assertEqual(dash["runners"]["counts"].get("online"), 1)
+        exp = self.r.export(self.kelvin)
+        self.assertEqual(len(exp["runners"]), 2); self.assertIn("runner_runs", exp)
+        self.assertNotIn("token", json.dumps(exp["runners"]).lower().replace("token_hash", ""))
+
+class RunnerLocal(unittest.TestCase):
+    def _git_repo(self, root):
+        repo = Path(root) / "repo"; repo.mkdir()
+        env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
+               "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+        subprocess.run(["git", "init", "-q", "-b", "main"], cwd=repo, env=env, check=True)
+        (repo / "tests").mkdir(); (repo / "tests" / "test_ok.py").write_text(
+            "import unittest\nclass T(unittest.TestCase):\n def test_ok(self): self.assertTrue(True)\n")
+        (repo / "README.md").write_text("x\n")
+        subprocess.run(["git", "add", "-A"], cwd=repo, env=env, check=True)
+        subprocess.run(["git", "commit", "-qm", "init"], cwd=repo, env=env, check=True)
+        return repo
+
+    def test_worktree_executor_state_and_audit(self):
+        with tempfile.TemporaryDirectory() as td:
+            repo = self._git_repo(td)
+            wm = WorktreeManager(repo, Path(td) / "worktrees")
+            made = wm.create("abcdef123456", "Fix Thing")
+            self.assertTrue(Path(made["path"]).is_dir())
+            self.assertTrue(made["branch"].startswith("kevo/abcdef12-"))
+            with self.assertRaises(PermissionError):  # no reuse of a live worktree
+                wm.create("abcdef123456", "Fix Thing")
+            state = RunnerState(Path(td) / "state.json")
+            ex = SandboxExecutor(made["path"], Path(td) / "audit.jsonl", state)
+            out = ex.run("python_unittest")
+            self.assertEqual(out["exit_code"], 0); self.assertFalse(out["shell"])
+            with self.assertRaises(PermissionError):  # arbitrary command refused
+                ex.run("rm_rf")
+            state.set_paused(True)
+            with self.assertRaises(PermissionError):
+                ex.run("git_status")
+            state.set_paused(False); state.revoke()
+            with self.assertRaises(PermissionError):
+                ex.run("git_status")
+            audit = Path(td, "audit.jsonl").read_text()
+            self.assertIn("python_unittest", audit); self.assertNotIn("test_ok", audit)
+            self.assertTrue(wm.remove(made["worktree"], force=True)["ok"])
+            with self.assertRaises(PermissionError):
+                wm.remove("../repo", force=True)
+
+    def test_local_file_lock_expiry_and_token(self):
+        with tempfile.TemporaryDirectory() as td:
+            a = LocalFileLock(td, "KevoRoom", "kevoroom/core.py", "a", "t1")
+            a.acquire()
+            b = LocalFileLock(td, "KevoRoom", "kevoroom/core.py", "b", "t2")
+            with self.assertRaises(PermissionError):
+                b.acquire()
+            self.assertFalse(b.release())  # cannot release another owner's lock
+            a.release(); b.acquire(); b.release()
+            stale = LocalFileLock(td, "KevoRoom", "x.py", "a", "t1", ttl_seconds=-1)
+            stale.acquire()
+            fresh = LocalFileLock(td, "KevoRoom", "x.py", "b", "t2")
+            fresh.acquire(); fresh.release()  # expired lock stealable
+
+    def test_transports_and_client_rules(self):
+        with self.assertRaises(ValueError):
+            PinggyFallbackTransport("example.invalid", 443, "")
+        p = PinggyFallbackTransport("127.0.0.1", 1, FP)
+        self.assertEqual(p.health(timeout=1)["status"], "offline")
+        self.assertNotIn("127.0.0.1", json.dumps(p.describe()))  # address never persisted
+        s = StableRelayTransport()
+        self.assertEqual(s.health()["status"], "offline")
+        self.assertIn("UNVERIFIED", s.health()["detail"])
+        with self.assertRaises(ValueError):  # no cleartext token to a network host
+            RoomClient("http://example.com:8765", "tok")
+        self.assertTrue(RoomClient("http://127.0.0.1:8765", "tok"))
+        with self.assertRaises(ValueError):
+            RoomClient("https://room.example.com", "")
+
+if __name__ == "__main__":
+    unittest.main()
