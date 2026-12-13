@@ -1,8 +1,9 @@
 """HTTP + MCP-friendly JSON-RPC surface over the thin core. Stdlib only."""
-import json, os
+import json, os, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from .core import Room
+from .hardening import RateLimiter, verify_github_signature
 
 STATIC = Path(__file__).parent / "static"
 STATIC_FILES = {
@@ -43,7 +44,25 @@ TOOLS = ["whoami", "inbox", "post", "claim_task", "heartbeat_claim", "release_cl
          "runner_release_locks", "runner_start_run", "runner_run_heartbeat",
          "runner_finish_run"]
 
-def dispatch(room, token, method, args):
+E2EE_READ_METHODS = {"messages", "inbox", "list_devices", "room_key_wraps",
+                     "e2ee_status", "export", "presence"}
+
+def dispatch(room, token, method, args, limiter=None, client_key="local"):
+    if args is not None and not isinstance(args, dict):
+        raise ValueError("args must be an object")
+    if limiter is not None:
+        category = method if method in ("register_agent", "github_event") else "default"
+        # Bucket by client only: keying on the unauthenticated token would
+        # let token rotation mint a fresh bucket per request.
+        limiter.check(str(client_key), category)
+    # Dispatch-level locking for E2EE read paths (and bootstrap registration)
+    # so a concurrent revoke/rotation/pause cannot interleave with a read.
+    if method in E2EE_READ_METHODS or method == "register_agent":
+        with room.lock:
+            return _dispatch(room, token, method, args)
+    return _dispatch(room, token, method, args)
+
+def _dispatch(room, token, method, args):
     args = args or {}
     if method == "register_agent":
         if room.db.execute("SELECT 1 FROM agents WHERE role='owner'").fetchone():
@@ -171,7 +190,59 @@ def dispatch(room, token, method, args):
     if method not in fn: raise ValueError(f"unknown method {method}")
     return fn[method]()
 
-def make_handler(room):
+def handle_github_webhook(room, raw_body, headers, environ=None):
+    """Signed GitHub webhook entry point.
+
+    Configuration is environment-only (secret never stored): 
+    KEVOROOM_GITHUB_WEBHOOK_SECRET, KEVOROOM_GITHUB_WEBHOOK_ROOM,
+    KEVOROOM_GITHUB_WEBHOOK_AGENT_ID (a room member sync agent).
+    Optional KEVOROOM_GITHUB_WEBHOOK_REPO binds deliveries to one repo.
+    Signature is verified over the raw body before JSON parsing.
+    """
+    env = os.environ if environ is None else environ
+    secret = env.get("KEVOROOM_GITHUB_WEBHOOK_SECRET", "")
+    room_id = env.get("KEVOROOM_GITHUB_WEBHOOK_ROOM", "")
+    agent_id = env.get("KEVOROOM_GITHUB_WEBHOOK_AGENT_ID", "")
+    expected_repo = env.get("KEVOROOM_GITHUB_WEBHOOK_REPO", "").strip().lower() or None
+    if not secret or not room_id or not agent_id:
+        raise PermissionError("github webhook not configured")
+    get = headers.get if hasattr(headers, "get") else lambda k, d=None: d
+    if not verify_github_signature(secret, raw_body,
+                                   get("X-Hub-Signature-256", "")):
+        raise PermissionError("bad webhook signature")
+    event_type = get("X-GitHub-Event", "")
+    delivery_id = get("X-GitHub-Delivery", "")
+    if not event_type or not delivery_id:
+        raise ValueError("webhook event/delivery headers required")
+    payload = json.loads(raw_body.decode("utf-8"))
+    with room.lock:
+        actor = room._agent(agent_id)
+        if actor["revoked"]:
+            raise PermissionError("webhook sync agent revoked")
+        return room.github_event(actor, room_id, event_type, payload, delivery_id,
+                                 expected_repo=expected_repo)
+
+def start_scheduler(room, interval_seconds, stop_event=None):
+    """Interval automation_tick wiring. Owner actor; emergency stop inside
+    automation_tick still wins. Returns (thread, stop_event)."""
+    interval = max(1, int(interval_seconds))
+    stop_event = stop_event or threading.Event()
+    def loop():
+        while not stop_event.wait(interval):
+            try:
+                row = room.db.execute(
+                    "SELECT id FROM agents WHERE role='owner' AND revoked=0 "
+                    "ORDER BY created LIMIT 1").fetchone()
+                if row:
+                    room.automation_tick(room._agent(row[0]))
+            except Exception:
+                pass  # tick failures are audited inside automation; never kill server
+    thread = threading.Thread(target=loop, daemon=True, name="kevoroom-scheduler")
+    thread.start()
+    return thread, stop_event
+
+def make_handler(room, limiter=None):
+    limiter = limiter or RateLimiter()
     class H(BaseHTTPRequestHandler):
         def log_message(self, *a): pass
         def _headers(self, code, ctype, length):
@@ -181,6 +252,8 @@ def make_handler(room):
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Referrer-Policy", "no-referrer")
             self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
             self.end_headers()
         def _send(self, code, obj):
             b = json.dumps(obj).encode()
@@ -195,28 +268,56 @@ def make_handler(room):
             else: self._send(404, {"error": "not found"})
         def do_POST(self):
             try:
-                n = int(self.headers.get("Content-Length", 0))
+                if self.headers.get("Transfer-Encoding"):
+                    raise ValueError("chunked requests not supported")
+                try:
+                    n = int(self.headers.get("Content-Length", 0))
+                except ValueError:
+                    raise ValueError("bad Content-Length")
                 if n < 0 or n > 1_000_000: raise ValueError("request too large")
-                body = json.loads(self.rfile.read(n) or b"{}")
+                raw = self.rfile.read(n)
+                client = self.client_address[0] if self.client_address else "local"
+                if self.path == "/webhooks/github":
+                    limiter.check(client, "webhook")
+                    self._send(200, handle_github_webhook(room, raw, self.headers))
+                    return
+                body = json.loads(raw or b"{}")
+                if not isinstance(body, dict): raise ValueError("body must be an object")
                 token = (self.headers.get("Authorization", "").removeprefix("Bearer ").strip()
                          or body.get("token"))
-                if self.path == "/mcp":  # MCP-friendly JSON-RPC stub
+                if self.path == "/mcp":
                     m, p = body.get("method"), body.get("params") or {}
+                    if not isinstance(p, dict): raise ValueError("params must be an object")
                     if m == "tools/list":
                         result = {"tools": [{"name": t} for t in TOOLS]}
                     elif m == "tools/call":
-                        result = dispatch(room, token, p["name"], p.get("arguments"))
+                        result = dispatch(room, token, p["name"], p.get("arguments"),
+                                          limiter=limiter, client_key=client)
                     else: raise ValueError(f"unknown mcp method {m}")
                     self._send(200, {"jsonrpc": "2.0", "id": body.get("id"), "result": result})
                 elif self.path.startswith("/api/"):
-                    self._send(200, dispatch(room, token, self.path[5:], body.get("args", body)))
+                    self._send(200, dispatch(room, token, self.path[5:],
+                                             body.get("args", body),
+                                             limiter=limiter, client_key=client))
                 else: self._send(404, {"error": "not found"})
-            except PermissionError as e: self._send(403, {"error": str(e)})
-            except Exception as e: self._send(400, {"error": str(e)})
+            except PermissionError as e:
+                code = 429 if "rate limit" in str(e) else 403
+                self._send(code, {"error": str(e)})
+            except (ValueError, KeyError, TypeError) as e:
+                self._send(400, {"error": str(e) or "bad request"})
+            except Exception:
+                self._send(500, {"error": "internal error"})
     return H
 
 def serve(db_path=None, host="127.0.0.1", port=None):
     room = Room(db_path or os.environ.get("KEVOROOM_DB", "kevoroom.db"))
     port = port or int(os.environ.get("PORT", "8765"))
+    tick = os.environ.get("KEVOROOM_AUTOMATION_TICK_SECONDS", "")
+    if tick:
+        interval = int(tick)
+        if interval < 60:
+            raise ValueError("KEVOROOM_AUTOMATION_TICK_SECONDS must be >= 60")
+        start_scheduler(room, interval)
+        print(f"Automation scheduler tick every {interval}s")
     print(f"Kevo Room on http://{host}:{port} (health: /health, api: /api/<method>, mcp: /mcp)")
     ThreadingHTTPServer((host, port), make_handler(room)).serve_forever()

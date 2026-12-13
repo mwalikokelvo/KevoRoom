@@ -13,10 +13,10 @@ class RunnerServer(unittest.TestCase):
         self.r = Room(":memory:")
         k = self.r.register_agent("kelvin", "owner")
         self.kelvin = self.r.auth(k["token"]); self.owner_token = k["token"]
-        a = self.r.register_agent("laptop-runner", "runner")
+        a = self.r.register_agent("laptop-runner", "runner", ["claim"])
         self.runner = self.r.auth(a["token"]); self.runner_id = a["agent_id"]
         self.runner_token = a["token"]
-        b = self.r.register_agent("laptop-runner-2", "runner")
+        b = self.r.register_agent("laptop-runner-2", "runner", ["claim"])
         self.runner2 = self.r.auth(b["token"]); self.runner2_id = b["agent_id"]
         self.r.create_room(self.kelvin, "ops")
         self.r.add_member(self.kelvin, "ops", self.runner_id)
@@ -215,9 +215,9 @@ class RunnerReviewFixes(unittest.TestCase):
     def setUp(self):
         self.r = Room(":memory:")
         k = self.r.register_agent("kelvin", "owner"); self.kelvin = self.r.auth(k["token"])
-        a = self.r.register_agent("runner", "runner")
+        a = self.r.register_agent("runner", "runner", ["claim"])
         self.runner = self.r.auth(a["token"]); self.runner_id = a["agent_id"]
-        b = self.r.register_agent("runner2", "runner")
+        b = self.r.register_agent("runner2", "runner", ["claim"])
         self.runner2 = self.r.auth(b["token"]); self.runner2_id = b["agent_id"]
         self.r.create_room(self.kelvin, "ops")
         self.r.add_member(self.kelvin, "ops", self.runner_id)
@@ -282,7 +282,7 @@ class RunnerBlockerFixes(unittest.TestCase):
     def setUp(self):
         self.r = Room(":memory:")
         k = self.r.register_agent("kelvin", "owner"); self.kelvin = self.r.auth(k["token"])
-        a = self.r.register_agent("runner", "runner")
+        a = self.r.register_agent("runner", "runner", ["claim"])
         self.runner = self.r.auth(a["token"]); self.runner_id = a["agent_id"]
         self.r.create_room(self.kelvin, "ops")
         self.r.add_member(self.kelvin, "ops", self.runner_id)

@@ -1,12 +1,12 @@
 # Automation recipes + visual builder
 
 Owner-only. Recipes are evaluated by scanning room state on
-`automation_tick` (PWA button, API, or MCP tool). `pr_merged` keys off
+`automation_tick` (PWA button, API, MCP tool, or the built-in scheduler
+thread via `KEVOROOM_AUTOMATION_TICK_SECONDS>=60`). `pr_merged` keys off
 structured GitHub-sync provenance (the merged flag set from a validated
-payload), never evidence free text. Webhook signature verification is still
-UNVERIFIED, so whoever can ingest GitHub events is a trust boundary.
-A scheduler calling tick on an interval is deployment wiring, UNVERIFIED
-until a host is chosen. Enabling a recipe fires on matching historical
+payload), never evidence free text. Signed webhooks are verified at
+`POST /webhooks/github` (see HARDENING.md); live delivery and a real
+host running the scheduler are UNVERIFIED until deployment + soak. Enabling a recipe fires on matching historical
 events (rate-limit permitting) — dry-run first to see exactly what would
 fire.
 
