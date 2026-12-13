@@ -158,6 +158,13 @@ Template for every new task/PR:
   digest from room state, contract tests. Live joins UNVERIFIED.
 
 ## Queued (full-in, phased)
+- YouTube music + Telegram storage (Kelvin Dec 13; study
+  YOUTUBE_TELEGRAM.md): YouTube ripping rejected (ToS/no piracy);
+  queue AnF visible embed lane, CC/owned files into Navidrome.
+  Telegram verdict: encrypted backup copy only (private channel,
+  ≤2 GB free, encrypt before upload, manifest + restore drill);
+  primary streaming rejected (no Navidrome backend, cloud chats
+  not E2EE, account-loss risk). Gate in study file.
 - Local dictation (Kelvin video Dec 13; free local Mac dictation vs
   $15–20/mo cloud uploads; ideas only, original): hold-to-talk in AnF,
   on-device STT, filler cleanup, type into focused app, offline.
