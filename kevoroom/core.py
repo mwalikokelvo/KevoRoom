@@ -252,13 +252,9 @@ class Room:
             if room["created_by"] != actor["id"] or not mine \
                     or mine["status"] == "banned":
                 raise PermissionError("owner or current-member room creator only")
-            from .public_rooms import (_ensure, owner_join_rejected,
-                                       owner_sanction_block)
+            from .public_rooms import _ensure, standing_sanction
             _ensure(self)
-            if owner_join_rejected(self, room, agent_id):
-                raise PermissionError(
-                    "the owner rejected this applicant; only the owner can add them")
-            block = owner_sanction_block(self, room, agent_id)
+            block = standing_sanction(self, room, agent_id)
             if block:
                 raise PermissionError(block)
             existing = membership(self, room["id"], agent_id)
@@ -270,6 +266,8 @@ class Room:
                 and actor["role"] == "owner" and cur.rowcount == 1:
             from .public_rooms import _ensure, _record, owner_sanction_block
             _ensure(self)
+            _record(self, room, actor["id"], "join_approved", target=agent_id,
+                    reason="owner add_member (private)")
             if owner_sanction_block(self, room, agent_id):
                 _record(self, room, actor["id"], "unban", target=agent_id,
                         reason="owner re-admission")

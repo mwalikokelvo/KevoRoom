@@ -252,6 +252,36 @@ def owner_sanction_block(room, rm, agent_id):
         return "the owner muted this member; only the owner can re-admit them"
     return None
 
+def standing_sanction(room, rm, agent_id):
+    """Any standing ban / unexpired mute / join rejection, whoever set it.
+    Plain creators must not launder moderator sanctions via a private
+    interlude; moderators re-admitting in public is by design."""
+    def latest(actions):
+        q = ",".join("?" * len(actions))
+        row = room.db.execute(
+            f"SELECT action,category FROM moderation_actions WHERE room_id=? "
+            f"AND target_agent_id=? AND action IN ({q}) "
+            f"ORDER BY rowid DESC LIMIT 1",
+            (rm["id"], agent_id, *actions)).fetchone()
+        return row
+    row = latest(("ban", "unban", "appeal_upheld", "sanction_tombstone"))
+    if row and (row[0] == "ban" or
+                (row[0] in ("appeal_upheld", "sanction_tombstone")
+                 and row[1] in ("ban", "banned"))):
+        return "member is banned; re-admission is a moderator/owner decision"
+    row = latest(("mute", "unmute"))
+    if row and row[0] == "mute":
+        try:
+            until = int(row[1])
+        except (TypeError, ValueError):
+            until = _now() + 1
+        if until > _now():
+            return "member is muted; re-admission is a moderator/owner decision"
+    row = latest(("join_rejected", "join_approved"))
+    if row and row[0] == "join_rejected":
+        return "applicant was rejected; re-admission is a moderator/owner decision"
+    return None
+
 def _record(room, rm, actor_id, action, message_id=None, target=None,
             category=None, reason=""):
     aid = _id()
@@ -918,7 +948,7 @@ def review_appeal(room, actor, appeal_id, uphold=True, note=""):
         lifted = room.db.execute(
             "SELECT 1 FROM moderation_actions ac JOIN agents a ON a.id=ac.actor_id "
             "WHERE ac.rowid>? AND ac.room_id=? AND a.role='owner' AND "
-            "ac.action IN ('unmute','unban','restore','appeal_overturned') AND "
+            "ac.action IN ('unmute','unban','restore','appeal_overturned','join_approved') AND "
             "((ac.message_id IS NOT NULL AND ac.message_id=?) OR "
             " (ac.target_agent_id IS NOT NULL AND ac.target_agent_id=? "
             "  AND ac.message_id IS NULL))",
