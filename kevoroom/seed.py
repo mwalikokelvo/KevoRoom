@@ -37,7 +37,7 @@ def _pre_validate(data):
         if _norm(name) in seen:
             raise ValueError(f"duplicate capability in seed: {name}")
         seen.add(_norm(name))
-        status = e.get("status", "learned")
+        status = _str(e.get("status", "learned"), "status")
         _validate(status, e.get("allocation"), e.get("evidence", ""))
         reuse = _str_list(e.get("reuse_candidates"), "reuse_candidates")
         texts = [name, reuse]
@@ -98,8 +98,9 @@ def main(argv=None):
     args = parser.parse_args(argv)
     from .core import Room
     room = Room(args.db)
-    actor = room.auth(Path(args.token_file).read_text().strip())
-    data = json.loads(Path(args.seed).read_text())
+    actor = room.auth(Path(args.token_file).read_text(
+        encoding="utf-8").strip())
+    data = json.loads(Path(args.seed).read_text(encoding="utf-8"))
     print(json.dumps(seed_registry(room, actor, data), indent=2))
     return 0
 

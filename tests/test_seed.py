@@ -61,6 +61,26 @@ class SeedTest(unittest.TestCase):
         self.assertEqual(self.room.registry_list(self.kelvin)["total"], 0)
         self.assertEqual(len(self.room.list_rules(self.kelvin)["rules"]), 0)
 
+    def test_cli_reads_utf8_seed_and_token_file(self):
+        import io, tempfile
+        from contextlib import redirect_stdout
+        from kevoroom.seed import main
+        with tempfile.TemporaryDirectory() as tmp:
+            db = str(Path(tmp) / "room.db")
+            room = Room(db)
+            owner = room.register_agent("kelvin", "owner")
+            token_file = Path(tmp) / "owner-token.txt"
+            token_file.write_text(owner["token"] + "\n", encoding="utf-8")
+            out = io.StringIO()
+            with redirect_stdout(out):
+                rc = main([str(SEED), "--db", db,
+                           "--token-file", str(token_file)])
+            self.assertEqual(rc, 0)
+            self.assertNotIn(owner["token"], out.getvalue())
+            summary = json.loads(out.getvalue())
+            self.assertEqual(summary["total"], len(load()["capabilities"]))
+            self.assertEqual(summary["duplicates"], [])
+
     def test_seed_is_owner_only(self):
         bot = self.room.register_agent("codex", "builder", ["read"])
         with self.assertRaises(PermissionError):
