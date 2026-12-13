@@ -11,6 +11,7 @@ let loading = false;
 let activeAsk = "";
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 function scrollToId(id) {
+  if (window.showGroupFor) window.showGroupFor(id);
   document.getElementById(id).scrollIntoView({behavior: reducedMotion.matches ? "auto" : "smooth"});
 }
 
@@ -364,6 +365,7 @@ function setInterface(name) {
   if (name === "orbit") name = "planets";
   if (!names.includes(name)) name = "planets";
   document.body.dataset.interface = name;
+  if (window.showGroup) window.showGroup("overview");
   document.querySelectorAll("[data-interface]").forEach((b) =>
     b.setAttribute("aria-pressed", String(b.dataset.interface === name)));
   const show = {
@@ -1280,8 +1282,10 @@ $("assist-create").addEventListener("click", async () => {
     document.querySelectorAll(".rail button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.group===group)));
     try{localStorage.setItem("kevoroom-ui-group",group);}catch(e){}
   }
-  document.querySelectorAll(".rail button").forEach(b=>b.addEventListener("click",()=>{show(b.dataset.group);window.scrollTo({top:0,behavior:"smooth"});}));
+  window.showGroup=show;
+  window.showGroupFor=(id)=>{const g=owner[id]; if(g) show(g);};
+  document.querySelectorAll(".rail button").forEach(b=>b.addEventListener("click",()=>{show(b.dataset.group);window.scrollTo({top:0,behavior:reducedMotion.matches?"auto":"smooth"});}));
   let start="overview"; try{start=localStorage.getItem("kevoroom-ui-group")||"overview";}catch(e){}
-  if(!groups[start]) start="overview";
+  if(!groups[start] || !localStorage.getItem(tokenKey)) start="overview";
   show(start);
 })();

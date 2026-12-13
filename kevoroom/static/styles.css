@@ -224,4 +224,4 @@ body.contrast .rail{background:#000}
   section{padding:var(--space-3)}
   .top-actions{flex-wrap:wrap;justify-content:flex-end}
 }
-@media (max-width:640px){.top-actions button:not(#refresh){display:none}.rail button{flex:0 0 auto;padding-inline:1rem}}
+@media (max-width:640px){.top-actions{flex-wrap:wrap}.top-actions button{font-size:.78rem;padding:.35rem .45rem}.rail button{flex:0 0 auto;padding-inline:1rem}}
