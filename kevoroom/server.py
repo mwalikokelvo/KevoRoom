@@ -427,7 +427,20 @@ def make_handler(room, limiter=None):
                 self._send(500, {"error": "internal error"})
     return H
 
+LOOPBACK_HOSTS = {"127.0.0.1", "localhost"}
+
+def check_bind_host(host):
+    """Loopback only. Remote access goes through an HTTPS tunnel/proxy
+    forwarding to localhost (README/HARDENING); a wildcard or LAN bind
+    would expose the plain-HTTP API and webhook to the network."""
+    if host not in LOOPBACK_HOSTS:
+        raise ValueError(
+            f"non-loopback bind refused: {host!r}; serve on 127.0.0.1 "
+            "or localhost only (HTTPS tunnel/proxy for remote access)")
+    return host
+
 def serve(db_path=None, host="127.0.0.1", port=None):
+    check_bind_host(host)
     room = Room(db_path or os.environ.get("KEVOROOM_DB", "kevoroom.db"))
     port = port or int(os.environ.get("PORT", "8765"))
     tick = os.environ.get("KEVOROOM_AUTOMATION_TICK_SECONDS", "")
