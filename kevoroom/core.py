@@ -1391,6 +1391,7 @@ class Room:
         from .work import _ensure as _ensure_work; _ensure_work(self)
         from .gitread import _ensure as _ensure_git; _ensure_git(self)
         from .gate import _ensure as _ensure_gate; _ensure_gate(self)
+        from .registry import _ensure as _ensure_registry; _ensure_registry(self)
         out = {}
         for table in ("rooms", "members", "messages", "tasks", "decisions", "audit", "adapters",
                       "devices", "room_key_wraps",
@@ -1402,7 +1403,8 @@ class Room:
                       "runners", "runner_runs", "runner_file_locks", "saved_views",
                       "conversations", "conv_participants", "conv_messages",
                       "conv_reads", "runs", "routines", "notifications",
-                      "git_repos", "board_marks", "git_proposals", "assist_requests"):
+                      "git_repos", "board_marks", "git_proposals", "assist_requests",
+                      "capabilities", "correction_rules"):
             out[table] = [dict(r) for r in self.db.execute(f"SELECT * FROM {table}")]
         out["agents"] = [dict(r) for r in self.db.execute(
             "SELECT id,name,role,kind,capabilities,paused,revoked,last_heartbeat,created FROM agents")]
@@ -1415,6 +1417,36 @@ class Room:
         if actor is not None: self._require_owner(actor)
         return [dict(r) for r in self.db.execute(
             "SELECT a.name, COUNT(au.id) AS actions FROM agents a LEFT JOIN audit au ON au.agent_id=a.id GROUP BY a.id")]
+
+    # -- capability registry + harvest loop (see registry.py) -------------
+    def registry_add(self, actor, capability, source="", status="learned",
+                     evidence="", allocation=None, reuse_candidates=None,
+                     next_action="", owner=""):
+        from .registry import registry_add
+        with self.lock:
+            return registry_add(self, actor, capability, source, status, evidence,
+                                allocation, reuse_candidates, next_action, owner)
+    def registry_list(self, actor, status=None, app=None, query=""):
+        from .registry import registry_list
+        with self.lock: return registry_list(self, actor, status, app, query)
+    def registry_update(self, actor, capability, status=None, evidence=None,
+                        allocation=None, next_action=None, owner=None):
+        from .registry import registry_update
+        with self.lock:
+            return registry_update(self, actor, capability, status, evidence,
+                                   allocation, next_action, owner)
+    def harvest_check(self, actor, source, candidates):
+        from .registry import harvest_check
+        with self.lock: return harvest_check(self, actor, source, candidates)
+    def registry_audit(self, actor, stale_days=7):
+        from .registry import registry_audit
+        with self.lock: return registry_audit(self, actor, stale_days)
+    def add_rule(self, actor, rule, source=""):
+        from .registry import add_rule
+        with self.lock: return add_rule(self, actor, rule, source)
+    def list_rules(self, actor):
+        from .registry import list_rules
+        with self.lock: return list_rules(self, actor)
 
     # -- extension-point validators (interfaces only, no bloat) ----------------
     @staticmethod

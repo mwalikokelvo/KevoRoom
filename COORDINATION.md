@@ -7,6 +7,16 @@ change that fully solves it. Ad-free, no premium upsell, never commit secrets,
 no spending, private/sideloaded only unless Kelvin decides otherwise.
 
 ## Done recently
+- Capability registry + harvest loop (Kelvin Dec 12): registry of
+  learned/queued/built/proven/failed/rejected capabilities with source,
+  evidence (mandatory for proven/failed/rejected, UNVERIFIED marked),
+  smart allocation (AnF/AnFBooks/AnFSpanish/KevoRoom/shared),
+  reuse candidates, next action, owner; harvest_check after every
+  study/PR (per-app verdict or reject with evidence, duplicates
+  flagged); weekly registry_audit (stranded/stale/duplicates/failures);
+  corrections-as-rules. See REGISTRY.md. Workspace seed:
+  ~/workspace/capability-registry/ (34 capabilities, 5 rules).
+  Weekly audit cadence + PWA registry view UNVERIFIED/queued.
 - v2 Phase C — the Gate: merge queue (green checks + independent
   review + evidence link, then Kelvin approval, serialised one-at-a-time
   execution, never force / never main direct / never-merge blocked),
