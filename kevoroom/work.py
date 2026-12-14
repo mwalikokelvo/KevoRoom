@@ -103,7 +103,7 @@ def _latest_run(room, conv_id):
     return dict(r) if r else None
 
 def _urgency(room, conv, run, unread):
-    """(rank, label, next_action); lower rank = needs Kelvin sooner."""
+    """(rank, label, next_action); lower rank = needs the user sooner."""
     if conv.get("decision_id"):
         d = room.db.execute("SELECT outcome FROM decisions WHERE id=?",
                             (conv["decision_id"],)).fetchone()
@@ -115,7 +115,7 @@ def _urgency(room, conv, run, unread):
                             (conv["task_id"],)).fetchone()
         task = r[0] if r else None
     if task == "Needs Kelvin":
-        return 0, "needs-kelvin", "Task is waiting on Kelvin"
+        return 0, "needs-kelvin", "Task is waiting on the user"
     if task == "Blocked" or (run and run["status"] in ("blocked", "failed")):
         return 1, "blocked", "Unblock or reassign"
     if task == "In review":
@@ -356,7 +356,7 @@ def update_run(room, actor, run_id, status=None, current_step=None):
     conv = _conv(room, run["conv_id"])
     _require_conv(room, actor, conv, write=True)
     if run["agent_id"] != actor["id"] and room._agent(actor["id"])["role"] != "owner":
-        raise PermissionError("only the run owner or Kelvin updates a run")
+        raise PermissionError("only the run owner or the user updates a run")
     status = status or run["status"]
     if status not in RUN_STATUSES:
         raise ValueError("run status must be working|waiting|blocked|done|failed")
@@ -480,10 +480,10 @@ def run_routine(room, actor, routine_id):
         "outcome": f"Routine {r['name']}: {r['title']}",
         "check": "Task completes with evidence or UNVERIFIED, then "
                  "independent verify before Done",
-        "research": [f"routine {r['name']!r} created by Kelvin in "
+        "research": [f"routine {r['name']!r} created by the user in "
                      f"room {rm['name']!r}"],
         "interview": {"status": "clear",
-                      "note": "Kelvin created this routine himself"},
+                      "note": "The user created this routine"},
         "examples": [f"previous runs of routine {r['name']!r}"]})
     conv = create_conversation(
         room, owner, rm["id"], f"Routine: {r['name']}",
@@ -690,7 +690,7 @@ def ask_command(room, actor, command, confirm=False, gate=None):
         room.db.commit()
         if cur.rowcount != 1:
             raise ValueError("task state changed; not assigned")
-        notify(room, agent["id"], "assigned", "Task assigned by Kelvin",
+        notify(room, agent["id"], "assigned", "Task assigned by the user",
                t["title"], t["id"])
         room._audit(owner["id"], "ask_assign", f"{t['title']}:{agent['name']}")
         return {"action": "assign", "done": True, "task_id": t["id"],
@@ -704,7 +704,7 @@ def ask_command(room, actor, command, confirm=False, gate=None):
         if not confirm:
             return {"action": "nudge", "needs_confirm": True,
                     "preview": f"Nudge {agent['name']} (seen on next check-in)"}
-        notify(room, agent["id"], "nudge", "Kelvin nudged you",
+        notify(room, agent["id"], "nudge", "The user nudged you",
                "Please check in with Kevo Room.", "")
         room._audit(owner["id"], "ask_nudge", agent["name"])
         return {"action": "nudge", "done": True,

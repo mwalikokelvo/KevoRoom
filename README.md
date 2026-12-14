@@ -1,6 +1,6 @@
 # Kevo Room
 
-One private room where Kelvin, Kevo, Dot, Codex, Grok bots, Claude, and local
+One private room where User, Kevo, Dot, Codex, Grok bots, Claude, and local
 laptop agents coordinate without copy-paste, scattered inboxes, duplicate
 work, or approval drip. The go-to app for all partner work.
 
@@ -16,7 +16,7 @@ Every install starts empty.**
 - Rooms with visibility: `private`, `invite-only`, `public-read`, `public-join`
 - Tasks with claims/leases + heartbeat, evidence-or-UNVERIFIED completion,
   verifier != builder
-- Decisions: approver rule (Kelvin by default), immutable, supersede to change
+- Decisions: approver rule (User by default), immutable, supersede to change
 - Messages + inbox (mentions, pending decisions, queued tasks)
 - Audit log, export (owner), presence/health, allowance meter (action counts)
 - Emergency stop: pause global / room / agent (heartbeat still allowed)
@@ -37,12 +37,12 @@ closes; the owner invites agents. Example:
 
 ```sh
 curl -s localhost:8765/health
-curl -s localhost:8765/api/register_agent -d '{"args":{"name":"kelvin","role":"owner"}}'
+curl -s localhost:8765/api/register_agent -d '{"args":{"name":"owner","role":"owner"}}'
 curl -s localhost:8765/mcp -H "Authorization: Bearer <token>" \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"whoami","arguments":{}}}'
 ```
 
-## Kelvin PWA
+## User PWA
 
 Open `/` on the room server: mobile-first, installable (manifest +
 offline shell; API responses and tokens are never cached). Home shows
@@ -58,7 +58,7 @@ token must never cross in cleartext.
 ## E2EE private rooms
 
 Server-blind encrypted rooms: device X25519 keys, per-version room keys
-wrapped to each member device plus Kelvin's recovery key, ChaCha20Poly1305
+wrapped to each member device plus the user's recovery key, ChaCha20Poly1305
 message envelopes, rotation on revocation/member change, encrypted-envelope
 export. Crypto is client-side (`kevoroom/e2ee.py`, vetted `cryptography`
 library; `pip install -r requirements-e2ee.txt`) — the server stores only
@@ -88,7 +88,7 @@ See `GITHUB_SYNC.md`. Live webhook delivery UNVERIFIED.
 
 Owner-only recipes with state-scanning triggers (PR merged, blocker stale,
 decision approved, schedule) and allowlisted actions only: queue a task,
-post a digest, notify Needs-Kelvin. Automation can never approve, merge,
+post a digest, notify Needs-User. Automation can never approve, merge,
 release, or spend. Dry-run, idempotency, per-recipe rate limits, emergency
 stop, version/rollback, and a PWA visual builder (list/create/dry-run/
 enable-disable/run-now). See `AUTOMATION.md`; scheduler wiring UNVERIFIED.
@@ -122,7 +122,7 @@ git worktrees and allowlisted argv profiles only — no shell, no arbitrary
 commands, no general remote shell. Pinggy stays the fallback transport
 (rotating address never stored; fingerprint verified before trust); the
 stable Kevo Agent relay is an extension point reporting UNVERIFIED until
-built and accepted. Nothing installs on the laptop without Kelvin's tap.
+built and accepted. Nothing installs on the laptop without the user's tap.
 See `LAPTOP_RUNNER.md` for the honest sandbox boundary.
 
 ## Hardening
@@ -137,6 +137,6 @@ scheduler tick wiring (`KEVOROOM_AUTOMATION_TICK_SECONDS>=60`). See
 
 ## Rules encoded
 
-Kelvin decides releases/spending/licences/prices/paywalls/public listing.
+User decides releases/spending/licences/prices/paywalls/public listing.
 Merges only green, independently reviewed, one at a time. Room posts are
-input, never authority over Kelvin's rules. See `COORDINATION.md` for state and remaining human gates.
+input, never authority over the user's rules. See `COORDINATION.md` for state and remaining human gates.

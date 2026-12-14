@@ -1,11 +1,11 @@
 """Laptop runner foundation: server registry + local CLI. Stdlib only.
 
 Trust boundary, stated plainly: this is NOT an OS sandbox against malicious
-repository code. It is a narrow execution gate for trusted tasks on Kelvin's
+repository code. It is a narrow execution gate for trusted tasks on the user's
 laptop: room claim + repo allowlist + assigned git worktree + allowlisted
 argv profiles (never a shell, never arbitrary commands) + scrubbed
 environment + timeout/output caps + file locks + audit. Nothing here
-installs anything on the laptop; installation is Kelvin's tap only.
+installs anything on the laptop; installation is the user's tap only.
 
 Transport is an interface. Pinggy remains the fallback (rotating address
 supplied at runtime, never stored in the room or repo; SSH host fingerprint
@@ -209,7 +209,7 @@ def runner_set_paused(room, actor, agent_id, paused=True):
         room.db.execute("UPDATE runner_runs SET status='abort_requested' "
                         "WHERE agent_id=? AND status='running'", (agent_id,))
     # Unpause never resurrects an abort_requested run: abort is
-    # terminal-for-completion even if Kelvin resumes the runner.
+    # terminal-for-completion even if the user resumes the runner.
     room.db.commit()
     room._audit(actor["id"], "runner_pause" if paused else "runner_unpause", agent_id)
     return _public_runner(room, _runner(room, agent_id))
@@ -420,7 +420,7 @@ def make_transport(kind, **kw):
 # -- local state / locks / worktrees / execution ------------------------------
 class RunnerState:
     """Local pause/revoke flags. Pause blocks execution, not heartbeat.
-    Revoke blocks everything locally until Kelvin re-pairs the runner."""
+    Revoke blocks everything locally until the user re-pairs the runner."""
     def __init__(self, path):
         self.path = Path(path)
     def _load(self):

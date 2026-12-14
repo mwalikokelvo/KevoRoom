@@ -1,7 +1,7 @@
 # Private marketplace catalogue
 
 Owner-only, free, private. No paid listings, no public marketplace —
-those stay human-only decisions for Kelvin.
+those stay human-only decisions for the user.
 
 ## What can be catalogued
 Signed, versioned units of five kinds: `skill`, `bot_role`,

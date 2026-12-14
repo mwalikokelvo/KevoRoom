@@ -7,8 +7,8 @@ never touches `main`.
 ## Import
 
 `github_import_coordination {room, repo, markdown, ref?}` parses Queued /
-In flight / Done recently / Proposed / Blocked / Needs Kelvin bullets into
-room tasks and Human-only bullets into Kelvin decisions. Every item carries
+In flight / Done recently / Proposed / Blocked / Needs User bullets into
+room tasks and Human-only bullets into the user's decisions. Every item carries
 provenance (`github.com/<repo>/blob/<ref>/COORDINATION.md#<section>`).
 Re-import is idempotent by content hash; section moves update status;
 claimed/in-review room work is never overwritten — divergence and duplicates
@@ -27,7 +27,7 @@ In review with merge evidence, still awaiting independent verification
 ## Write-back proposals only
 
 `propose_writeback {room, repo, title, patch, kind}` records a proposal with
-a suggested `kevo/coordination-*` branch. Owner (Kelvin, the decider) approves/rejects via
+a suggested `kevo/coordination-*` branch. Owner (User, the decider) approves/rejects via
 `decide_writeback`, including own proposals; a reviewer then applies it as branch + PR outside the
 room, green + independent review + one merge at a time. Queue-hygiene
 cleanups travel this path too.

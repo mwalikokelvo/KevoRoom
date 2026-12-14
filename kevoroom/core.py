@@ -925,7 +925,7 @@ class Room:
             fresh = self._agent(actor["id"])
             if fresh["revoked"] or fresh["role"] != "owner":
                 raise PermissionError("agent revoked or not owner")
-            # Emergency stop stops agents, not Kelvin: owner may decide while paused.
+            # Emergency stop stops agents, not the user: owner may decide while paused.
         else:
             self._require_active(actor, room)
         self._require_not_public(room, "decisions")
@@ -1043,7 +1043,7 @@ class Room:
         needs_tasks, needs_tasks_n = tasks(["Needs Kelvin"])
         done, done_n = tasks(["Done"], " AND t.updated>=?", (_now() - 86400,))
         stale = self.stale_agents(actor)
-        summary = (f"Needs Kelvin: {needs_count + needs_tasks_n} · Blocked: {blocked_n} · "
+        summary = (f"Needs User: {needs_count + needs_tasks_n} · Blocked: {blocked_n} · "
                    f"In flight: {inflight_n} · Queued: {queued_n} · Done (24h): {done_n} · "
                    f"Stale agents: {len(stale)}")
         self._audit(actor["id"], "digest", summary)
@@ -1053,8 +1053,8 @@ class Room:
                 "done_24h": done, "stale_agents": stale, "presence": self.presence(actor)}
 
     def dashboard(self, actor, day_start=None):
-        """Kelvin PWA home. Owner only; works while emergency-stopped so
-        Kelvin can see state and resume. day_start is the client's local
+        """User PWA home. Owner only; works while emergency-stopped so
+        User can see state and resume. day_start is the client's local
         midnight epoch (bounded to the last 48h) for Done today."""
         agent = self._agent(actor["id"])
         if agent["role"] != "owner": raise PermissionError("owner only")
@@ -1557,5 +1557,5 @@ class Room:
         for f in ("name", "trigger", "action"):
             if not r.get(f): raise ValueError(f"recipe missing {f}")
         if str(r["action"]).lower() not in ALLOWED_AUTOMATION:
-            raise ValueError("automation action not allowlisted; cannot bypass Kelvin decision gates")
+            raise ValueError("automation action not allowlisted; cannot bypass User decision gates")
         return {"ok": True, "dry_run": f"when {r['trigger']} -> {r['action']}"}

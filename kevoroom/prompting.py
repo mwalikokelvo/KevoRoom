@@ -1,4 +1,4 @@
-"""Prompt Pyramid forever gate (Kelvin, Dec 13, 2026; see PROMPTING.md).
+"""Prompt Pyramid forever gate (User, Dec 13, 2026; see PROMPTING.md).
 
 Every task/study/build/PR passes through before building:
   1. outcome — the finished thing, not steps
@@ -103,7 +103,7 @@ def _interview(value, unclear):
     """Interview gate: clear with a reason, or answered when unclear.
 
     Returns normalized dict. 'needed' never passes: the partner must
-    interview Kelvin first, then resubmit with the answers/spec.
+    interview the user first, then resubmit with the answers/spec.
     """
     if isinstance(value, str):
         value = {"status": "clear", "note": value}
@@ -115,7 +115,7 @@ def _interview(value, unclear):
     if status == "needed" or (unclear and status != "answered"):
         raise ValueError(
             "prompt gate: unclear work must be interviewed first — ask "
-            "Kelvin plain questions one at a time, write the spec "
+            "the user plain questions one at a time, write the spec "
             "(Version 1 vs Later), then resubmit with "
             "interview={status: answered, questions, answers}")
     if status == "clear":
@@ -130,7 +130,7 @@ def _interview(value, unclear):
                 "answers": answers}
     raise ValueError(
         "prompt gate: interview.status must be clear|answered "
-        "(needed = interview Kelvin first, do not build yet)")
+        "(needed = interview the user first, do not build yet)")
 
 
 def validate_gate(gate, title=""):
@@ -193,7 +193,7 @@ GATE_TEMPLATE = {
     "research": ["kevoroom/core.py create_task/claim_task paths",
                  "PROMPTING.md Prompt Pyramid recipe"],
     "interview": {"status": "clear",
-                  "note": "Kelvin directed the forever gate Dec 13, 2026"},
+                  "note": "User directed the forever gate Dec 13, 2026"},
     "examples": ["evidence-or-UNVERIFIED completion gate in core.py"],
 }
 
@@ -206,7 +206,7 @@ def gate_checklist():
             "What is the finished thing, and what does done look like?",
             "What pass/fail check proves it (test/build/health)?",
             "What did research show (repo/docs/source read first)?",
-            "What is unclear — what should Kelvin decide?",
+            "What is unclear — what should the user decide?",
             "Which 1-3 real examples show the taste/format wanted?",
         ],
         "rule": "No massive prompts or ALL CAPS pressure as substitutes; "

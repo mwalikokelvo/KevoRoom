@@ -1,4 +1,4 @@
-# Local dictation — queued (Kelvin video, Dec 13, 2026)
+# Local dictation — queued (User video, Dec 13, 2026)
 
 Idea only, original code/branding: a free local Mac dictation app vs a
 $15–20/mo cloud dictation service that uploads recordings. Ours:
@@ -18,9 +18,9 @@ sentence where the cursor already is. No cloud, no uploads, no account.
   airplane-mode on, RAM delta recorded; desktop+mobile screenshot proof
   before any UI is called Done. Until then: UNVERIFIED.
 - Research (done Dec 13): audit below. We already ship the hard part.
-- Interview: clear enough to queue; one question for Kelvin at build
+- Interview: clear enough to queue; one question for the user at build
   time — which hold key (suggest Right Ctrl or F9, remappable later)?
-- Examples: the video's before/after sentence; Kelvin dictating a
+- Examples: the video's before/after sentence; User dictating a
   parish email; a Spanish speaking-practice answer scored locally.
 
 ## Audit — what already exists (AnF, main)
@@ -55,12 +55,12 @@ sentence where the cursor already is. No cloud, no uploads, no account.
 
 ## Honest limits
 
-- RAM: ASR int8 models ~74 MB on disk; runtime footprint on Kelvin's
+- RAM: ASR int8 models ~74 MB on disk; runtime footprint on the user's
   8 GB laptop UNVERIFIED until measured under real load — measure,
   don't promise. Dictation must never page out the routine brain;
   if it competes, dictation yields (pause ears while brain answers).
 - Accuracy: zipformer-en is LibriSpeech-trained; Kenyan-accented
-  English + names (parish, ndugu) UNVERIFIED — Kelvin's ears/eyes are
+  English + names (parish, ndugu) UNVERIFIED — the user's ears/eyes are
   the pass/fail, custom vocabulary list if needed.
 - Typing into other apps can be blocked by elevated windows; fall
   back to clipboard + "press Ctrl+V" notice, never silent failure.
@@ -78,5 +78,5 @@ sentence where the cursor already is. No cloud, no uploads, no account.
 
 QUEUED Dec 13, 2026. Build step in AnF pending: a fresh AnF clone hit
 a system execution-risk check Dec 13, so per standing rule the build
-waits for Kelvin's informed go-ahead for that specific work; audit +
+waits for the user's informed go-ahead for that specific work; audit +
 queue + registry done meanwhile. No release, no spending.

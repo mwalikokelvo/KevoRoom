@@ -16,8 +16,8 @@ def load():
 class SeedTest(unittest.TestCase):
     def setUp(self):
         self.room = Room(":memory:")
-        owner = self.room.register_agent("kelvin", "owner")
-        self.kelvin = self.room.auth(owner["token"])
+        owner = self.room.register_agent("owner", "owner")
+        self.owner = self.room.auth(owner["token"])
 
     def test_seed_file_every_queued_built_has_real_gate(self):
         data = load()
@@ -34,13 +34,13 @@ class SeedTest(unittest.TestCase):
 
     def test_seed_twice_is_idempotent(self):
         data = load()
-        first = seed_registry(self.room, self.kelvin, data)
-        second = seed_registry(self.room, self.kelvin, load())
+        first = seed_registry(self.room, self.owner, data)
+        second = seed_registry(self.room, self.owner, load())
         self.assertEqual(first, second)
         self.assertEqual(first["total"], len(data["capabilities"]))
         self.assertEqual(first["rules_total"], len(data["rules"]))
         self.assertEqual(first["duplicates"], [])
-        rows = self.room.registry_list(self.kelvin)["capabilities"]
+        rows = self.room.registry_list(self.owner)["capabilities"]
         for row in rows:
             if row["status"] in ("queued", "built"):
                 self.assertIsNotNone(row["prompt_gate"], row["capability"])
@@ -53,13 +53,13 @@ class SeedTest(unittest.TestCase):
                 del e["gate"]
                 break
         with self.assertRaises(ValueError):
-            seed_registry(self.room, self.kelvin, ungated)
+            seed_registry(self.room, self.owner, ungated)
         dup = copy.deepcopy(data)
         dup["capabilities"].append(dict(dup["capabilities"][0]))
         with self.assertRaises(ValueError):
-            seed_registry(self.room, self.kelvin, dup)
-        self.assertEqual(self.room.registry_list(self.kelvin)["total"], 0)
-        self.assertEqual(len(self.room.list_rules(self.kelvin)["rules"]), 0)
+            seed_registry(self.room, self.owner, dup)
+        self.assertEqual(self.room.registry_list(self.owner)["total"], 0)
+        self.assertEqual(len(self.room.list_rules(self.owner)["rules"]), 0)
 
     def test_cli_reads_utf8_seed_and_token_file(self):
         import io, tempfile
@@ -68,7 +68,7 @@ class SeedTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             db = str(Path(tmp) / "room.db")
             room = Room(db)
-            owner = room.register_agent("kelvin", "owner")
+            owner = room.register_agent("owner", "owner")
             room.db.close()  # Windows: open sqlite blocks temp cleanup
             token_file = Path(tmp) / "owner-token.txt"
             token_file.write_text(owner["token"] + "\n", encoding="utf-8")
@@ -84,22 +84,22 @@ class SeedTest(unittest.TestCase):
 
     def test_reseed_preserves_recorded_failure(self):
         data = load()
-        seed_registry(self.room, self.kelvin, data)
+        seed_registry(self.room, self.owner, data)
         first = data["capabilities"][0]
         self.room.registry_update(
-            self.kelvin, first["capability"], status="failed",
+            self.owner, first["capability"], status="failed",
             evidence="device test failed Dec 13; keep this evidence")
-        summary = seed_registry(self.room, self.kelvin, load())
+        summary = seed_registry(self.room, self.owner, load())
         self.assertEqual([p["capability"] for p in summary["preserved"]],
                          [first["capability"]])
-        row = [r for r in self.room.registry_list(self.kelvin)["capabilities"]
+        row = [r for r in self.room.registry_list(self.owner)["capabilities"]
                if r["capability"] == first["capability"]][0]
         self.assertEqual(row["status"], "failed")
         self.assertIn("keep this evidence", row["evidence"])
         self.assertIsNotNone(row["prompt_gate"])
         # Explicit overwrite restores the seed snapshot.
-        seed_registry(self.room, self.kelvin, load(), overwrite=True)
-        row = [r for r in self.room.registry_list(self.kelvin)["capabilities"]
+        seed_registry(self.room, self.owner, load(), overwrite=True)
+        row = [r for r in self.room.registry_list(self.owner)["capabilities"]
                if r["capability"] == first["capability"]][0]
         self.assertEqual(row["status"], first["status"])
 

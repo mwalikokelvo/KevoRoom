@@ -695,13 +695,13 @@ function renderWork(d) {
   const convs = (d && d.conversations) || [];
   const name = document.body.dataset.interface || "table";
   $("work-meta").textContent = convs.length + " conversation(s) \u00b7 " +
-    convs.filter((c) => c.urgency === 0).length + " need Kelvin \u00b7 interface: " + name;
+    convs.filter((c) => c.urgency === 0).length + " need the user \u00b7 interface: " + name;
   if (!convs.length && name !== "arena" && name !== "mission") {
     box.append(el("p", "No conversations yet. Partners create them linked to a task, decision, repo or PR.", "empty"));
     return;
   }
   if (name === "board") {
-    const groups = [["Needs Kelvin", 0], ["Blocked", 1], ["Review / waiting", 2],
+    const groups = [["Needs User", 0], ["Blocked", 1], ["Review / waiting", 2],
                     ["Unread", 3], ["Working", 4], ["Queued", 5], ["Done", 6]];
     const grid = el("div", "", "board-grid");
     groups.forEach(([label, rank]) => {
@@ -736,7 +736,7 @@ function renderWork(d) {
     convs.slice(0, 10).forEach((c) => box.append(convCard(c)));
   } else if (name === "mission") {
     const counts = (d && d.counts) || {};
-    box.append(el("p", "Needs Kelvin: " + (counts.needs_kelvin_conversations || 0) +
+    box.append(el("p", "Needs User: " + (counts.needs_kelvin_conversations || 0) +
       " \u00b7 conversations: " + convs.length + " \u00b7 routines on: " +
       (counts.routines_enabled || 0) + " \u00b7 unread notifications: " +
       (counts.notifications_unread || 0), "meta"));
@@ -1111,7 +1111,7 @@ function boardCard(item) {
 function renderBoard(board) {
   const box = $("board"); box.replaceChildren();
   if (!board) { box.append(el("p", "Board loads after sign-in.", "empty")); return; }
-  const labels = {needs_kelvin: "Needs Kelvin", blocked: "Blocked",
+  const labels = {needs_kelvin: "Needs User", blocked: "Blocked",
     needs_review: "Needs review", waiting: "Waiting", working: "Working",
     ready_candidate: "Ready candidate (UNVERIFIED)",
     draft_queued: "Draft / queued", stale: "Stale"};

@@ -7,12 +7,12 @@ from kevoroom.prompting import GATE_TEMPLATE as GATE
 class PwaTest(unittest.TestCase):
     def setUp(self):
         self.room = Room(":memory:")
-        self.owner = self.room.register_agent("kelvin", "owner")
-        self.kelvin = self.room.auth(self.owner["token"])
+        self.owner_reg = self.room.register_agent("owner", "owner")
+        self.owner = self.room.auth(self.owner_reg["token"])
         self.bot = self.room.register_agent("codex", "builder", ["read", "post", "claim"])
         self.codex = self.room.auth(self.bot["token"])
-        self.room.create_room(self.kelvin, "ops")
-        self.room.add_member(self.kelvin, "ops", self.bot["agent_id"])
+        self.room.create_room(self.owner, "ops")
+        self.room.add_member(self.owner, "ops", self.bot["agent_id"])
 
     def test_dashboard_buckets_owner_only_and_while_paused(self):
         self.room.request_decision(self.codex, "ops", "Ship it?", "Yes")
@@ -21,8 +21,8 @@ class PwaTest(unittest.TestCase):
         done = self.room.create_task(self.codex, "ops", "Old work", gate=GATE)["task_id"]
         self.room.claim_task(self.codex, done)
         self.room.complete_task(self.codex, done, "tests green")
-        self.room.verify_task(self.kelvin, done)
-        d = dispatch(self.room, self.owner["token"], "dashboard", {"day_start": 0})
+        self.room.verify_task(self.owner, done)
+        d = dispatch(self.room, self.owner_reg["token"], "dashboard", {"day_start": 0})
         self.assertEqual(len(d["decisions"]), 1)
         self.assertEqual([x["title"] for x in d["in_flight"]], ["Build PWA"])
         self.assertEqual([x["title"] for x in d["done_today"]], ["Old work"])
@@ -30,19 +30,19 @@ class PwaTest(unittest.TestCase):
         self.assertTrue(any(p["name"] == "codex" and "stale" in p for p in d["presence"]))
         with self.assertRaises(PermissionError):
             dispatch(self.room, self.bot["token"], "dashboard", {})
-        self.room.set_pause(self.kelvin, "global", paused=True)
-        d = self.room.dashboard(self.kelvin)
-        self.assertTrue(d["global_paused"])  # Kelvin can still see + resume
-        # Emergency stop stops agents, not Kelvin: owner decides while paused.
+        self.room.set_pause(self.owner, "global", paused=True)
+        d = self.room.dashboard(self.owner)
+        self.assertTrue(d["global_paused"])  # User can still see + resume
+        # Emergency stop stops agents, not the user: owner decides while paused.
         did = d["decisions"][0]["id"]
-        self.assertTrue(self.room.decide(self.kelvin, did, "Rejected")["ok"])
+        self.assertTrue(self.room.decide(self.owner, did, "Rejected")["ok"])
         with self.assertRaises(PermissionError):
             self.room.post_message(self.codex, "ops", "still paused")
 
     def test_dashboard_counts_beyond_page_and_bad_day_start(self):
         for i in range(55):
             self.room.request_decision(self.codex, "ops", f"Question {i}?")
-        d = self.room.dashboard(self.kelvin, float("inf"))
+        d = self.room.dashboard(self.owner, float("inf"))
         self.assertEqual(d["counts"]["decisions"], 55)
         self.assertIn("Needs you: 55", d["summary"])
         self.assertEqual(len(d["decisions"]), 50)

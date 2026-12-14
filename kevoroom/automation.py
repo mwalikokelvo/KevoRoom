@@ -83,7 +83,7 @@ def validate_recipe(room, actor, recipe):
     if set(ac) - {"title", "repo"}: raise ValueError("action_config: title/repo only")
     default_title = {"queue_task": "Follow up: {task}",
                      "post_digest": "Digest from {recipe}",
-                     "notify_needs_kelvin": "Needs Kelvin: {recipe}"}[action]
+                     "notify_needs_kelvin": "Needs User: {recipe}"}[action]
     repo = str(ac.get("repo") or "").strip()
     ac = {"title": _text(ac.get("title") or default_title, "title")}
     if repo:
@@ -266,12 +266,12 @@ def _act(room, actor, r, ctx):
             "research": [f"automation recipe {r['name']!r} trigger "
                          f"{r['trigger']!r} fired on current room state"],
             "interview": {"status": "clear",
-                          "note": "Kelvin approved this automation recipe"},
+                          "note": "User approved this automation recipe"},
             "examples": [f"recipe {r['name']!r} action queue_task"]})
     if r["action"] == "post_digest":
         body = f"{title}\n{room.digest(actor)['summary']}"
         return room.post_message(actor, rm["id"], body, "digest")
-    # notify_needs_kelvin: a Needs Kelvin task Kelvin sees on the PWA home.
+    # notify_needs_kelvin: a Needs User task the user sees on the PWA home.
     room._require_active(actor, rm); room._require_member(actor, rm, write=True)
     tid = _id()
     room.db.execute(

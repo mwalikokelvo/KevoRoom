@@ -1,14 +1,14 @@
 """The Gate: merge queue + gated git actions + partner assists.
 
-Kelvin's rules are law here, in code:
+The user's rules are law here, in code:
 - main locked: merges happen only as PR merges through the Gate queue;
   no direct main writes, no force-push anywhere, ever.
 - Merge requires green checks + independent review (reviewer != author)
-  with evidence links, then Kelvin approval, then serialised execution
+  with evidence links, then User approval, then serialised execution
   (one merge at a time) via a runner allowlist manifest.
 - Rebase/cherry-pick create NEW branches (never rewrite a pushed/shared
   branch); stash/partial-stash and conflict patches run only in a
-  runner worktree after Kelvin approval.
+  runner worktree after User approval.
 - AI assists are partner proposals (commit/PR text, explain, review,
   conflict proposal). Accepting one never applies it; a human/partner
   applies it as a normal branch + PR.
@@ -136,7 +136,7 @@ def create_proposal(room, actor, kind, repo, branch, target_branch="main",
     room._audit(actor["id"], "git_proposal", f"{kind}:{repo}:{branch}")
     notify_owner(room, "git_proposal",
                  f"Gate proposal: {kind} {branch}",
-                 f"{repo} -> {target_branch}. Needs Kelvin approval.", pid)
+                 f"{repo} -> {target_branch}. Needs User approval.", pid)
     return _proposal(room, pid)
 
 def record_evidence(room, actor, proposal_id, checks_state=None,
@@ -300,7 +300,7 @@ def _run_argv(argv, cwd, timeout=300):
            if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")}
     env["GIT_TERMINAL_PROMPT"] = "0"
     # Identity: host config wins; otherwise a clearly-labelled Gate
-    # identity so rebase/cherry-pick never fail (or impersonate Kelvin).
+    # identity so rebase/cherry-pick never fail (or impersonate the user).
     env.setdefault("GIT_AUTHOR_NAME", "Kevo Room Gate")
     env.setdefault("GIT_AUTHOR_EMAIL", "gate@localhost")
     env.setdefault("GIT_COMMITTER_NAME", "Kevo Room Gate")

@@ -7,7 +7,7 @@ from kevoroom.prompting import GATE_TEMPLATE as GATE
 MD = """# COORDINATION
 ## Queued (full-in, phased)
 1. GitHub sync: import and webhooks.
-2. Kelvin PWA.
+2. User PWA.
 ## In flight
 - Partner adapters.
 ## Done recently
@@ -27,7 +27,7 @@ def pr_payload(action="opened", merged=False, number=7, title="GitHub sync"):
 class GitHubSyncTest(unittest.TestCase):
     def setUp(self):
         self.room = Room(":memory:")
-        o = self.room.register_agent("kelvin", "owner", [])
+        o = self.room.register_agent("owner", "owner", [])
         self.owner = self.room.auth(o["token"]); self.otok = o["token"]
         self.rm = self.room.create_room(self.owner, "ops")["room_id"]
 
@@ -41,17 +41,17 @@ class GitHubSyncTest(unittest.TestCase):
         r = self.room.github_import_coordination(self.owner, self.rm, "mwalikokelvo/KevoRoom", MD)
         self.assertEqual((r["created"], r["conflicts"]), (5, []))
         tasks = {t["title"]: t for t in self.room.list_tasks(self.owner, self.rm)}
-        self.assertEqual(tasks["Kelvin PWA."]["status"], "Queued")
+        self.assertEqual(tasks["User PWA."]["status"], "Queued")
         self.assertIn("github.com/mwalikokelvo/kevoroom/blob/main/COORDINATION.md",
-                      tasks["Kelvin PWA."]["evidence"])
+                      tasks["User PWA."]["evidence"])
         self.assertEqual(len(self.room.inbox(self.owner)["decisions"]), 1)
         again = self.room.github_import_coordination(self.owner, self.rm, "mwalikokelvo/KevoRoom", MD)
         self.assertEqual((again["created"], again["skipped"]), (0, 5))
 
     def test_import_moves_status_and_protects_claimed(self):
         self.room.github_import_coordination(self.owner, self.rm, "o/r", MD)
-        moved = MD.replace("2. Kelvin PWA.", "").replace(
-            "## Done recently", "## Done recently\n- Kelvin PWA.")
+        moved = MD.replace("2. User PWA.", "").replace(
+            "## Done recently", "## Done recently\n- User PWA.")
         r = self.room.github_import_coordination(self.owner, self.rm, "o/r", moved)
         self.assertEqual(r["updated"], 1)
         # Claimed local work is never overwritten by a re-import.
@@ -69,7 +69,7 @@ class GitHubSyncTest(unittest.TestCase):
         self.assertTrue(self.room.github_conflicts(self.owner, self.rm))
 
     def test_duplicate_untracked_task_conflicts(self):
-        self.room.create_task(self.owner, self.rm, "Kelvin PWA.", repo="o/r", gate=GATE)
+        self.room.create_task(self.owner, self.rm, "User PWA.", repo="o/r", gate=GATE)
         r = self.room.github_import_coordination(self.owner, self.rm, "o/r", MD)
         self.assertTrue(any("untracked" in c for c in r["conflicts"]))
 
@@ -103,7 +103,7 @@ class GitHubSyncTest(unittest.TestCase):
 
     def test_writeback_proposal_only_owner_decides(self):
         p = self.room.propose_writeback(self.owner, self.rm, "o/r", "Move task",
-                                        "- Kelvin PWA. -> Done", "queue_hygiene")
+                                        "- User PWA. -> Done", "queue_hygiene")
         self.assertFalse(p["direct_main_write"])
         self.assertTrue(p["branch"].startswith("kevo/coordination-"))
         agent = self.room.register_agent("codex", "builder", ["read", "post", "claim"])
@@ -135,7 +135,7 @@ class GitHubSyncTest(unittest.TestCase):
 class ReviewRegressionTest(unittest.TestCase):
     def setUp(self):
         self.room = Room(":memory:")
-        o = self.room.register_agent("kelvin", "owner", [])
+        o = self.room.register_agent("owner", "owner", [])
         self.owner = self.room.auth(o["token"])
         a = self.room.register_agent("codex", "builder", ["read", "post", "claim"])
         self.codex = self.room.auth(a["token"])
@@ -196,7 +196,7 @@ class ReviewRegressionTest(unittest.TestCase):
 class Round2RegressionTest(unittest.TestCase):
     def setUp(self):
         self.room = Room(":memory:")
-        self.owner = self.room.auth(self.room.register_agent("kelvin", "owner", [])["token"])
+        self.owner = self.room.auth(self.room.register_agent("owner", "owner", [])["token"])
         self.codex = self.room.auth(self.room.register_agent("codex", "builder", ["read", "post", "claim"])["token"])
         self.grok = self.room.auth(self.room.register_agent("grok", "builder", ["read", "post", "claim", "verify"])["token"])
         self.rm = self.room.create_room(self.owner, "ops")["room_id"]
@@ -252,7 +252,7 @@ class Round2RegressionTest(unittest.TestCase):
 class Round3RegressionTest(unittest.TestCase):
     def test_check_failure_cannot_launder_real_evidence(self):
         room = Room(":memory:")
-        owner = room.auth(room.register_agent("kelvin", "owner", [])["token"])
+        owner = room.auth(room.register_agent("owner", "owner", [])["token"])
         codex = room.auth(room.register_agent("codex", "builder", ["read", "post", "claim"])["token"])
         grok = room.auth(room.register_agent("grok", "builder", ["read", "post", "claim", "verify"])["token"])
         rm = room.create_room(owner, "ops")["room_id"]
@@ -280,7 +280,7 @@ class Round3RegressionTest(unittest.TestCase):
 class Round4RegressionTest(unittest.TestCase):
     def test_blocked_real_evidence_cannot_be_laundered(self):
         room = Room(":memory:")
-        owner = room.auth(room.register_agent("kelvin", "owner", [])["token"])
+        owner = room.auth(room.register_agent("owner", "owner", [])["token"])
         codex = room.auth(room.register_agent("codex", "builder", ["read", "post", "claim"])["token"])
         grok = room.auth(room.register_agent("grok", "builder", ["read", "post", "claim", "verify"])["token"])
         rm = room.create_room(owner, "ops")["room_id"]

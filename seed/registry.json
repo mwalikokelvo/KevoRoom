@@ -8,13 +8,13 @@
    "date": "2026-12-12",
    "evidence": "KevoRoom PR #13 merged, CI green; real-device look UNVERIFIED",
    "gate": {
-    "check": "KevoRoom test suite green (PR #13) and Kelvin real-device look on laptop; device look still UNVERIFIED",
+    "check": "KevoRoom test suite green (PR #13) and User real-device look on laptop; device look still UNVERIFIED",
     "examples": [
      "Ryu interface-switcher idea, original implementation",
      "KevoRoom cosmic front door screenshot proof in PR #13"
     ],
     "interview": {
-     "note": "Clear from record: Kelvin directed the Kevo Room v2 build Dec 12 2026 after the Ryu/GitKraken study; spec written Dec 13 from that record, no new interview claimed; his real-device judgement is the remaining verdict",
+     "note": "Clear from record: User directed the Kevo Room v2 build Dec 12 2026 after the Ryu/GitKraken study; spec written Dec 13 from that record, no new interview claimed; his real-device judgement is the remaining verdict",
      "status": "clear"
     },
     "outcome": "One live work state shown through Planets/Board/Inbox/Graph/Timeline/Messenger/Arena/Mission Control/Focus views, original code and art",
@@ -23,7 +23,7 @@
      "kevoroom/work.py + static front door"
     ]
    },
-   "next_action": "Kelvin real-device look on laptop",
+   "next_action": "User real-device look on laptop",
    "owner": "kevo",
    "reuse_candidates": [
     "AnF orbit home"
@@ -46,12 +46,12 @@
      "queue a task from Ask with a gate spec attached"
     ],
     "interview": {
-     "note": "Clear from record: Kelvin directed the Kevo Room v2 build Dec 12 2026 after the Ryu/GitKraken study; spec written Dec 13 from that record, no new interview claimed",
+     "note": "Clear from record: User directed the Kevo Room v2 build Dec 12 2026 after the Ryu/GitKraken study; spec written Dec 13 from that record, no new interview claimed",
      "status": "clear"
     },
     "outcome": "Ask bar queues/assigns/searches with saved views and filters (activity:waiting, repo:, agent:) over live room state",
     "research": [
-     "Ryu study and Kelvin screenshot Dec 12",
+     "Ryu study and User screenshot Dec 12",
      "kevoroom/work.py ask_command"
     ]
    },
@@ -61,7 +61,7 @@
     "AnF instant-command filters",
     "AnFBooks library views"
    ],
-   "source": "Ryu study; Kelvin screenshot",
+   "source": "Ryu study; User screenshot",
    "status": "built"
   },
   {
@@ -78,7 +78,7 @@
      "current-step line updating during a run"
     ],
     "interview": {
-     "note": "Clear from record: Kelvin directed the Kevo Room v2 build Dec 12 2026 after the Ryu/GitKraken study; spec written Dec 13 from that record, no new interview claimed",
+     "note": "Clear from record: User directed the Kevo Room v2 build Dec 12 2026 after the Ryu/GitKraken study; spec written Dec 13 from that record, no new interview claimed",
      "status": "clear"
     },
     "outcome": "Work items carry urgency states, timers and current-step streaming so waiting/blocked work is visible at a glance",
@@ -107,7 +107,7 @@
      "diff view for one commit, read-only"
     ],
     "interview": {
-     "note": "Clear from record: Kelvin directed the Kevo Room v2 build Dec 12 2026 after the Ryu/GitKraken study; spec written Dec 13 from that record, no new interview claimed; registering real repos waits Kelvin on the laptop",
+     "note": "Clear from record: User directed the Kevo Room v2 build Dec 12 2026 after the Ryu/GitKraken study; spec written Dec 13 from that record, no new interview claimed; registering real repos waits for the user on the laptop",
      "status": "clear"
     },
     "outcome": "Lanes view: visual commit graph, branch lanes, worktrees, diff/blame/history read-only over registered repos",
@@ -116,7 +116,7 @@
      "kevoroom/gitread.py"
     ]
    },
-   "next_action": "register real repos with Kelvin token",
+   "next_action": "register real repos with the user's token",
    "owner": "kevo",
    "reuse_candidates": [],
    "source": "GitKraken study ~/workspace/kevo-room-research/GITKRAKEN-STUDY.md",
@@ -126,7 +126,7 @@
    "allocation": [
     "KevoRoom"
    ],
-   "capability": "Gate merge queue (green checks + review + evidence + Kelvin approval, serialised)",
+   "capability": "Gate merge queue (green checks + review + evidence + User approval, serialised)",
    "date": "2026-12-12",
    "evidence": "KevoRoom PR #15 merged; first real Gate merge UNVERIFIED; Phases A-C self-review caveat",
    "gate": {
@@ -136,13 +136,13 @@
      "red-check proposal refused by the queue"
     ],
     "interview": {
-     "note": "Clear from record: Kelvin directed the Kevo Room v2 build Dec 12 2026 after the Ryu/GitKraken study; spec written Dec 13 from that record, no new interview claimed; merges still need Kelvin approval per item",
+     "note": "Clear from record: User directed the Kevo Room v2 build Dec 12 2026 after the Ryu/GitKraken study; spec written Dec 13 from that record, no new interview claimed; merges still need User approval per item",
      "status": "clear"
     },
-    "outcome": "Serialised Gate merge queue: green checks plus independent review plus evidence plus Kelvin approval before any merge",
+    "outcome": "Serialised Gate merge queue: green checks plus independent review plus evidence plus User approval before any merge",
     "research": [
      "GitKraken Launchpad lesson in gitkraken-study.md",
-     "Kelvin merge rules in AGENTS.md",
+     "User merge rules in AGENTS.md",
      "kevoroom/gate.py"
     ]
    },
@@ -151,7 +151,7 @@
    "reuse_candidates": [
     "all repo merge flow"
    ],
-   "source": "GitKraken Launchpad lesson + Kelvin rules",
+   "source": "GitKraken Launchpad lesson + User rules",
    "status": "built"
   },
   {
@@ -172,7 +172,7 @@
      "subtitle tools slice in AnFBooks only"
     ],
     "interview": {
-     "note": "Clear from record: Kelvin smart-allocation rule Dec 12 2026 (shared core once, each app its slice); spec written Dec 13 from that record",
+     "note": "Clear from record: User smart-allocation rule Dec 12 2026 (shared core once, each app its slice); spec written Dec 13 from that record",
      "status": "clear"
     },
     "outcome": "Shared local-first toolbox core (colour/contrast/text/image/subtitle/pdf/QR) built once; each app ships only its slice, no app carries all 92 tools",
@@ -193,9 +193,9 @@
    "allocation": [
     "AnF"
    ],
-   "capability": "Extensa 35B MoE engine on Kelvin laptop",
+   "capability": "Extensa 35B MoE engine on User laptop",
    "date": "2026-12-12",
-   "evidence": "Needs NVIDIA dGPU >=8GB VRAM + 32GB RAM + ~46GB disk; Kelvin laptop 8.3GB RAM integrated; low-RAM mmap Linux-only",
+   "evidence": "Needs NVIDIA dGPU >=8GB VRAM + 32GB RAM + ~46GB disk; User laptop 8.3GB RAM integrated; low-RAM mmap Linux-only",
    "next_action": "revisit only on bigger hardware",
    "owner": "kevo",
    "reuse_candidates": [
@@ -220,7 +220,7 @@
      "lint failure on a folder missing its map"
     ],
     "interview": {
-     "note": "Clear from record: Kelvin sent the video Dec 12 and queueing was directed; harvest verdict for AnFBooks/AnFSpanish still owed after template",
+     "note": "Clear from record: User sent the video Dec 12 and queueing was directed; harvest verdict for AnFBooks/AnFSpanish still owed after template",
      "status": "clear"
     },
     "outcome": "Folder-as-agent template plus lint: plain files, AGENTS.md injection, navigation map an agent can follow",
@@ -252,7 +252,7 @@
      "cost meter per partner per day"
     ],
     "interview": {
-     "note": "Clear from record: Kelvin smarter-learning ask Dec 12 2026; no spending, meter reports only",
+     "note": "Clear from record: User smarter-learning ask Dec 12 2026; no spending, meter reports only",
      "status": "clear"
     },
     "outcome": "Kevo Room roster carries per-partner model/effort settings, main/utility split and a cost meter",
@@ -284,7 +284,7 @@
      "voice provider separate from text brain in AnF"
     ],
     "interview": {
-     "note": "Clear from record: queued from Kelvin video Dec 12; provider choice and real-device gate come before building, no paid provider without Kelvin word",
+     "note": "Clear from record: queued from User video Dec 12; provider choice and real-device gate come before building, no paid provider without the user's word",
      "status": "clear"
     },
     "outcome": "Voice huddle in a room via a separate voice provider, text model untouched; provider verdict with evidence before any build claim",
@@ -316,7 +316,7 @@
      "push arrives for a pending decision"
     ],
     "interview": {
-     "note": "Clear from record: queued from Kelvin video Dec 12; real phone test is the gate, Kelvin device needed",
+     "note": "Clear from record: queued from User video Dec 12; real phone test is the gate, User device needed",
      "status": "clear"
     },
     "outcome": "QR phone pairing plus push notification delivery proven on a real phone, owner token never in cleartext",
@@ -347,13 +347,13 @@
      "same bug-fix job to two partners, diffs and test results side by side"
     ],
     "interview": {
-     "note": "Clear from record: Kelvin asked how partners learn/get smarter Dec 12; harness compares evidence only, no auto-promotion",
+     "note": "Clear from record: User asked how partners learn/get smarter Dec 12; harness compares evidence only, no auto-promotion",
      "status": "clear"
     },
     "outcome": "One-job trial harness runs the same job across partners and compares them on evidence, not claims",
     "research": [
      "Grok alternatives video study Dec 12",
-     "Kelvin smarter-learning ask Dec 12 2026"
+     "User smarter-learning ask Dec 12 2026"
     ]
    },
    "next_action": "build harness",
@@ -361,7 +361,7 @@
    "reuse_candidates": [
     "model/tool comparisons"
    ],
-   "source": "Grok alternatives video study + Kelvin smarter-learning ask Dec 12",
+   "source": "Grok alternatives video study + User smarter-learning ask Dec 12",
    "status": "queued"
   },
   {
@@ -370,15 +370,15 @@
    ],
    "capability": "Read-aloud sentence chunking/highlighting/speed/sleep/pronunciation",
    "date": "2026-12-12",
-   "evidence": "AnFBooks PRs #84/#85/#87/#89/#93; Kelvin recording Dec 12 proved scanned-page recognition keeps reading",
+   "evidence": "AnFBooks PRs #84/#85/#87/#89/#93; User recording Dec 12 proved scanned-page recognition keeps reading",
    "gate": {
-    "check": "Kelvin recording Dec 12: scanned page auto-recognized then continuous reading; voice quality in his ears still open (#107/#108)",
+    "check": "User recording Dec 12: scanned page auto-recognized then continuous reading; voice quality in his ears still open (#107/#108)",
     "examples": [
      "follow-along highlight moving sentence by sentence",
      "sleep timer stopping playback cleanly"
     ],
     "interview": {
-     "note": "Clear from record: Kelvin directed read-aloud fixes and judged recordings Dec 12; voice taste verdict is his ears",
+     "note": "Clear from record: User directed read-aloud fixes and judged recordings Dec 12; voice taste verdict is his ears",
      "status": "clear"
     },
     "outcome": "AnFBooks read-aloud with sentence chunking, highlighting, speed, sleep timer and pronunciation handling, continuous across scanned pages",
@@ -404,13 +404,13 @@
    ],
    "capability": "Read-aloud voice quality (Piper default)",
    "date": "2026-12-11",
-   "evidence": "Kelvin: sounded a bit robotic; A/B voice variants still owed",
-   "next_action": "A/B variants for Kelvin ears; ElevenLabs BYOK optional only",
+   "evidence": "User: sounded a bit robotic; A/B voice variants still owed",
+   "next_action": "A/B variants for the user's ears; ElevenLabs BYOK optional only",
    "owner": "kevo",
    "reuse_candidates": [
     "shared voice A/B harness"
    ],
-   "source": "Kelvin ears Dec 11 2026",
+   "source": "User ears Dec 11 2026",
    "status": "failed"
   },
   {
@@ -419,9 +419,9 @@
    ],
    "capability": "Orion Store / Morphe patching, paywall bypass, spoofing",
    "date": "2026-12-11",
-   "evidence": "Kelvin boundary: ideas only, never copy patch code/paywall bypass/spoof/redistribute; no public stores",
+   "evidence": "User boundary: ideas only, never copy patch code/paywall bypass/spoof/redistribute; no public stores",
    "next_action": "none; boundary stands",
-   "owner": "kelvin",
+   "owner": "user",
    "reuse_candidates": [
     "catalogue UX ideas only"
    ],
@@ -467,13 +467,13 @@
    "date": "2026-12-12",
    "evidence": "9B SHA download passed; CPU fallback passed; gate core passed Dec 11 fresh profile",
    "gate": {
-    "check": "Fresh-profile first run reaches Ready with self-test; residency retest under real laptop load without closing Kelvin apps; no release without his tap",
+    "check": "Fresh-profile first run reaches Ready with self-test; residency retest under real laptop load without closing User apps; no release without his tap",
     "examples": [
      "routine tool call answered by 4B fast",
      "hard question escalates to 9B with honest engine label"
     ],
     "interview": {
-     "note": "Clear from record: Kelvin set the 0.1.67 first-run gate Dec 11-12 and chose residency plus instant commands first; release on his tap only",
+     "note": "Clear from record: User set the 0.1.67 first-run gate Dec 11-12 and chose residency plus instant commands first; release on his tap only",
      "status": "clear"
     },
     "outcome": "AnF tiered local brain: Qwen3.5-4B always-on for routine calls, DeepSeek 9B escalation only where hardware carries it, verified download on first use",
@@ -482,7 +482,7 @@
      "AnF 0.1.67 first-run gate evidence Dec 11-13"
     ]
    },
-   "next_action": "residency retest under real load, then Kelvin release tap",
+   "next_action": "residency retest under real load, then User release tap",
    "owner": "kevo",
    "reuse_candidates": [
     "Kevo Room partner model settings"
@@ -497,7 +497,7 @@
    "capability": "Routine tool-call latency with full tool catalogue",
    "date": "2026-12-12",
    "evidence": "102 tools ~7780 tokens; cold call >15min, model paged out 0.05-0.6GB free RAM; pruning #389 merged, residency/instant fixes merged, retest pending",
-   "next_action": "laptop retest under real load without closing Kelvin apps",
+   "next_action": "laptop retest under real load without closing User apps",
    "owner": "kevo",
    "reuse_candidates": [
     "tool-schema pruning pattern for Kevo Room Ask"
@@ -519,7 +519,7 @@
      "emergency stop pauses room, heartbeat still allowed"
     ],
     "interview": {
-     "note": "Clear from record: Kelvin said go full in Dec 12, thin core first; spec written Dec 13 from that record",
+     "note": "Clear from record: User said go full in Dec 12, thin core first; spec written Dec 13 from that record",
      "status": "clear"
     },
     "outcome": "Kevo Room thin core: registry, tasks, decisions, inbox, audit, export, emergency stop; every install starts empty",
@@ -548,7 +548,7 @@
      "revoked member cannot read new messages after rotation"
     ],
     "interview": {
-     "note": "Clear from record: Kelvin directed E2EE rooms Dec 12 full-in; recovery-key loss final, stated to him in e2ee.md",
+     "note": "Clear from record: User directed E2EE rooms Dec 12 full-in; recovery-key loss final, stated to him in e2ee.md",
      "status": "clear"
     },
     "outcome": "Server-blind E2EE private rooms: device keys, wrapped room keys, recovery key, rotation on member change; limits documented honestly",
@@ -579,7 +579,7 @@
      "recipe trying to approve is rejected by design"
     ],
     "interview": {
-     "note": "Clear from record: Kelvin directed general automation builder Dec 12, phased thin core first; approve/merge/release/spend stay human",
+     "note": "Clear from record: User directed general automation builder Dec 12, phased thin core first; approve/merge/release/spend stay human",
      "status": "clear"
     },
     "outcome": "Owner-only automation recipes with visual builder, allowlisted actions and dry-run; automation can never approve, merge, release or spend",
@@ -610,7 +610,7 @@
      "rollback restores previous version"
     ],
     "interview": {
-     "note": "Clear from record: Kelvin directed marketplace Dec 12 full-in, private and free; public marketplace stays human-only decision",
+     "note": "Clear from record: User directed marketplace Dec 12 full-in, private and free; public marketplace stays human-only decision",
      "status": "clear"
     },
     "outcome": "Private signed marketplace catalogue: signed manifests, permissions diff before install, owner approval, rollback; no paid or public listings",
@@ -635,13 +635,13 @@
    "date": "2026-12-12",
    "evidence": "138 tests, 16 review rounds APPROVE; anonymous signup/age gate UNVERIFIED",
    "gate": {
-    "check": "Public-room tests green (PR #8, 138 tests, review rounds); anonymous signup/age gate UNVERIFIED and no exposure without Kelvin decision",
+    "check": "Public-room tests green (PR #8, 138 tests, review rounds); anonymous signup/age gate UNVERIFIED and no exposure without User decision",
     "examples": [
      "pre-moderated post held for review",
      "public member cannot create a task or decision"
     ],
     "interview": {
-     "note": "Clear from record: Kelvin directed public rooms Dec 12; any real exposure waits his decision",
+     "note": "Clear from record: User directed public rooms Dec 12; any real exposure waits his decision",
      "status": "clear"
     },
     "outcome": "Public rooms with moderation that grant no decision, merge, release or spending authority; owner kill switch for all public rooms",
@@ -650,7 +650,7 @@
      "kevoroom/public_rooms.py"
     ]
    },
-   "next_action": "Kelvin decision before any exposure",
+   "next_action": "User decision before any exposure",
    "owner": "kevo",
    "reuse_candidates": [],
    "source": "Kevo Room PR #8",
@@ -670,7 +670,7 @@
      "non-allowlisted command refused and audited"
     ],
     "interview": {
-     "note": "Clear from record: Kelvin directed laptop connection work Dec 11-12; nothing installs on his laptop beyond Kevo Room without his word",
+     "note": "Clear from record: User directed laptop connection work Dec 11-12; nothing installs on his laptop beyond Kevo Room without his word",
      "status": "clear"
     },
     "outcome": "Laptop runner foundation: allowlisted repos/commands, worktrees, file locks, pinned host fingerprint, pause/revoke",
@@ -695,18 +695,18 @@
    "date": "2026-12-11",
    "evidence": "Unpaused Dec 13, 2026: proceeds in parallel with 0.1.67 gate (release criterion, not queue blocker); installs start empty, vault never bundled",
    "gate": {
-    "check": "Compile run keeps provenance links per page; fresh install contains none of Kelvin notes; proceeds in parallel with the 0.1.67 gate, not blocked by it",
+    "check": "Compile run keeps provenance links per page; fresh install contains none of User notes; proceeds in parallel with the 0.1.67 gate, not blocked by it",
     "examples": [
      "raw note compiles to wiki page citing its source",
      "empty install shows empty second brain"
     ],
     "interview": {
-     "note": "Clear from record: Kelvin unpaused 0.1.67 queue blocking Dec 13, 2026 18:35 PST; release still on his tap when AnF functions properly",
+     "note": "Clear from record: User unpaused 0.1.67 queue blocking Dec 13, 2026 18:35 PST; release still on his tap when AnF functions properly",
      "status": "clear"
     },
-    "outcome": "Second-brain compile loop: raw inbox compiled to wiki with provenance; installs start empty, Kelvin vault never bundled or shipped",
+    "outcome": "Second-brain compile loop: raw inbox compiled to wiki with provenance; installs start empty, User vault never bundled or shipped",
     "research": [
-     "Kelvin video Dec 11 2026",
+     "User video Dec 11 2026",
      "AnF draft PR #375 queue record"
     ]
    },
@@ -716,7 +716,7 @@
     "Kevo Room memory/context",
     "folder-as-agent"
    ],
-   "source": "Kelvin video Dec 11; AnF draft PR #375",
+   "source": "User video Dec 11; AnF draft PR #375",
    "status": "queued"
   },
   {
@@ -733,7 +733,7 @@
      "rollback is pointing back to Vercel"
     ],
     "interview": {
-     "note": "Clear from record: Kelvin Dec 13, 2026 unpaused queue blocking; no spending, free tier only, production boundary kept",
+     "note": "Clear from record: User Dec 13, 2026 unpaused queue blocking; no spending, free tier only, production boundary kept",
      "status": "clear"
     },
     "outcome": "Cloudflare Pages static hosting test as Vercel backup for AnFSpanish web, Vercel kept until the backup is proven",
@@ -747,7 +747,7 @@
    "reuse_candidates": [
     "Kevo Room PWA hosting"
    ],
-   "source": "AnFSpanish PR #48 merged by Kelvin Dec 12",
+   "source": "AnFSpanish PR #48 merged by User Dec 12",
    "status": "queued"
   },
   {
@@ -758,7 +758,7 @@
    "capability": "Kevo Agent stable relay (Windows service, device-key pairing)",
    "date": "2026-12-12",
    "evidence": "Design only Dec 12; Pinggy fallback proven, restart-before-login UNVERIFIED",
-   "next_action": "Kelvin tap to prototype/install",
+   "next_action": "User tap to prototype/install",
    "owner": "kevo",
    "reuse_candidates": [
     "laptop runner transport"
@@ -789,27 +789,27 @@
    "date": "2026-12-12",
    "evidence": "Duplicate word-of-day, header overlap, related-words nonsense, all-red story text observed in recording; fixes UNVERIFIED",
    "gate": {
-    "check": "Desktop and mobile screenshots judged against a real example; Kelvin device look; no release without his tap",
+    "check": "Desktop and mobile screenshots judged against a real example; User device look; no release without his tap",
     "examples": [
      "story page with one primary action",
      "tap-word popup without covering the sentence"
     ],
     "interview": {
-     "note": "Clear from record: Kelvin showed the faults in his recording and gave go-ahead Dec 12; fixes UNVERIFIED until screenshots",
+     "note": "Clear from record: User showed the faults in his recording and gave go-ahead Dec 12; fixes UNVERIFIED until screenshots",
      "status": "clear"
     },
     "outcome": "AnFSpanish reading UI redesign: clean story page, calm colours, tap-word, follow-along highlight; no duplicate word-of-day or header overlap",
     "research": [
-     "Kelvin screen recording Dec 12 22:25 PST and go-ahead 22:38",
+     "User screen recording Dec 12 22:25 PST and go-ahead 22:38",
      "AnFBooks reading typography as taste example"
     ]
    },
-   "next_action": "build round, no release without Kelvin tap",
+   "next_action": "build round, no release without User tap",
    "owner": "kevo",
    "reuse_candidates": [
     "AnFBooks reading typography"
    ],
-   "source": "Kelvin screen recording Dec 12 22:25 PST + go-ahead 22:38",
+   "source": "User screen recording Dec 12 22:25 PST + go-ahead 22:38",
    "status": "queued"
   },
   {
@@ -819,8 +819,8 @@
    "capability": "AnFSpanish APK size (342MB, 337MB audio)",
    "date": "2026-12-12",
    "evidence": "app/audio 337MB 11376 files Mexican 212MB Spain ~125MB + ~35MB dictionary; slimming = dialect choice",
-   "next_action": "Kelvin choice: one dialect bundled + optional, or full offline",
-   "owner": "kelvin",
+   "next_action": "User choice: one dialect bundled + optional, or full offline",
+   "owner": "user",
    "reuse_candidates": [
     "optional-download pattern AnF models"
    ],
@@ -833,8 +833,8 @@
    ],
    "capability": "cloudflared service install --token flag",
    "date": "2026-12-10",
-   "evidence": "Flag does not exist; credential argument is positional. Wrong command given to Kelvin, service never installed",
-   "next_action": "verify commands involving tokens before Kelvin runs them",
+   "evidence": "Flag does not exist; credential argument is positional. Wrong command given to the user, service never installed",
+   "next_action": "verify commands involving tokens before the user runs them",
    "owner": "kevo",
    "reuse_candidates": [],
    "source": "Failure memory Dec 10 2026",
@@ -868,12 +868,12 @@
      "rejected Extensa stays rejected with evidence"
     ],
     "interview": {
-     "note": "Clear from record: Kelvin directed smart allocation and reuse Dec 12; spec written Dec 13 from that record",
+     "note": "Clear from record: User directed smart allocation and reuse Dec 12; spec written Dec 13 from that record",
      "status": "clear"
     },
     "outcome": "Capability registry plus harvest loop itself: one index across all apps, per-app verdict per candidate, failures kept as failure memory",
     "research": [
-     "Kelvin smart-allocation rule Dec 12 22:42 PST",
+     "User smart-allocation rule Dec 12 22:42 PST",
      "registry.md and kevoroom/registry.py"
     ]
    },
@@ -882,7 +882,7 @@
    "reuse_candidates": [
     "all apps harvest verdicts"
    ],
-   "source": "Kelvin Dec 12 22:42 PST",
+   "source": "User Dec 12 22:42 PST",
    "status": "built"
   },
   {
@@ -891,7 +891,7 @@
    ],
    "capability": "2minspanish/Subyz as tracked Spanish source",
    "date": "2026-12-12",
-   "evidence": "Brand funnel for Subyz app (provider Igor Meleshko, App Store), 5,244 followers, synthetic voice, no teacher credentials/academy shown; sampled lessons generally correct Spain Spanish but marketing content, fails Kelvin credible-source rule (no random accounts). Format ideas only, never verbatim.",
+   "evidence": "Brand funnel for Subyz app (provider Igor Meleshko, App Store), 5,244 followers, synthetic voice, no teacher credentials/academy shown; sampled lessons generally correct Spain Spanish but marketing content, fails User credible-source rule (no random accounts). Format ideas only, never verbatim.",
    "next_action": "do not track; revisit only if credentials/native-teacher evidence appears",
    "owner": "kevo",
    "reuse_candidates": [],
@@ -1008,7 +1008,7 @@
    ],
    "capability": "Prompt Pyramid workflow: finished thing + pass/fail check, research first, interview-me spec, real examples/taste; short CLAUDE.md/AGENTS.md (<200 lines, only what partner cannot see)",
    "date": "2026-12-12",
-   "evidence": "Kelvin video frames Dec 12 2026 (claims UNVERIFIED); Anthropic Claude Code best practices via docs.claude.com summaries checked Dec 12 2026: pass/fail check central, IMPORTANT emphasis won't fix missed lines (hooks/gates instead), interview-then-spec, examples steer output",
+   "evidence": "User video frames Dec 12 2026 (claims UNVERIFIED); Anthropic Claude Code best practices via docs.claude.com summaries checked Dec 12 2026: pass/fail check central, IMPORTANT emphasis won't fix missed lines (hooks/gates instead), interview-then-spec, examples steer output",
    "gate": {
     "check": "Gate validator rejects ungated queued/built work and pressure text; AGENTS.md length audited per repo; prompting.md recipe present",
     "examples": [
@@ -1016,12 +1016,12 @@
      "gate spec with outcome/check/research/interview/examples passes"
     ],
     "interview": {
-     "note": "Clear from record: Kelvin made the gate forever Dec 13 2026; spec written from that direction",
+     "note": "Clear from record: User made the gate forever Dec 13 2026; spec written from that direction",
      "status": "clear"
     },
     "outcome": "Prompt Pyramid workflow everywhere: finished thing plus pass/fail check, research first, interview-me spec, real examples; short AGENTS.md under 200 lines",
     "research": [
-     "Prompt Pyramid video Kelvin Dec 12 2026, claims UNVERIFIED beyond frames",
+     "Prompt Pyramid video User Dec 12 2026, claims UNVERIFIED beyond frames",
      "Anthropic Claude Code best practices checked Dec 12",
      "kevoroom/prompting.py"
     ]
@@ -1030,11 +1030,11 @@
    "owner": "kevo",
    "reuse_candidates": [
     "AnF voice taste examples",
-    "AnFBooks read-aloud Kelvin-ears check",
+    "AnFBooks read-aloud User-ears check",
     "AnFSpanish dialect/level interview",
     "KevoRoom Ask interview-to-build-plan"
    ],
-   "source": "Prompt Pyramid video (Kelvin, Dec 12 2026) + Anthropic Claude Code best practices",
+   "source": "Prompt Pyramid video (User, Dec 12 2026) + Anthropic Claude Code best practices",
    "status": "queued"
   },
   {
@@ -1053,7 +1053,7 @@
      "gov manual entry with provenance and licence"
     ],
     "interview": {
-     "note": "Clear from record: Kelvin sent the video Dec 12; volunteer content not medical advice, disclaimer required",
+     "note": "Clear from record: User sent the video Dec 12; volunteer content not medical advice, disclaimer required",
      "status": "clear"
     },
     "outcome": "Offline survival/reference packs design: public-domain or CC sources only with provenance, licence and date; small core pack first; medical disclaimer and emergency-first card",
@@ -1070,7 +1070,7 @@
     "AnFSpanish emergency Spanish phrases pack",
     "KevoRoom pack manifest/SHA catalogue"
    ],
-   "source": "Pocket Vault video (Kelvin Dec 12 2026) + pocketvaultoffline.com checked Dec 12",
+   "source": "Pocket Vault video (User Dec 12 2026) + pocketvaultoffline.com checked Dec 12",
    "status": "queued"
   },
   {
@@ -1080,7 +1080,7 @@
    ],
    "capability": "Magnitude tiered MoE inference (GPU/RAM/SSD expert streaming, machine profiling, harness connect)",
    "date": "2026-12-12",
-   "evidence": "Apache-2.0, 18.6k stars at check, spreads MoE experts VRAM/RAM/SSD ~5% active/token, Windows/macOS/Linux, CPU possible; video demo 16in MacBook Pro M4 Max 64GB, models 12-70GB, vendor tok/s UNVERIFIED on Kelvin 8.3GB integrated laptop",
+   "evidence": "Apache-2.0, 18.6k stars at check, spreads MoE experts VRAM/RAM/SSD ~5% active/token, Windows/macOS/Linux, CPU possible; video demo 16in MacBook Pro M4 Max 64GB, models 12-70GB, vendor tok/s UNVERIFIED on User 8.3GB integrated laptop",
    "gate": {
     "check": "Profile recorded with memory/disk numbers; verdict adopt-or-reject with evidence; proceeds in parallel, not blocked by the 0.1.67 gate",
     "examples": [
@@ -1088,22 +1088,22 @@
      "reject verdict kept as failure memory if it does not fit"
     ],
     "interview": {
-     "note": "Clear from record: Kelvin unpaused queue blocking Dec 13, 2026; Kelvin tap before any install on his laptop",
+     "note": "Clear from record: User unpaused queue blocking Dec 13, 2026; User tap before any install on his laptop",
      "status": "clear"
     },
-    "outcome": "Magnitude experiment verdict (parallel with 0.1.67 gate): honest machine-fit profile of Kelvin laptop versus the 4B+9B tier; no install or claim without laptop proof",
+    "outcome": "Magnitude experiment verdict (parallel with 0.1.67 gate): honest machine-fit profile of User laptop versus the 4B+9B tier; no install or claim without laptop proof",
     "research": [
-     "Magnitude video and github.com/magnitudedev/magnitude checked Dec 12, vendor speed UNVERIFIED on Kelvin laptop",
+     "Magnitude video and github.com/magnitudedev/magnitude checked Dec 12, vendor speed UNVERIFIED on User laptop",
      "AnF tiered brain gate evidence"
     ]
    },
-   "next_action": "Parallel with 0.1.67 gate (Dec 13 unpause): profile Kelvin laptop fit honestly vs 4B+9B tier; no install/claim without laptop proof and Kelvin tap",
+   "next_action": "Parallel with 0.1.67 gate (Dec 13 unpause): profile User laptop fit honestly vs 4B+9B tier; no install/claim without laptop proof and User tap",
    "owner": "kevo",
    "reuse_candidates": [
     "AnF bigger-machine brain tier experiment parallel with 0.1.67 gate",
     "KevoRoom partner model catalogue with machine-fit honesty"
    ],
-   "source": "Magnitude video (Kelvin Dec 12 2026) + github.com/magnitudedev/magnitude checked Dec 12",
+   "source": "Magnitude video (User Dec 12 2026) + github.com/magnitudedev/magnitude checked Dec 12",
    "status": "queued"
   },
   {
@@ -1123,23 +1123,23 @@
      "SpotX rejected with reason in registry"
     ],
     "interview": {
-     "note": "Clear from record: triage queued Dec 12 with boundaries stated; Win11Debloat never runs on Kelvin laptop without explicit approval plus restore point",
+     "note": "Clear from record: triage queued Dec 12 with boundaries stated; Win11Debloat never runs on User laptop without explicit approval plus restore point",
      "status": "clear"
     },
     "outcome": "sansser list triage verdicts: legitimate Stirling-PDF/Immich-style slices queued; SpotX/SmartTube/yt-dlp bypass and downloading rejected; Win11Debloat catalogue-only",
     "research": [
      "sansser video and GitHub API checks Dec 12 2026",
-     "Kelvin boundaries: no paywall bypass, no piracy automation"
+     "User boundaries: no paywall bypass, no piracy automation"
     ]
    },
-   "next_action": "Queue only legitimate slices; reject paywall/ad bypass patching and copyrighted downloading; Win11Debloat never run on Kelvin laptop without explicit approval + restore point",
+   "next_action": "Queue only legitimate slices; reject paywall/ad bypass patching and copyrighted downloading; Win11Debloat never run on User laptop without explicit approval + restore point",
    "owner": "kevo",
    "reuse_candidates": [
     "AnFBooks PDF handout tools slice",
     "AnF photo library local-first ideas",
     "KevoRoom free-stack catalogue entries with boundary labels"
    ],
-   "source": "sansser video (Kelvin Dec 12 2026) + GitHub API checks Dec 12",
+   "source": "sansser video (User Dec 12 2026) + GitHub API checks Dec 12",
    "status": "queued"
   },
   {
@@ -1148,7 +1148,7 @@
    ],
    "capability": "SpotX/SmartTube ad/paywall bypass patching",
    "date": "2026-12-12",
-   "evidence": "SpotX patches Spotify desktop, SmartTube ad-free YouTube client per video/GitHub descriptions; Kelvin boundaries: no paywall bypasses/spoofing, ad-free own apps only",
+   "evidence": "SpotX patches Spotify desktop, SmartTube ad-free YouTube client per video/GitHub descriptions; User boundaries: no paywall bypasses/spoofing, ad-free own apps only",
    "next_action": "none - do not build or recommend install",
    "owner": "kevo",
    "reuse_candidates": [],
@@ -1162,8 +1162,8 @@
    ],
    "capability": "yt-dlp copyrighted media downloading automation",
    "date": "2026-12-12",
-   "evidence": "Video frames show yt-dlp <any video> 1733 sites + RIAA DMCA history; Kelvin boundary no piracy automation/auto-downloading copyrighted media; owned/licensed media catalogue only",
-   "next_action": "none - owned/licensed import only if Kelvin supplies files",
+   "evidence": "Video frames show yt-dlp <any video> 1733 sites + RIAA DMCA history; User boundary no piracy automation/auto-downloading copyrighted media; owned/licensed media catalogue only",
+   "next_action": "none - owned/licensed import only if the user supplies files",
    "owner": "kevo",
    "reuse_candidates": [],
    "source": "sansser video Dec 12 2026",
@@ -1184,12 +1184,12 @@
      "other providers strip plus-tag only"
     ],
     "interview": {
-     "note": "Clear from record: Kelvin sent the video Dec 13 and the guard was built same day; spec written from that record",
+     "note": "Clear from record: User sent the video Dec 13 and the guard was built same day; spec written from that record",
      "status": "clear"
     },
     "outcome": "Email normalization plus alias duplicate detection before any registration duplicate check; phone OTP only where money or bonus exists, no paid SMS",
     "research": [
-     "Kelvin video Dec 13 2026 on Gmail dot/plus-tag abuse",
+     "User video Dec 13 2026 on Gmail dot/plus-tag abuse",
      "kevoroom/email_norm.py"
     ]
    },
@@ -1200,7 +1200,7 @@
     "AnFBooks accounts",
     "AnFSpanish accounts"
    ],
-   "source": "Kelvin video Dec 13 Gmail dot/+tag abuse",
+   "source": "User video Dec 13 Gmail dot/+tag abuse",
    "status": "built"
   },
   {
@@ -1226,7 +1226,7 @@
     },
     "outcome": "Clear CTA audit: one primary action per screen across AnFSpanish web and KevoRoom front door, competing equal-weight buttons fixed",
     "research": [
-     "Kelvin video Dec 13 website signs",
+     "User video Dec 13 website signs",
      "UI quality gate Dec 13 2026 in registry rules"
     ]
    },
@@ -1235,7 +1235,7 @@
    "reuse_candidates": [
     "first-run screens all apps"
    ],
-   "source": "Kelvin video Dec 13 website signs",
+   "source": "User video Dec 13 website signs",
    "status": "queued"
   },
   {
@@ -1246,20 +1246,20 @@
    ],
    "capability": "Local help sheet + human handoff to apps email",
    "date": "2026-12-13",
-   "evidence": "Study THREE-VIDEOS-DEC13-STUDY.md; gate: outcome offline FAQ answers top questions then email handoff, pass/fail top-10 questions offline + handoff opens with context, research dedicated apps email wired Dec 12, interview top questions from Kelvin, examples AnF companion",
+   "evidence": "Study THREE-VIDEOS-DEC13-STUDY.md; gate: outcome offline FAQ answers top questions then email handoff, pass/fail top-10 questions offline + handoff opens with context, research dedicated apps email wired Dec 12, interview top questions from the user, examples AnF companion",
    "gate": {
-    "check": "Top-10 questions answered offline in tests/screenshots; handoff opens mail with context; Kelvin reviews the question list before shipping",
+    "check": "Top-10 questions answered offline in tests/screenshots; handoff opens mail with context; User reviews the question list before shipping",
     "examples": [
      "offline answer for a top question",
      "email handoff prefilled with app and question context"
     ],
     "interview": {
-     "note": "Clear from record: study gate recorded Dec 13; top questions harvested from real mail and Kelvin reviews the list before ship",
+     "note": "Clear from record: study gate recorded Dec 13; top questions harvested from real mail and User reviews the list before ship",
      "status": "clear"
     },
     "outcome": "Local help sheet plus human handoff to the apps email: offline answers to top questions, then email handoff carrying context; no third-party chat embed",
     "research": [
-     "Kelvin video Dec 13 website chatbot",
+     "User video Dec 13 website chatbot",
      "Dedicated apps email wired Dec 12 2026"
     ]
    },
@@ -1269,7 +1269,7 @@
     "AnF help",
     "KevoRoom Ask"
    ],
-   "source": "Kelvin video Dec 13 website chatbot",
+   "source": "User video Dec 13 website chatbot",
    "status": "queued"
   },
   {
@@ -1278,7 +1278,7 @@
    ],
    "capability": "Ollama vs llama.cpp same-model residency test",
    "date": "2026-12-13",
-   "evidence": "Study THREE-VIDEOS-DEC13-STUDY.md; gate: outcome adopt better runner only, pass/fail same 4B real-load cold call + working set both ways, research #396 CPU+mlock fix, interview Kelvin tap before laptop install, examples tiered brain 4B+9B; parallel with 0.1.67 gate (Dec 13 unpause)",
+   "evidence": "Study THREE-VIDEOS-DEC13-STUDY.md; gate: outcome adopt better runner only, pass/fail same 4B real-load cold call + working set both ways, research #396 CPU+mlock fix, interview User tap before laptop install, examples tiered brain 4B+9B; parallel with 0.1.67 gate (Dec 13 unpause)",
    "gate": {
     "check": "Same 4B model measured both runners under real load; verdict with numbers; proceeds in parallel, not blocked by the release gate",
     "examples": [
@@ -1286,21 +1286,21 @@
      "working set graph under normal app load"
     ],
     "interview": {
-     "note": "Clear from record: Kelvin unpaused queue blocking Dec 13, 2026; Kelvin tap before any laptop install",
+     "note": "Clear from record: User unpaused queue blocking Dec 13, 2026; User tap before any laptop install",
      "status": "clear"
     },
     "outcome": "Same-model residency verdict (parallel with 0.1.67 gate): adopt the better runner only, based on real-load cold call and working set both ways",
     "research": [
-     "Kelvin video Dec 13 local AI hosting",
+     "User video Dec 13 local AI hosting",
      "AnF residency fix #396 cpu plus mlock evidence"
     ]
    },
-   "next_action": "experiment in parallel with 0.1.67 gate; Kelvin tap before laptop install",
+   "next_action": "experiment in parallel with 0.1.67 gate; User tap before laptop install",
    "owner": "kevo",
    "reuse_candidates": [
     "KevoRoom catalogue"
    ],
-   "source": "Kelvin video Dec 13 local AI hosting",
+   "source": "User video Dec 13 local AI hosting",
    "status": "queued"
   },
   {
@@ -1308,13 +1308,13 @@
     "AnF",
     "KevoRoom"
    ],
-   "capability": "ComfyUI/Flux/LTX + Beowulf + paid cloud GPU on Kelvin laptop",
+   "capability": "ComfyUI/Flux/LTX + Beowulf + paid cloud GPU on User laptop",
    "date": "2026-12-13",
    "evidence": "8.3GB RAM integrated graphics; ComfyUI/Flux/LTX GPU-heavy, Beowulf needs multiple machines, Hetzner/Modal/RunPod paid vs no-spending rule",
    "next_action": "catalogue-only note for future bigger hardware; none now",
    "owner": "kevo",
    "reuse_candidates": [],
-   "source": "Kelvin video Dec 13 local AI hosting",
+   "source": "User video Dec 13 local AI hosting",
    "status": "rejected"
   },
   {
@@ -1325,28 +1325,28 @@
    "date": "2026-12-13",
    "evidence": "PR #60 merged de1bc8b (superseded #59 after Kato #58); CI green all; independent review REQUEST CHANGES then APPROVE; verify-companion passed; screenshots ~/workspace/anfspanish-companion-dec13/; real-device mic UNVERIFIED",
    "gate": {
-    "check": "PR #60 merged CI green, verify-companion passed, screenshots recorded; real-device mic score UNVERIFIED, no release without Kelvin tap",
+    "check": "PR #60 merged CI green, verify-companion passed, screenshots recorded; real-device mic score UNVERIFIED, no release without User tap",
     "examples": [
      "Luz card with daily goal ring",
      "pronunciation score after speaking a phrase"
     ],
     "interview": {
-     "note": "Clear from record: Kelvin sent the video Dec 13; original mascot and content only",
+     "note": "Clear from record: User sent the video Dec 13; original mascot and content only",
      "status": "clear"
     },
     "outcome": "AnFSpanish daily companion card: original mascot Luz, daily goal, pronunciation score; no copied branding or mascot",
     "research": [
-     "Kelvin video Dec 13 build-Duolingo-yourself, ideas only",
+     "User video Dec 13 build-Duolingo-yourself, ideas only",
      "AnFSpanish main audit Dec 13"
     ]
    },
-   "next_action": "Kelvin device check of mic score; no release without tap",
+   "next_action": "User device check of mic score; no release without tap",
    "owner": "kevo",
    "reuse_candidates": [
     "AnFBooks",
     "AnF"
    ],
-   "source": "Kelvin video Dec 13 build-Duolingo-yourself; audit of AnFSpanish main",
+   "source": "User video Dec 13 build-Duolingo-yourself; audit of AnFSpanish main",
    "status": "built"
   },
   {
@@ -1359,10 +1359,10 @@
    "capability": "Paid API endless lessons / pasted API keys in chat or code",
    "date": "2026-12-13",
    "evidence": "No-spending rule; secrets never in chat/code; lessons stay original/offline/free, BYOK only optional secure-entry",
-   "next_action": "none; revisit only if Kelvin directs BYOK",
+   "next_action": "none; revisit only if User directs BYOK",
    "owner": "kevo",
    "reuse_candidates": [],
-   "source": "Kelvin video Dec 13 build-Duolingo-yourself (OpenRouter key)",
+   "source": "User video Dec 13 build-Duolingo-yourself (OpenRouter key)",
    "status": "rejected"
   },
   {
@@ -1375,7 +1375,7 @@
    "next_action": "none",
    "owner": "kevo",
    "reuse_candidates": [],
-   "source": "Kelvin video Dec 13 build-Duolingo-yourself",
+   "source": "User video Dec 13 build-Duolingo-yourself",
    "status": "rejected"
   },
   {
@@ -1385,7 +1385,7 @@
    ],
    "capability": "Local hold-to-talk dictation (type into focused app)",
    "date": "2026-12-13",
-   "evidence": "Audit Dec 13: AnF kevo_ears.rs sherpa-onnx VAD+KWS+streaming zipformer ASR int8, SHA-pinned <100MB, SendInput media-only; gaps hotkey/cleanup/typing/UI. Gate+plan KevoRoom DICTATION.md. UNVERIFIED laptop/RAM/accent. AnF build pending Kelvin go-ahead after clone execution-risk flag.",
+   "evidence": "Audit Dec 13: AnF kevo_ears.rs sherpa-onnx VAD+KWS+streaming zipformer ASR int8, SHA-pinned <100MB, SendInput media-only; gaps hotkey/cleanup/typing/UI. Gate+plan KevoRoom DICTATION.md. UNVERIFIED laptop/RAM/accent. AnF build pending User go-ahead after clone execution-risk flag.",
    "gate": {
     "check": "Cleanup function unit tests green; screenshot proof of typed text in a focused app; laptop, memory and accent UNVERIFIED until device test",
     "examples": [
@@ -1393,23 +1393,23 @@
      "media keys still work, typing uses unicode input"
     ],
     "interview": {
-     "note": "Answered from record Dec 13: local not cloud (cloud rejected), type into focused app, deterministic cleanup; AnF build slice waits Kelvin go-ahead",
+     "note": "Answered from record Dec 13: local not cloud (cloud rejected), type into focused app, deterministic cleanup; AnF build slice waits User go-ahead",
      "status": "clear"
     },
     "outcome": "Local hold-to-talk dictation in AnF: hold key, speak, cleaned text types into the focused app; fully offline, no recording upload",
     "research": [
-     "Kelvin video Dec 13 local dictation versus cloud",
+     "User video Dec 13 local dictation versus cloud",
      "dictation.md gate and plan",
      "AnF ears audit: sherpa-onnx streaming recognizer"
     ]
    },
-   "next_action": "Kelvin go-ahead, then cleanup fn+tests, dictation mode, SendInput unicode typing, screenshot proof",
+   "next_action": "User go-ahead, then cleanup fn+tests, dictation mode, SendInput unicode typing, screenshot proof",
    "owner": "kevo",
    "reuse_candidates": [
     "AnFSpanish speaking practice",
     "AnFBooks notes dictation"
    ],
-   "source": "Kelvin video Dec 13 local Mac dictation vs cloud Wispr-class",
+   "source": "User video Dec 13 local Mac dictation vs cloud Wispr-class",
    "status": "queued"
   },
   {
@@ -1434,7 +1434,7 @@
     },
     "outcome": "Deterministic offline filler cleanup for dictation, English and dialect-aware Spanish fillers; no model pass on 8GB hardware",
     "research": [
-     "Kelvin video Dec 13 dictation before/after",
+     "User video Dec 13 dictation before/after",
      "Example: um so can we like move the meeting to Friday becomes Can we move the meeting to Friday?"
     ]
    },
@@ -1443,7 +1443,7 @@
    "reuse_candidates": [
     "AnFSpanish Spanish fillers eh/este/o sea dialect-aware"
    ],
-   "source": "Kelvin video Dec 13 dictation before/after",
+   "source": "User video Dec 13 dictation before/after",
    "status": "queued"
   },
   {
@@ -1456,7 +1456,7 @@
    "next_action": "none",
    "owner": "kevo",
    "reuse_candidates": [],
-   "source": "Kelvin video Dec 13",
+   "source": "User video Dec 13",
    "status": "rejected"
   },
   {
@@ -1477,12 +1477,12 @@
      "gap list with honest confidence at the end"
     ],
     "interview": {
-     "note": "Clear from record: Kelvin sent the video Dec 13; recognition is not production rule recorded same day",
+     "note": "Clear from record: User sent the video Dec 13; recognition is not production rule recorded same day",
      "status": "clear"
     },
     "outcome": "Teach-back mode: user teaches, app is the student, asks about gaps, honest confidence; never does homework for the user",
     "research": [
-     "Kelvin video Dec 13 fluency illusion",
+     "User video Dec 13 fluency illusion",
      "kevoroom/teachback.py and teachback.md"
     ]
    },
@@ -1493,7 +1493,7 @@
     "AnFBooks after-chapter",
     "AnFSpanish explain in Spanish"
    ],
-   "source": "Kelvin video Dec 13 2026 fluency illusion",
+   "source": "User video Dec 13 2026 fluency illusion",
    "status": "built"
   },
   {
@@ -1510,7 +1510,7 @@
      "known word reappearing in a new story"
     ],
     "interview": {
-     "note": "Clear from record: Kelvin sent the video Dec 13; honest meter, no inflated progress claims",
+     "note": "Clear from record: User sent the video Dec 13; honest meter, no inflated progress claims",
      "status": "clear"
     },
     "outcome": "Kato Lomb honest exposure in AnFSpanish: 12h/week reading plus listening meter, graded level path, known words repeated in new contexts, emotion hook",
@@ -1519,7 +1519,7 @@
      "AnFSpanish PR #58 review record"
     ]
    },
-   "next_action": "Kelvin device look; reuse meter pattern in AnFBooks reading time later",
+   "next_action": "User device look; reuse meter pattern in AnFBooks reading time later",
    "owner": "kevo",
    "reuse_candidates": [
     "AnFBooks reading-time meter"
@@ -1537,7 +1537,7 @@
    "date": "2026-12-13",
    "evidence": "Study ~/workspace/kevo-room-research/KATO-LOMB-DEEP-STUDY.md; AnFSpanish PR #61 queued; device UNVERIFIED",
    "gate": {
-    "check": "Coverage meter matches hand-counted sample text; screenshot proof; device UNVERIFIED until Kelvin look",
+    "check": "Coverage meter matches hand-counted sample text; screenshot proof; device UNVERIFIED until the user looks",
     "examples": [
      "story page showing known-word coverage percent",
      "guess-first prompt before dictionary reveal"
@@ -1575,19 +1575,19 @@
      "switching away stops playback, no background audio"
     ],
     "interview": {
-     "note": "Clear from record: Kelvin asked Dec 13; visible embed only, ripping and ad bypass rejected",
+     "note": "Clear from record: User asked Dec 13; visible embed only, ripping and ad bypass rejected",
      "status": "clear"
     },
     "outcome": "YouTube visible embed lane in AnF: embed by video or playlist ID, visible player, ads intact, no audio-only or background playback",
     "research": [
-     "Kelvin Dec 13 YouTube music ask",
+     "User Dec 13 YouTube music ask",
      "youtube-telegram-storage-study.md, ripping rejected"
     ]
    },
    "next_action": "queue AnF embed by video/playlist ID",
    "owner": "kevo",
    "reuse_candidates": [],
-   "source": "Kelvin Dec 13 YouTube music ask",
+   "source": "User Dec 13 YouTube music ask",
    "status": "queued"
   },
   {
@@ -1598,13 +1598,13 @@
    "capability": "Telegram encrypted backup copy (private channel, encrypt before upload, manifest, restore drill)",
    "date": "2026-12-13",
    "evidence": "Study; 2GB free/file, cloud chats not E2EE, primary streaming rejected",
-   "next_action": "interview Kelvin first (Telegram account + seed files + key custody); learned intake until answered",
+   "next_action": "interview the user first (Telegram account + seed files + key custody); learned intake until answered",
    "owner": "kevo",
    "reuse_candidates": [
     "AnFBooks library backup",
     "AnF data backup"
    ],
-   "source": "Kelvin Dec 13 Telegram server ask",
+   "source": "User Dec 13 Telegram server ask",
    "status": "learned"
   },
   {
@@ -1621,20 +1621,20 @@
      "anti: hidden audio-only player"
     ],
     "interview": {
-     "note": "Kelvin approved Dec 13, chose embed over ripping",
+     "note": "User approved Dec 13, chose embed over ripping",
      "questions": [],
      "status": "clear"
     },
     "outcome": "YouTube plays inside AnF, no reroute",
     "research": "youtube-telegram-storage-study.md embed rules"
    },
-   "next_action": "Kelvin laptop playback check after merge",
+   "next_action": "User laptop playback check after merge",
    "owner": "kevo",
    "reuse_candidates": [
     "AnFSpanish listening videos",
     "AnFBooks author talks"
    ],
-   "source": "Kelvin Dec 13 approved in-app YouTube",
+   "source": "User Dec 13 approved in-app YouTube",
    "status": "built"
   },
   {
@@ -1653,7 +1653,7 @@
      "anti: WebAudio decode whole album into RAM on 8GB"
     ],
     "interview": {
-     "note": "Clear from record: Kelvin wants seamless like SmartTube/Brave feel, legit only; defaults fade as-is, island first",
+     "note": "Clear from record: User wants seamless like SmartTube/Brave feel, legit only; defaults fade as-is, island first",
      "questions": [],
      "status": "clear"
     },
@@ -1662,12 +1662,12 @@
      "firefox-media-study.md audit of AnF music-hub.ts/audio-studio.ts and AnFBooks reader.js/ListeningService.java via gh api"
     ]
    },
-   "next_action": "build core contract + tests, then AnF slice first; device proof UNVERIFIED until Kelvin laptop/phone",
+   "next_action": "build core contract + tests, then AnF slice first; device proof UNVERIFIED until User laptop/phone",
    "owner": "kevo",
    "reuse_candidates": [
     "AnFSpanish listening drills prebuffer/resume"
    ],
-   "source": "Kelvin Dec 13 Firefox-media ask; study kevo-room-research/FIREFOX-MEDIA-STUDY.md",
+   "source": "User Dec 13 Firefox-media ask; study kevo-room-research/FIREFOX-MEDIA-STUDY.md",
    "status": "queued"
   },
   {
@@ -1693,12 +1693,12 @@
      "firefox-media-study.md AnF audit"
     ]
    },
-   "next_action": "queue after shared core; parallel with 0.1.67 gate; Kelvin device check media keys/lock screen",
+   "next_action": "queue after shared core; parallel with 0.1.67 gate; User device check media keys/lock screen",
    "owner": "kevo",
    "reuse_candidates": [
     "AnFBooks island controls"
    ],
-   "source": "Kelvin Dec 13 Firefox-media ask; study kevo-room-research/FIREFOX-MEDIA-STUDY.md",
+   "source": "User Dec 13 Firefox-media ask; study kevo-room-research/FIREFOX-MEDIA-STUDY.md",
    "status": "queued"
   },
   {
@@ -1729,7 +1729,7 @@
    "reuse_candidates": [
     "AnF island pill pattern"
    ],
-   "source": "Kelvin Dec 13 Firefox-media ask; study kevo-room-research/FIREFOX-MEDIA-STUDY.md",
+   "source": "User Dec 13 Firefox-media ask; study kevo-room-research/FIREFOX-MEDIA-STUDY.md",
    "status": "queued"
   },
   {
@@ -1749,7 +1749,7 @@
      "anti: analytics beacon on play"
     ],
     "interview": {
-     "note": "Clear: Kelvin no trackers; lyrics online lookup already opt-out in AnF, keep",
+     "note": "Clear: User no trackers; lyrics online lookup already opt-out in AnF, keep",
      "questions": [],
      "status": "clear"
     },
@@ -1763,7 +1763,7 @@
    "reuse_candidates": [
     "KevoRoom embed/link previews if ever added"
    ],
-   "source": "Kelvin Dec 13 Firefox-media ask; study kevo-room-research/FIREFOX-MEDIA-STUDY.md",
+   "source": "User Dec 13 Firefox-media ask; study kevo-room-research/FIREFOX-MEDIA-STUDY.md",
    "status": "queued"
   },
   {
@@ -1785,7 +1785,7 @@
      "questions": [],
      "status": "clear"
     },
-    "outcome": "Kelvin can see whether his own VPN appears active; app never claims it protects him",
+    "outcome": "User can see whether his own VPN appears active; app never claims it protects him",
     "research": [
      "firefox-media-study.md VPN section"
     ]
@@ -1793,9 +1793,9 @@
    "next_action": "AnF first, platform signals where exposed; UNVERIFIED per platform until device check",
    "owner": "kevo",
    "reuse_candidates": [
-    "AnFBooks/AnFSpanish status if Kelvin wants"
+    "AnFBooks/AnFSpanish status if the user wants"
    ],
-   "source": "Kelvin Dec 13 Firefox-media ask; study kevo-room-research/FIREFOX-MEDIA-STUDY.md",
+   "source": "User Dec 13 Firefox-media ask; study kevo-room-research/FIREFOX-MEDIA-STUDY.md",
    "status": "queued"
   },
   {
@@ -1805,10 +1805,10 @@
    "capability": "YouTube ad-block/background bypass, SmartTube extraction, fake built-in VPN, copied Firefox code",
    "date": "2026-12-13",
    "evidence": "Terms/bypass boundary Dec 12-13; Firefox MPL ideas only; fake VPN dishonest, paid VPN is spending. Visible embed with ads intact remains YouTube lane.",
-   "next_action": "none; do not re-queue without Kelvin reversing boundary",
+   "next_action": "none; do not re-queue without the user reversing boundary",
    "owner": "kevo",
    "reuse_candidates": [],
-   "source": "Kelvin Dec 13 Firefox-media ask; study kevo-room-research/FIREFOX-MEDIA-STUDY.md",
+   "source": "User Dec 13 Firefox-media ask; study kevo-room-research/FIREFOX-MEDIA-STUDY.md",
    "status": "rejected"
   },
   {
@@ -1819,7 +1819,7 @@
    "status": "queued",
    "date": "2026-12-13",
    "evidence": "Brave $removeparam/Firefox query stripping; strip utm/fbclid/gclid/si, keep functional params",
-   "source": "Kelvin Dec 13 Brave study; KevoRoom BRAVE.md",
+   "source": "User Dec 13 Brave study; KevoRoom BRAVE.md",
    "owner": "kevo",
    "reuse_candidates": [],
    "next_action": "build in BRAVE.md order",
@@ -1848,12 +1848,12 @@
    "status": "queued",
    "date": "2026-12-13",
    "evidence": "Shields panel counts + Shred clear site data; counts honest or not-measurable",
-   "source": "Kelvin Dec 13 Brave study; KevoRoom BRAVE.md",
+   "source": "User Dec 13 Brave study; KevoRoom BRAVE.md",
    "owner": "kevo",
    "reuse_candidates": [],
    "next_action": "build in BRAVE.md order",
    "gate": {
-    "outcome": "Kelvin sees blocked/storage per source and can clear it",
+    "outcome": "User sees blocked/storage per source and can clear it",
     "check": "Screenshot desktop+mobile; clear empties partition; no fabricated counts",
     "research": [
      "BRAVE.md Shields"
@@ -1878,7 +1878,7 @@
    "status": "queued",
    "date": "2026-12-13",
    "evidence": "Private window tier honesty: device-only, not anonymity",
-   "source": "Kelvin Dec 13 Brave study; KevoRoom BRAVE.md",
+   "source": "User Dec 13 Brave study; KevoRoom BRAVE.md",
    "owner": "kevo",
    "reuse_candidates": [],
    "next_action": "build in BRAVE.md order",
@@ -1907,7 +1907,7 @@
    "status": "queued",
    "date": "2026-12-13",
    "evidence": "Pre-render extraction, never execute scripts, paywall fails honestly",
-   "source": "Kelvin Dec 13 Brave study; KevoRoom BRAVE.md",
+   "source": "User Dec 13 Brave study; KevoRoom BRAVE.md",
    "owner": "kevo",
    "reuse_candidates": [],
    "next_action": "build in BRAVE.md order",
@@ -1935,7 +1935,7 @@
    "status": "queued",
    "date": "2026-12-13",
    "evidence": "Leo BYOM direct device-to-endpoint; local vs remote privacy disclosed",
-   "source": "Kelvin Dec 13 Brave study; KevoRoom BRAVE.md",
+   "source": "User Dec 13 Brave study; KevoRoom BRAVE.md",
    "owner": "kevo",
    "reuse_candidates": [],
    "next_action": "build in BRAVE.md order",
@@ -1963,7 +1963,7 @@
    "status": "queued",
    "date": "2026-12-13",
    "evidence": "Brave Playlist UX minus extraction; YouTube visible embed only",
-   "source": "Kelvin Dec 13 Brave study; KevoRoom BRAVE.md",
+   "source": "User Dec 13 Brave study; KevoRoom BRAVE.md",
    "owner": "kevo",
    "reuse_candidates": [],
    "next_action": "build in BRAVE.md order",
@@ -1991,7 +1991,7 @@
    "status": "rejected",
    "date": "2026-12-13",
    "evidence": "Ko-fi model, bypass boundary, no engine control, no spending",
-   "source": "Kelvin Dec 13 Brave study; KevoRoom BRAVE.md",
+   "source": "User Dec 13 Brave study; KevoRoom BRAVE.md",
    "owner": "kevo",
    "reuse_candidates": [],
    "next_action": "none"
@@ -2003,19 +2003,19 @@
    ],
    "status": "queued",
    "date": "2026-12-13",
-   "evidence": "Same llama.cpp core: RAM/latency unchanged on 8GB; win is one-file distribution, no installer/Python. Gate: outcome portable AnF brain on USB; pass/fail SHA-256 pinned official Mozilla file, localhost-only bind verified, tools OFF by default (never --tools all), latency/RAM measured vs llama-server on Kelvin laptop; research llamafile 0.10.7 Apache-2.0, sandbox absent Windows/GPU/combined mode; interview USB vs portable folder; example Qwen3.5-4B-Q5_K_S 3.91GB",
-   "source": "Kelvin Dec 13 llamafile video; LLAMAFILE-STUDY.md",
+   "evidence": "Same llama.cpp core: RAM/latency unchanged on 8GB; win is one-file distribution, no installer/Python. Gate: outcome portable AnF brain on USB; pass/fail SHA-256 pinned official Mozilla file, localhost-only bind verified, tools OFF by default (never --tools all), latency/RAM measured vs llama-server on User laptop; research llamafile 0.10.7 Apache-2.0, sandbox absent Windows/GPU/combined mode; interview USB vs portable folder; example Qwen3.5-4B-Q5_K_S 3.91GB",
+   "source": "User Dec 13 llamafile video; LLAMAFILE-STUDY.md",
    "owner": "kevo",
    "reuse_candidates": [
     "AnFBooks offline brain later"
    ],
-   "next_action": "portable lane prototype in parallel with 0.1.67 gate (Dec 13 unpause), tools off; Kelvin tap before laptop install",
+   "next_action": "portable lane prototype in parallel with 0.1.67 gate (Dec 13 unpause), tools off; User tap before laptop install",
    "gate": {
     "outcome": "Portable AnF brain on USB, no install",
     "check": "SHA-256 pinned official file, localhost-only, tools off, RAM/latency vs llama-server measured",
     "research": "llamafile 0.10.7 Apache-2.0, sandbox absent Windows/GPU/combined",
     "interview": {
-     "note": "Clear from record: Kelvin unpaused queue blocking Dec 13, 2026; USB vs portable folder interview at build; tools off, localhost only",
+     "note": "Clear from record: User unpaused queue blocking Dec 13, 2026; USB vs portable folder interview at build; tools off, localhost only",
      "status": "clear"
     },
     "examples": "Qwen3.5-4B-Q5_K_S 3.91GB video"
@@ -2029,7 +2029,7 @@
    "status": "rejected",
    "date": "2026-12-13",
    "evidence": "Built-in tools read/write/shell with process permissions; sandbox absent on Windows, GPU runs, combined mode",
-   "source": "Kelvin Dec 13 llamafile video",
+   "source": "User Dec 13 llamafile video",
    "owner": "kevo",
    "reuse_candidates": [],
    "next_action": "none; AnF own gated tools only"
@@ -2040,61 +2040,61 @@
   {
    "date": "2026-12-12",
    "rule": "Smart allocation at all times: what belongs in one app vs two, three or all; shared core built once, each app ships only its slice",
-   "source": "Kelvin Dec 12 2026 22:40 PST"
+   "source": "User Dec 12 2026 22:40 PST"
   },
   {
    "date": "2026-12-12",
    "rule": "Go back into earlier studies/features/queues and implement/take/reuse anything previously found when a good use appears elsewhere; nothing good stays stranded in an old report",
-   "source": "Kelvin Dec 12 2026 22:40 PST"
+   "source": "User Dec 12 2026 22:40 PST"
   },
   {
    "date": "2026-12-07",
    "rule": "Ponytail: smallest change that fully solves it; main locked branch+PR; merge only green one at a time; evidence or UNVERIFIED",
-   "source": "Kelvin standing rules"
+   "source": "User standing rules"
   },
   {
    "date": "2026-12-11",
-   "rule": "Private apps, never public stores, no spending, no copied code, no paywall bypasses, no piracy automation; installs start empty, Kelvin memory never bundled",
-   "source": "Kelvin boundaries"
+   "rule": "Private apps, never public stores, no spending, no copied code, no paywall bypasses, no piracy automation; installs start empty, User memory never bundled",
+   "source": "User boundaries"
   },
   {
    "date": "2026-12-11",
-   "rule": "Verify commands involving tokens before Kelvin runs them; never repeat/record secrets",
+   "rule": "Verify commands involving tokens before the user runs them; never repeat/record secrets",
    "source": "Failure memory Dec 10-11 2026"
   },
   {
    "date": "2026-12-12",
    "rule": "Prompt Pyramid: finished thing not steps, research first, interview me, real examples/taste; stop massive detailed prompts, IMPORTANT/ALL CAPS, think-hard/keep-going-don't-be-lazy; architecture in short CLAUDE.md/AGENTS.md only",
-   "source": "Kelvin video Dec 12 2026 + Anthropic best practices"
+   "source": "User video Dec 12 2026 + Anthropic best practices"
   },
   {
    "date": "2026-12-13",
    "rule": "Prompt Pyramid FOREVER gate (Dec 13 2026): everything passes through — outcome + pass/fail check, research-first evidence, interview when unclear, real examples/taste before building; massive prompts/ALL CAPS/think-hard pressure rejected as substitutes in Ask, task creation, PR checklist and registry harvest",
-   "source": "Kelvin Dec 13 2026"
+   "source": "User Dec 13 2026"
   },
   {
    "date": "2026-12-13",
    "rule": "UI quality gate (Dec 13 2026): no UI work is Done without desktop+mobile screenshot proof judged against a real example; one primary thing per screen, design tokens, decluttered front door, consistent components, accessibility/reduced-motion. Root cause of bad UI: function-first, no design system, feature cramming, no visual QA",
-   "source": "Kelvin Dec 13 2026 KevoRoom UI"
+   "source": "User Dec 13 2026 KevoRoom UI"
   },
   {
    "date": "2026-12-13",
    "rule": "Email alias guard: normalize emails before any DB duplicate check (lowercase; gmail/googlemail strip dots and +tag, canonicalize domain; other providers strip +tag); phone OTP one-number-one-account only where money/bonus/referral exists, no paid SMS",
-   "source": "Kelvin video Dec 13 2026"
+   "source": "User video Dec 13 2026"
   },
   {
    "rule": "Recognition is not production: study features make the user teach/explain unaided, keep asking on vague/incomplete, list gaps, honest confidence; never do homework for the user",
-   "source": "Kelvin video Dec 13 2026"
+   "source": "User video Dec 13 2026"
   },
   {
    "date": "2026-12-13",
    "rule": "Local-AI safety (Dec 13 video): right-size the model (smallest that does the task); local != safe if exposed — bind 127.0.0.1 only, never 0.0.0.0/LAN, Ollama expose off, remote via HTTPS tunnel/proxy to localhost; model weights data-only .gguf/.safetensors (+ears .onnx) with pinned SHA-256, pickle-family (.pkl/.pt/.pth/.bin/.ckpt/.joblib), executables and archives refused, trust_remote_code always OFF; free tokens but RAM/battery/heat real, honest RAM tiers (<16GB escalation can page/slow, 8GB = small always-on brain)",
-   "source": "Kelvin video Dec 13 2026; audit AnF #399, KevoRoom #29, OmniRoute loopback fix"
+   "source": "User video Dec 13 2026; audit AnF #399, KevoRoom #29, OmniRoute loopback fix"
   },
   {
    "date": "2026-12-13",
-   "rule": "0.1.67 gate is a release criterion, not a queue blocker (Kelvin Dec 13, 2026 18:35 PST): queued improvements proceed in parallel with gate work; release still only when AnF functions properly and on Kelvin tap; safety/legal boundaries unchanged (no piracy/paywall bypass, vault never bundled, federation/laptop installs need Kelvin go-ahead)",
-   "source": "Kelvin Dec 13 2026"
+   "rule": "0.1.67 gate is a release criterion, not a queue blocker (User Dec 13, 2026 18:35 PST): queued improvements proceed in parallel with gate work; release still only when AnF functions properly and on User tap; safety/legal boundaries unchanged (no piracy/paywall bypass, vault never bundled, federation/laptop installs need User go-ahead)",
+   "source": "User Dec 13 2026"
   }
  ],
  "updated": "2026-12-13",
