@@ -411,12 +411,6 @@ class StableRelayTransport(Transport):
     def describe(self):
         return {"kind": self.kind, "host_fingerprint": self.expected_fingerprint}
 
-def make_transport(kind, **kw):
-    if kind == "local": return LocalTransport()
-    if kind == "pinggy-fallback": return PinggyFallbackTransport(**kw)
-    if kind == "stable-relay": return StableRelayTransport(**kw)
-    raise ValueError("unknown transport")
-
 # -- local state / locks / worktrees / execution ------------------------------
 class RunnerState:
     """Local pause/revoke flags. Pause blocks execution, not heartbeat.
