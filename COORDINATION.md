@@ -1,5 +1,25 @@
 # COORDINATION — Kevo Room
 
+## Open claim — a holder never blocks (Kelvin, Dec 14, 2026)
+
+A queued item held, assigned, paused, or reserved for Codex — or anyone —
+does **not** block Grok bot, Kevo, or anyone Kelvin sends. Anyone Kelvin
+sends may claim and build any queued item, including one naming another
+holder. This supersedes any "holds / assigned / paused / no duplicate
+assignee / resume the same task" language below; holder names are a
+suggestion, never a lock.
+
+- Claim by moving the item to In flight with your name + date in the same
+  PR/commit that starts the work. No permission or handoff needed.
+- If the holder is idle or stale, take it. Never report "built nothing
+  because X holds it" — build it, or name a real blocker (gate, Kelvin-only
+  decision, failing proof), never the holder.
+- First merged PR wins. Duplicate PRs are closed referencing the winner;
+  salvage anything better from the duplicate before closing.
+- Unchanged: Prompt Pyramid gate (ungated = Proposed, unclaimable),
+  branch + PR, merge only green after independent review, one at a time,
+  Ponytail, hazard branches never merge, no secrets, no spending.
+
 Roles: Kelvin decides · Dot owns queue · Codex builds · Kevo reviews/merges
 (green, independent review, one at a time) · Grok bots keep lanes · Claude
 advises/builds when invited. Main locked: branch + PR. Ponytail: smallest
