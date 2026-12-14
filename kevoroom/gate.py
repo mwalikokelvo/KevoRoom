@@ -17,7 +17,7 @@ Original implementation; feature ideas only from studies.
 import json, os, re, subprocess
 from pathlib import Path
 from .core import _id, _now, _scan
-from .gitread import _valid_ref, _valid_relpath, _repo as _git_repo
+from .gitread import _valid_ref, _valid_relpath
 from .work import PR_REF_RE, notify_owner
 
 KINDS = {"merge", "rebase", "cherry_pick", "stash", "partial_stash",

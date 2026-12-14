@@ -5,7 +5,7 @@ a caller-supplied event), actions are allowlisted to queue_task /
 post_digest / notify_needs_kelvin, and automation can never approve, merge,
 release, or spend. Every run is audited; dry-run writes no task/message.
 """
-import hashlib, json, re
+import json, re
 from .core import _id, _now, _scan
 
 TRIGGERS = {"pr_merged", "blocker_stale", "decision_approved", "schedule"}

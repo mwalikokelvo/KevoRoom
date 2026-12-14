@@ -15,7 +15,7 @@ review appeals. Every action is recorded and auditable.
 No anonymous signup and no public marketplace: participants are
 owner-invited registered agents/humans, exactly like the rest of the room.
 """
-import hashlib, json, re
+import hashlib, re
 from .core import _id, _now, _scan
 
 REPORT_CATEGORIES = {"spam", "abuse", "harassment", "privacy", "copyright",

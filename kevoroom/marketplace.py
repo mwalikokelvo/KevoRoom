@@ -9,7 +9,7 @@ scopes, and can roll back or uninstall. No paid listings, no public
 marketplace, and no scope can approve/merge/release/spend.
 """
 import base64, hashlib, json, re
-from .core import _id, _now, _scan, ALLOWED_SCOPES
+from .core import _now, _scan, ALLOWED_SCOPES
 
 KINDS = {"skill", "bot_role", "room_template", "adapter", "automation_recipe"}
 FORBIDDEN_SCOPES = {"approve", "merge", "release", "spend", "pay", "decide",

@@ -7,7 +7,7 @@ presentation only. Original implementation; ideas only from studies.
 E2EE rooms: conversation messages are envelope-only, server-blind.
 Public rooms never hold work objects.
 """
-import json, re, time
+import json, re
 from .core import _id, _now, _scan
 
 INTERFACES = ("table", "board", "inbox", "graph", "timeline",

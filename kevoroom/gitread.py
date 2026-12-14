@@ -6,9 +6,9 @@ Nothing here writes a repo, a branch, or GitHub. Stale or missing sync
 data is labelled UNVERIFIED with its last-checked time.
 Original implementation; feature ideas only from studies.
 """
-import json, os, re, subprocess, time
+import json, os, re, subprocess
 from pathlib import Path
-from .core import _id, _now, _scan
+from .core import _now, _scan
 
 REF_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_./-]{0,199}$")
 SHA_RE = re.compile(r"^[0-9a-fA-F]{4,64}$")

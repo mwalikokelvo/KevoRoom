@@ -1,5 +1,5 @@
 import unittest
-from kevoroom.teachback import start, check, concepts
+from kevoroom.teachback import start, check
 
 SOURCE = ("Photosynthesis converts sunlight water and carbon dioxide "
           "into glucose and oxygen. Chlorophyll in leaves absorbs "
