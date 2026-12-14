@@ -1609,6 +1609,36 @@
   },
   {
    "allocation": [
+    "AnF"
+   ],
+   "capability": "YouTube embed lane (visible player in app, shelves, My picks queue, no extraction/download)",
+   "date": "2026-12-13",
+   "evidence": "AnF PR #402; tsc clean, 1780 tests, desktop+mobile screenshots; laptop playback UNVERIFIED",
+   "gate": {
+    "check": "visible embed >=200x200, ads intact, no extraction/download, queue advances; laptop UNVERIFIED",
+    "examples": [
+     "Kenyan shelves Gengetone/Mugithi/Rhumba",
+     "anti: hidden audio-only player"
+    ],
+    "interview": {
+     "note": "Kelvin approved Dec 13, chose embed over ripping",
+     "questions": [],
+     "status": "clear"
+    },
+    "outcome": "YouTube plays inside AnF, no reroute",
+    "research": "youtube-telegram-storage-study.md embed rules"
+   },
+   "next_action": "Kelvin laptop playback check after merge",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "AnFSpanish listening videos",
+    "AnFBooks author talks"
+   ],
+   "source": "Kelvin Dec 13 approved in-app YouTube",
+   "status": "built"
+  },
+  {
+   "allocation": [
     "shared",
     "AnF",
     "AnFBooks"
@@ -1782,34 +1812,189 @@
    "status": "rejected"
   },
   {
+   "capability": "Clean-link tracking-parameter stripper (shared core)",
+   "allocation": [
+    "shared"
+   ],
+   "status": "queued",
+   "date": "2026-12-13",
+   "evidence": "Brave $removeparam/Firefox query stripping; strip utm/fbclid/gclid/si, keep functional params",
+   "source": "Kelvin Dec 13 Brave study; KevoRoom BRAVE.md",
+   "owner": "kevo",
+   "reuse_candidates": [],
+   "next_action": "build in BRAVE.md order",
+   "gate": {
+    "outcome": "Links opened/shared carry no trackers",
+    "check": "Unit tests strip known, keep video id/page/signed params",
+    "research": [
+     "BRAVE.md Shields"
+    ],
+    "interview": {
+     "status": "clear",
+     "questions": [],
+     "note": "defaults in BRAVE.md; interview at build"
+    },
+    "examples": [
+     "watch?v= kept, &si= dropped"
+    ]
+   }
+  },
+  {
+   "capability": "Per-source privacy panel + clear data, Shields-style (AnF first)",
+   "allocation": [
+    "AnF",
+    "shared"
+   ],
+   "status": "queued",
+   "date": "2026-12-13",
+   "evidence": "Shields panel counts + Shred clear site data; counts honest or not-measurable",
+   "source": "Kelvin Dec 13 Brave study; KevoRoom BRAVE.md",
+   "owner": "kevo",
+   "reuse_candidates": [],
+   "next_action": "build in BRAVE.md order",
+   "gate": {
+    "outcome": "Kelvin sees blocked/storage per source and can clear it",
+    "check": "Screenshot desktop+mobile; clear empties partition; no fabricated counts",
+    "research": [
+     "BRAVE.md Shields"
+    ],
+    "interview": {
+     "status": "clear",
+     "questions": [],
+     "note": "defaults in BRAVE.md; interview at build"
+    },
+    "examples": [
+     "lion panel"
+    ]
+   }
+  },
+  {
+   "capability": "Private session, no history/resume/sync (AnFBooks+AnFSpanish)",
+   "allocation": [
+    "AnFBooks",
+    "AnFSpanish",
+    "shared"
+   ],
+   "status": "queued",
+   "date": "2026-12-13",
+   "evidence": "Private window tier honesty: device-only, not anonymity",
+   "source": "Kelvin Dec 13 Brave study; KevoRoom BRAVE.md",
+   "owner": "kevo",
+   "reuse_candidates": [],
+   "next_action": "build in BRAVE.md order",
+   "gate": {
+    "outcome": "Read/practice leaving zero history",
+    "check": "Session writes zero history rows; label honest; exit discards",
+    "research": [
+     "BRAVE.md private tiers"
+    ],
+    "interview": {
+     "status": "clear",
+     "questions": [],
+     "note": "defaults in BRAVE.md; interview at build"
+    },
+    "examples": [
+     "private window copy"
+    ]
+   }
+  },
+  {
+   "capability": "Article import Speedreader-style, no page JS (AnFBooks)",
+   "allocation": [
+    "AnFBooks",
+    "shared"
+   ],
+   "status": "queued",
+   "date": "2026-12-13",
+   "evidence": "Pre-render extraction, never execute scripts, paywall fails honestly",
+   "source": "Kelvin Dec 13 Brave study; KevoRoom BRAVE.md",
+   "owner": "kevo",
+   "reuse_candidates": [],
+   "next_action": "build in BRAVE.md order",
+   "gate": {
+    "outcome": "Paste URL, clean article in library with source/date",
+    "check": "Fixture extraction; scripts never run test; paywall no bypass",
+    "research": [
+     "BRAVE.md Speedreader"
+    ],
+    "interview": {
+     "status": "clear",
+     "questions": [],
+     "note": "defaults in BRAVE.md; interview at build"
+    },
+    "examples": [
+     "reader mode"
+    ]
+   }
+  },
+  {
+   "capability": "BYOM endpoint honesty labels + context chips (AnF post-0.1.67)",
    "allocation": [
     "AnF"
    ],
-   "capability": "YouTube embed lane (visible player in app, shelves, My picks queue, no extraction/download)",
+   "status": "queued",
    "date": "2026-12-13",
-   "evidence": "AnF PR #402; tsc clean, 1780 tests, desktop+mobile screenshots; laptop playback UNVERIFIED",
+   "evidence": "Leo BYOM direct device-to-endpoint; local vs remote privacy disclosed",
+   "source": "Kelvin Dec 13 Brave study; KevoRoom BRAVE.md",
+   "owner": "kevo",
+   "reuse_candidates": [],
+   "next_action": "build in BRAVE.md order",
    "gate": {
-    "check": "visible embed >=200x200, ads intact, no extraction/download, queue advances; laptop UNVERIFIED",
-    "examples": [
-     "Kenyan shelves Gengetone/Mugithi/Rhumba",
-     "anti: hidden audio-only player"
+    "outcome": "Endpoint labelled Local/Remote truthfully; chips show what's sent",
+    "check": "Loopback-only local test; remote warning; chips match payload",
+    "research": [
+     "BRAVE.md Leo BYOM"
     ],
     "interview": {
-     "note": "Kelvin approved Dec 13, chose embed over ripping",
+     "status": "clear",
      "questions": [],
-     "status": "clear"
+     "note": "defaults in BRAVE.md; interview at build"
     },
-    "outcome": "YouTube plays inside AnF, no reroute",
-    "research": "youtube-telegram-storage-study.md embed rules"
-   },
-   "next_action": "Kelvin laptop playback check after merge",
-   "owner": "kevo",
-   "reuse_candidates": [
-    "AnFSpanish listening videos",
-    "AnFBooks author talks"
+    "examples": [
+     "Ollama localhost"
+    ]
+   }
+  },
+  {
+   "capability": "Playlist UX owned/CC queue: reorder, sleep timer, speed, resume (AnF)",
+   "allocation": [
+    "AnF"
    ],
-   "source": "Kelvin Dec 13 approved in-app YouTube",
-   "status": "built"
+   "status": "queued",
+   "date": "2026-12-13",
+   "evidence": "Brave Playlist UX minus extraction; YouTube visible embed only",
+   "source": "Kelvin Dec 13 Brave study; KevoRoom BRAVE.md",
+   "owner": "kevo",
+   "reuse_candidates": [],
+   "next_action": "build in BRAVE.md order",
+   "gate": {
+    "outcome": "One queue across playable sources, timer/speed/resume",
+    "check": "Queue persists; timer stops; no background YouTube",
+    "research": [
+     "BRAVE.md Playlist"
+    ],
+    "interview": {
+     "status": "clear",
+     "questions": [],
+     "note": "defaults in BRAVE.md; interview at build"
+    },
+    "examples": [
+     "Playlist reorder"
+    ]
+   }
+  },
+  {
+   "capability": "Brave Rewards/BAT/crypto, YouTube ad-block/background extraction, Tor clone, farbling engine, paid/fake VPN",
+   "allocation": [
+    "shared"
+   ],
+   "status": "rejected",
+   "date": "2026-12-13",
+   "evidence": "Ko-fi model, bypass boundary, no engine control, no spending",
+   "source": "Kelvin Dec 13 Brave study; KevoRoom BRAVE.md",
+   "owner": "kevo",
+   "reuse_candidates": [],
+   "next_action": "none"
   }
  ],
  "note": "Seeded from real studies/reports/queues in ~/workspace. Evidence cites PRs/reports; anything not device-proven is marked UNVERIFIED. Statuses: learned/queued/built/proven/failed/rejected.",
@@ -1846,7 +2031,7 @@
   },
   {
    "date": "2026-12-13",
-   "rule": "Prompt Pyramid FOREVER gate (Dec 13 2026): everything passes through — outcome + pass/fail check, research-first evidence, interview when unclear, real examples/taste before building; massive prompts/ALL CAPS/think-hard pressure rejected as substitutes in Ask, task creation, PR checklist and registry harvest",
+   "rule": "Prompt Pyramid FOREVER gate (Dec 13 2026): everything passes through \u2014 outcome + pass/fail check, research-first evidence, interview when unclear, real examples/taste before building; massive prompts/ALL CAPS/think-hard pressure rejected as substitutes in Ask, task creation, PR checklist and registry harvest",
    "source": "Kelvin Dec 13 2026"
   },
   {
@@ -1865,7 +2050,7 @@
   },
   {
    "date": "2026-12-13",
-   "rule": "Local-AI safety (Dec 13 video): right-size the model (smallest that does the task); local != safe if exposed — bind 127.0.0.1 only, never 0.0.0.0/LAN, Ollama expose off, remote via HTTPS tunnel/proxy to localhost; model weights data-only .gguf/.safetensors (+ears .onnx) with pinned SHA-256, pickle-family (.pkl/.pt/.pth/.bin/.ckpt/.joblib), executables and archives refused, trust_remote_code always OFF; free tokens but RAM/battery/heat real, honest RAM tiers (<16GB escalation can page/slow, 8GB = small always-on brain)",
+   "rule": "Local-AI safety (Dec 13 video): right-size the model (smallest that does the task); local != safe if exposed \u2014 bind 127.0.0.1 only, never 0.0.0.0/LAN, Ollama expose off, remote via HTTPS tunnel/proxy to localhost; model weights data-only .gguf/.safetensors (+ears .onnx) with pinned SHA-256, pickle-family (.pkl/.pt/.pth/.bin/.ckpt/.joblib), executables and archives refused, trust_remote_code always OFF; free tokens but RAM/battery/heat real, honest RAM tiers (<16GB escalation can page/slow, 8GB = small always-on brain)",
    "source": "Kelvin video Dec 13 2026; audit AnF #399, KevoRoom #29, OmniRoute loopback fix"
   }
  ],
