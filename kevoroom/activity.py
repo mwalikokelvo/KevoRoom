@@ -132,7 +132,6 @@ def activity_items(room, now=None, actor=None):
             item["urgency"] = -1
             item["next_action"] = "Decide / answer Kelvin's ask"
     # Waiting longest first (the human's queue), then working, blocked, done.
-    order = {"waiting": 0, "blocked": 1, "working": 2, "done": 3}
     items.sort(key=lambda x: (x["urgency"], -x["age_seconds"]))
     return items
 
