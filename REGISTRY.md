@@ -25,7 +25,7 @@ anything previously found when a good use appears elsewhere.
 - `add_rule` / `list_rules` — corrections-as-rules: Kelvin's correction
   saved once, applied everywhere.
 
-Seed: `seed/registry.json` in this repo (60 capabilities, 11 rules,
+Seed: `seed/registry.json` in this repo (76 capabilities, 12 rules,
 Dec 13 2026; human index in `~/workspace/capability-registry/`).
 Every `queued`/`built` entry carries a real Prompt Pyramid gate spec
 (outcome/check/research/interview/examples, reconstructed Dec 13 from
@@ -54,3 +54,9 @@ with the snapshot only when explicitly requested.
 
 `built` ≠ `proven`. Failure memory is first-class: failures stay
 `failed` with evidence and are never re-claimed as working.
+
+Queue unpaused (Kelvin, Dec 13, 2026): the AnF 0.1.67 gate is a release
+criterion, not a queue blocker — queued capabilities proceed in parallel;
+release still only when AnF functions properly and on Kelvin's tap.
+Boundaries (no piracy/paywall bypass, vault never bundled, federation and
+laptop installs need Kelvin's go-ahead) are unchanged in each gate.
