@@ -1606,6 +1606,210 @@
    ],
    "source": "Kelvin Dec 13 Telegram server ask",
    "status": "learned"
+  },
+  {
+   "allocation": [
+    "shared",
+    "AnF",
+    "AnFBooks"
+   ],
+   "capability": "Seamless playback core (dual-slot prebuffer, MediaSession+media keys, resume, retry/backoff/range-resume)",
+   "date": "2026-12-13",
+   "evidence": "Audit via gh api Dec 13: AnF music-hub already has standby prefetch/crossfade/MediaSession/resume but no setPositionState/backoff; AnFBooks prepared-chunk queue + checkpoint, no web MediaSession. Core extracts contract, original code, no Firefox MPL code.",
+   "gate": {
+    "check": "Synthetic queue: next track starts from prebuffer with no reload stall; MediaSession metadata/handlers/position state present and cleared on stop; kill network mid-track -> bounded retry resumes near saved position; reload restores paused at position",
+    "examples": [
+     "AnF standby-element crossfade handoff (existing)",
+     "anti: WebAudio decode whole album into RAM on 8GB"
+    ],
+    "interview": {
+     "note": "Clear from record: Kelvin wants seamless like SmartTube/Brave feel, legit only; defaults fade as-is, island first",
+     "questions": [],
+     "status": "clear"
+    },
+    "outcome": "Songs/narration flow track-to-track with system controls and resume, on 8GB without full-decode RAM cost",
+    "research": [
+     "firefox-media-study.md audit of AnF music-hub.ts/audio-studio.ts and AnFBooks reader.js/ListeningService.java via gh api"
+    ]
+   },
+   "next_action": "build core contract + tests, then AnF slice first; device proof UNVERIFIED until Kelvin laptop/phone",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "AnFSpanish listening drills prebuffer/resume"
+   ],
+   "source": "Kelvin Dec 13 Firefox-media ask; study kevo-room-research/FIREFOX-MEDIA-STUDY.md",
+   "status": "queued"
+  },
+  {
+   "allocation": [
+    "AnF"
+   ],
+   "capability": "AnF seamless slice (position state, stall recovery, honest gapless label, PiP visible own video, device proof)",
+   "date": "2026-12-13",
+   "evidence": "Audit: MediaSession/handlers/island mini pill/crossfade/resume present; setPositionState absent, no backoff/range-resume, no PiP, lock-screen UNVERIFIED per docs/MUSIC-HUB.md. SponsorBlock path exists; do not expand segment skipping.",
+   "gate": {
+    "check": "OS scrubber shows duration/position/rate; induced stall recovers with backoff or honest error; fade=0 join gap measured and labelled honestly; PiP only visible own/licensed video, dismissible",
+    "examples": [
+     "island mini pill outside Music tab (existing)",
+     "anti: hidden player for background YouTube audio"
+    ],
+    "interview": {
+     "note": "Interview later: PiP wanted or island enough; default island first, PiP visible-video only",
+     "questions": [],
+     "status": "clear"
+    },
+    "outcome": "AnF Music Hub feels seamless and OS controls show position; gapless claimed only when measured",
+    "research": [
+     "firefox-media-study.md AnF audit"
+    ]
+   },
+   "next_action": "queue after shared core; does not block 0.1.67 gate; Kelvin device check media keys/lock screen",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "AnFBooks island controls"
+   ],
+   "source": "Kelvin Dec 13 Firefox-media ask; study kevo-room-research/FIREFOX-MEDIA-STUDY.md",
+   "status": "queued"
+  },
+  {
+   "allocation": [
+    "AnFBooks"
+   ],
+   "capability": "AnFBooks island + privacy-safe MediaSession slice (smaller/dismiss/auto-minimize island referenced, passage prev/next)",
+   "date": "2026-12-13",
+   "evidence": "Audit: no web MediaSession; Android ListeningService play/pause/stop, private notification no title, position unknown, seek no-op, no prev/next. Island smaller/dismiss/auto-minimize requested separately - reference, do not duplicate.",
+   "gate": {
+    "check": "Island smaller/dismiss/auto-minimize per separate request; MediaSession play/pause/prev/next passage works; notification/lock screen shows no title/text; resume checkpoint unchanged",
+    "examples": [
+     "Android private notification (existing)",
+     "anti: book text in notification"
+    ],
+    "interview": {
+     "note": "Interview later: title on lock screen or keep private; default private as existing Android service",
+     "questions": [],
+     "status": "clear"
+    },
+    "outcome": "Narration controllable from island/lock screen without leaking book title or text",
+    "research": [
+     "firefox-media-study.md AnFBooks audit"
+    ]
+   },
+   "next_action": "build with separate island request; keep lock-screen metadata private by default",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "AnF island pill pattern"
+   ],
+   "source": "Kelvin Dec 13 Firefox-media ask; study kevo-room-research/FIREFOX-MEDIA-STUDY.md",
+   "status": "queued"
+  },
+  {
+   "allocation": [
+    "shared",
+    "AnF",
+    "AnFBooks",
+    "AnFSpanish"
+   ],
+   "capability": "Tracker-free own playback (zero third-party trackers, partitioned storage, sandboxed embeds)",
+   "date": "2026-12-13",
+   "evidence": "Firefox ETP/Total Cookie Protection/containers as mechanism ideas only; our playback must inventory network calls (lyrics/catalog), partition per app/source, sandbox embeds away from library.",
+   "gate": {
+    "check": "Network inventory test: playback paths call only justified endpoints, opt-outs honoured; storage partition test; embed sandbox test; no analytics SDKs in playback",
+    "examples": [
+     "LRCLIB lookup with off switch (existing)",
+     "anti: analytics beacon on play"
+    ],
+    "interview": {
+     "note": "Clear: Kelvin no trackers; lyrics online lookup already opt-out in AnF, keep",
+     "questions": [],
+     "status": "clear"
+    },
+    "outcome": "Playing own media phones home to nobody; embeds cannot read library storage",
+    "research": [
+     "firefox-media-study.md tracker section"
+    ]
+   },
+   "next_action": "playback network inventory per app + partition/sandbox checks in tests",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "KevoRoom embed/link previews if ever added"
+   ],
+   "source": "Kelvin Dec 13 Firefox-media ask; study kevo-room-research/FIREFOX-MEDIA-STUDY.md",
+   "status": "queued"
+  },
+  {
+   "allocation": [
+    "shared",
+    "AnF"
+   ],
+   "capability": "Honest VPN status indicator (detect user's VPN, display only, never claim protection)",
+   "date": "2026-12-13",
+   "evidence": "Firefox built-in VPN is paid/rollout; VPN is OS-level user's own. No fake tunnel/relay/upsell; states detected/not detected/cannot tell.",
+   "gate": {
+    "check": "With VPN on/off/unknown platform: indicator shows detected/not detected/cannot tell correctly; copy contains no protection claim; no traffic routed by app",
+    "examples": [
+     "'VPN detected (yours)' label",
+     "anti: 'You are protected' shield claim"
+    ],
+    "interview": {
+     "note": "Interview later: AnF only or all apps; default AnF first",
+     "questions": [],
+     "status": "clear"
+    },
+    "outcome": "Kelvin can see whether his own VPN appears active; app never claims it protects him",
+    "research": [
+     "firefox-media-study.md VPN section"
+    ]
+   },
+   "next_action": "AnF first, platform signals where exposed; UNVERIFIED per platform until device check",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "AnFBooks/AnFSpanish status if Kelvin wants"
+   ],
+   "source": "Kelvin Dec 13 Firefox-media ask; study kevo-room-research/FIREFOX-MEDIA-STUDY.md",
+   "status": "queued"
+  },
+  {
+   "allocation": [
+    "shared"
+   ],
+   "capability": "YouTube ad-block/background bypass, SmartTube extraction, fake built-in VPN, copied Firefox code",
+   "date": "2026-12-13",
+   "evidence": "Terms/bypass boundary Dec 12-13; Firefox MPL ideas only; fake VPN dishonest, paid VPN is spending. Visible embed with ads intact remains YouTube lane.",
+   "next_action": "none; do not re-queue without Kelvin reversing boundary",
+   "owner": "kevo",
+   "reuse_candidates": [],
+   "source": "Kelvin Dec 13 Firefox-media ask; study kevo-room-research/FIREFOX-MEDIA-STUDY.md",
+   "status": "rejected"
+  },
+  {
+   "allocation": [
+    "AnF"
+   ],
+   "capability": "YouTube embed lane (visible player in app, shelves, My picks queue, no extraction/download)",
+   "date": "2026-12-13",
+   "evidence": "AnF PR #402; tsc clean, 1780 tests, desktop+mobile screenshots; laptop playback UNVERIFIED",
+   "gate": {
+    "check": "visible embed >=200x200, ads intact, no extraction/download, queue advances; laptop UNVERIFIED",
+    "examples": [
+     "Kenyan shelves Gengetone/Mugithi/Rhumba",
+     "anti: hidden audio-only player"
+    ],
+    "interview": {
+     "note": "Kelvin approved Dec 13, chose embed over ripping",
+     "questions": [],
+     "status": "clear"
+    },
+    "outcome": "YouTube plays inside AnF, no reroute",
+    "research": "youtube-telegram-storage-study.md embed rules"
+   },
+   "next_action": "Kelvin laptop playback check after merge",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "AnFSpanish listening videos",
+    "AnFBooks author talks"
+   ],
+   "source": "Kelvin Dec 13 approved in-app YouTube",
+   "status": "built"
   }
  ],
  "note": "Seeded from real studies/reports/queues in ~/workspace. Evidence cites PRs/reports; anything not device-proven is marked UNVERIFIED. Statuses: learned/queued/built/proven/failed/rejected.",

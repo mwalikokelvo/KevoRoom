@@ -358,6 +358,28 @@ Template for every new task/PR:
      models: no new queue, heretic 9B escalation already shipped
      path, licence/safety/residency proof before any swap.
 
+- Firefox-media harvest (Kelvin Dec 13, 2026; study FIREFOX_MEDIA.md,
+  workspace kevo-room-research/FIREFOX-MEDIA-STUDY.md; ideas only, no
+  Firefox MPL code, no SmartTube extraction, no YouTube ad-block/
+  background bypass): audit via gh api — AnF already has MediaSession+
+  handlers, standby prefetch, crossfade handoff, resume positions,
+  island mini pill; gaps setPositionState, stall backoff/range-resume,
+  PiP, device lock-screen proof UNVERIFIED. AnFBooks has prepared-chunk
+  queue + listening checkpoint, Android private MediaSession service;
+  gaps web MediaSession, prev/next passage, island (smaller/dismiss/
+  auto-minimize requested separately, referenced not duplicated).
+  QUEUED gated: 1) shared seamless-playback core (dual-slot prebuffer,
+  MediaSession+media keys, resume, retry/backoff/range-resume);
+  2) AnF slice (position state, stall recovery, honest gapless label,
+  PiP visible own video only); 3) AnFBooks island + privacy-safe
+  MediaSession; 4) tracker-free own playback (zero third-party trackers,
+  partitioned storage, sandboxed embeds); 5) honest VPN status indicator
+  (detect/display user's VPN only, never claim protection, no fake
+  tunnel). REJECTED: ad-block/background bypass, extraction, fake VPN,
+  copied code, WebAudio full-decode default on 8GB. AnFSpanish reuse
+  later (listening drills); KevoRoom queue only, no player. Does not
+  block AnF 0.1.67.
+
 ## In flight
 - (none)
 
