@@ -170,7 +170,38 @@ Template for every new task/PR:
   negotiation, scheduled check-in contract, stale-agent detection, Bot 8
   digest from room state, contract tests. Live joins UNVERIFIED.
 
-## Queued (full-in, phased)
+## Queued
+
+Dec. 14, 2026 — rank is the claim order within this repo, subject to the shared three-feature limit. Recheck current main, open PRs and Grok staging before claiming. No UI passes are asserted by this queue-only change.
+
+### 1. Make the next action clear on the queue screen
+- Outcome: At 320 px and desktop, show one primary next action for Kelvin in the existing queue UI; secondary actions stay reachable by keyboard.
+- Pass/fail: Empty queue makes no suggestion to grab ungated work and changes no role permissions.
+- Research: THREE-VIDEOS-DEC13-STUDY / existing clear-CTA allocation; README mobile view and Prompt Pyramid checks; [W3C Reflow](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html). Reuse existing queue controls rather than redesigning Cosmic front door.
+- Interview: No interview needed: Reversible action hierarchy in established interface; no deployment or access changes.
+- Real example/taste: Kelvin’s calm deep green/gold; synthetic queue with one decision, one active build, one completed item.
+
+### 2. Export a copyable prompt card from an existing gated study
+- Outcome: From one existing gated capability/study, copy its five-line brief with clearly marked placeholders.
+- Pass/fail: Ungated records cannot export a claimable task; copy must not assign, transmit or publish anything.
+- Research: December Mark Adams format harvest and Prompting.py / registry gate; [MDN Clipboard writeText](https://developer.mozilla.org/en-US/docs/Web/API/Clipboard/writeText), use permission-safe fallback.
+- Interview: No interview needed: Only formats existing data, not a new library or harvesting pipeline; no permission change.
+- Real example/taste: Use the teach-back study as a synthetic card, with clear [story] placeholder and no personal notes.
+
+### 3. Compare two partner trial reports without running a job
+- Outcome: A small owner-only comparison displays first useful response time, unsupported claims, and review minutes side by side from manually supplied results.
+- Pass/fail: Missing metric shows Not recorded, not zero; no agent run or external calls.
+- Research: Next New Thing video harvest’s trial harness; reuse existing unified run records or use read-only fixtures; [W3C table guidance](https://www.w3.org/WAI/tutorials/tables/) for comparison.
+- Interview: No interview needed: Display-only first slice, no billing, model selection, execution or permissions changes.
+- Real example/taste: Same accent-hint brief in two synthetic walk-throughs; emphasis on evidence, not winner styling.
+
+### Capacity and review notes (Dec. 14)
+
+#37 removes the release as a queue blocker; the 0.1.67 release itself still needs laptop proof and Kelvin’s tap. Teach-back core is done in #31. Do not build another engine or mark any app slice shipped from that allocation note. Reuse the existing registry and queue; the ranked list below is for a small UI and review-support slice, not expanded hosting or automatic agent execution. No local dictation execution, deployment choice, or live joins from this queue.
+
+## Proposed — legacy queue intake (not claimable without a complete gate)
+
+Preserve the existing records and their dependencies. Only fully gated tasks are claimable; the 0.1.67 release gate does not block otherwise ready improvements.
 - YouTube music + Telegram storage (Kelvin Dec 13; study
   YOUTUBE_TELEGRAM.md): YouTube ripping rejected (ToS/no piracy);
   queue AnF visible embed lane, CC/owned files into Navidrome.
