@@ -380,6 +380,19 @@ Template for every new task/PR:
   later (listening drills); KevoRoom queue only, no player. Does not
   block AnF 0.1.67.
 
+- Brave harvest (Kelvin Dec 13, 2026; study BRAVE.md, workspace
+  kevo-room-research/BRAVE-STUDY.md; mechanisms only, no copied code):
+  Shields layered blocking, farbling per-session/per-site noise,
+  private/Tor honest tiers, paid VPN confirms detect-only, Playlist UX
+  minus extraction, Speedreader pre-render extraction, Leo BYOM direct
+  local endpoint. QUEUED gated: 1) clean-link tracking-param stripper
+  (shared); 2) per-source privacy panel + clear data (AnF); 3) private
+  session no history (AnFBooks+AnFSpanish); 4) article import no page JS
+  (AnFBooks); 5) BYOM honesty labels + context chips (AnF post-0.1.67);
+  6) Playlist UX owned/CC queue (AnF). REJECTED: YouTube ad-block/
+  background/extraction, Rewards/BAT/crypto, Tor clone, farbling engine
+  (no engine control), paid/fake VPN. Registry 74, audit clean.
+
 ## In flight
 - (none)
 
