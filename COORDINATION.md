@@ -414,3 +414,12 @@ Template for every new task/PR:
 - Deployment host choice, seven-day soak start, off-machine backup
   location, webhook secret provisioning, live partner joins, anything
   installed on Kelvin's laptop.
+
+## Proposed
+- Audit lane (Room service manager, Dec 14, 2026, on `integration/grok-kevo`): first
+  audit pass done; three small cleanups landed there (unused `make_transport()`,
+  unused imports, unused `order` dict). See AUDIT-REPORT.md.
+- Kelvin decision: 33 remote branches are fully merged into main, and
+  `kevo/youtube-telegram-queue` landed via squash PR #32. Delete them? None deleted.
+- Kelvin decision: bring `integration/grok-kevo` to main by PR when convenient.
+- Leave `codex/prompt-pyramid-queue-dec14` (open PR #36) alone; active work.
