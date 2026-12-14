@@ -1,4 +1,4 @@
-"""Email normalization against dot/+tag alias abuse (Kelvin video Dec 13).
+"""Email normalization against dot/+tag alias abuse (User video Dec 13).
 
 One Gmail inbox can mint unlimited addresses (dots ignored, +tag ignored),
 so duplicate checks must run on the normalized form BEFORE the DB lookup,

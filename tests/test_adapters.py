@@ -7,14 +7,14 @@ from kevoroom.prompting import GATE_TEMPLATE as GATE
 class AdapterContractTest(unittest.TestCase):
     def setUp(self):
         self.r = Room(":memory:")
-        k = self.r.register_agent("kelvin", "owner")
-        self.kelvin = self.r.auth(k["token"]); self.owner_token = k["token"]
-        self.room = self.r.create_room(self.kelvin, "ops")
+        k = self.r.register_agent("owner", "owner")
+        self.owner = self.r.auth(k["token"]); self.owner_token = k["token"]
+        self.room = self.r.create_room(self.owner, "ops")
         self.agents = {}
         for partner in PARTNERS:
             t = adapter_template(partner)
             reg = self.r.register_agent(partner, t["role"], t["capabilities"])
-            self.r.add_member(self.kelvin, "ops", reg["agent_id"])
+            self.r.add_member(self.owner, "ops", reg["agent_id"])
             self.agents[partner] = (self.r.auth(reg["token"]), reg["token"])
 
     def test_templates_complete_for_every_partner(self):
@@ -45,7 +45,7 @@ class AdapterContractTest(unittest.TestCase):
 
     def test_checkin_paused_heartbeat_only(self):
         agent, _ = self.agents["grok"]
-        self.r.set_pause(self.kelvin, "agent", agent["id"], True)
+        self.r.set_pause(self.owner, "agent", agent["id"], True)
         ci = self.r.checkin(agent)
         self.assertTrue(ci["paused"]); self.assertEqual(ci["inbox"]["queued_tasks"], [])
 
@@ -63,14 +63,14 @@ class AdapterContractTest(unittest.TestCase):
 
     def test_digest_from_room_state_and_permission(self):
         codex, _ = self.agents["codex"]; grok, _ = self.agents["grok"]
-        t = self.r.create_task(self.kelvin, "ops", "Ship adapters", gate=GATE)
+        t = self.r.create_task(self.owner, "ops", "Ship adapters", gate=GATE)
         self.r.claim_task(codex, t["task_id"])
         self.r.complete_task(codex, t["task_id"], evidence="tests green")
         self.r.request_decision(codex, "ops", "Release?", "Not yet")
         d = self.r.digest(grok)  # Bot 8 lane: digest capability
         self.assertEqual(len(d["needs_kelvin"]), 1)
         self.assertEqual(len(d["in_flight"]), 1)
-        self.assertIn("Needs Kelvin: 1", d["summary"])
+        self.assertIn("Needs User: 1", d["summary"])
         with self.assertRaises(PermissionError):  # builder has no digest capability
             self.r.digest(codex)
 
@@ -108,20 +108,20 @@ class AdapterContractTest(unittest.TestCase):
             self.r.register_adapter(grok, "grok", room_api_versions="10", capabilities=["read"])
         # paused agent cannot register; paused check-in leaks nothing
         self.r.register_adapter(grok, "grok", room_api_versions=["1"], capabilities=["read", "digest"])
-        self.r.set_pause(self.kelvin, "agent", grok["id"], True)
+        self.r.set_pause(self.owner, "agent", grok["id"], True)
         with self.assertRaises(PermissionError):
             self.r.register_adapter(grok, "grok", room_api_versions=["1"], capabilities=["read"])
         with self.assertRaises(PermissionError):  # direct stale_agents also gated when paused
             self.r.stale_agents(grok)
         ci = self.r.checkin(grok)
         self.assertEqual(ci["stale_agents"], []); self.assertIsNone(ci["adapter"])
-        self.r.set_pause(self.kelvin, "agent", grok["id"], False)
+        self.r.set_pause(self.owner, "agent", grok["id"], False)
         # digest does not leak rooms the agent is not in
-        self.r.create_room(self.kelvin, "private-kelvin")
-        self.r.create_task(self.kelvin, "private-kelvin", "secret plan", gate=GATE)
+        self.r.create_room(self.owner, "private-owner")
+        self.r.create_task(self.owner, "private-owner", "secret plan", gate=GATE)
         d = self.r.digest(grok)
         self.assertNotIn("secret plan", str(d))
-        self.assertIn("secret plan", str(self.r.digest(self.kelvin)))
+        self.assertIn("secret plan", str(self.r.digest(self.owner)))
         # re-register does not reset stale clock; creation grace for new agents
         old = int(time.time()) - 3 * 3600
         self.r.db.execute("UPDATE adapters SET last_checkin=? WHERE agent_id=?", (old, grok["id"]))

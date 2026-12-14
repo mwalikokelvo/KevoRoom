@@ -1,6 +1,6 @@
 # Brave study — Shields, farbling, Playlist, Speedreader, Leo (Dec 13, 2026)
 
-Kelvin: study brave/brave-browser extensively. Mechanisms only, original
+User: study brave/brave-browser extensively. Mechanisms only, original
 implementation, no Brave/Chromium code copied. Rejected up front: YouTube
 ad-block/background bypass, stream extraction, crypto/Rewards/BAT, fake or
 paid VPN, copied filter-list scriptlets aimed at defeating a service's ads.
@@ -44,7 +44,7 @@ paid VPN, copied filter-list scriptlets aimed at defeating a service's ads.
    "on this device only" — never marketed as anonymity.
 4. **VPN is a paid product, not a toggle.** Brave Firewall + VPN is
    $9.99/mo, system-wide, audited no-logs, partner-run. Free browser ≠ free
-   VPN. Confirms Firefox-study verdict: detect/display Kelvin's own VPN,
+   VPN. Confirms Firefox-study verdict: detect/display the user's own VPN,
    never fake, never upsell. No change to queue.
 5. **Playlist: queue + background + lockscreen, with a catch.** iOS
    Playlist collects media from pages into one queue, background/lockscreen/
@@ -74,7 +74,7 @@ paid VPN, copied filter-list scriptlets aimed at defeating a service's ads.
    zero-retention copy only where true. Reject: hosted "free AI" with
    hidden retention, API keys pasted into chat/code (secure entry, BYOK).
 8. **Rewards/BAT/crypto: rejected.** Opt-in private ads paying BAT,
-   wallet, tipping. Kelvin's model is Ko-fi voluntary tips, ad-free, no
+   wallet, tipping. the user's model is Ko-fi voluntary tips, ad-free, no
    premium upsell, no spending. Crypto adds volatility, KYC, tax, support
    burden for near-zero gain. Do not queue.
 9. **Small things worth stealing (ideas):** per-site Shields panel →
@@ -107,7 +107,7 @@ paid VPN, copied filter-list scriptlets aimed at defeating a service's ads.
    Research: Brave $removeparam, Firefox query stripping. Interview: none
    needed, default on. Examples: youtube watch?v= kept, &si= dropped.
 2. Per-source privacy panel + clear data (AnF first)
-   Outcome: Kelvin sees per embed/source: trackers blocked count (where
+   Outcome: User sees per embed/source: trackers blocked count (where
    measurable, else "not measurable here" honestly), storage used, Clear.
    Pass/fail: screenshot proof desktop+mobile, clear actually empties
    partition, counts never fabricated. Research: Shields panel/Shred.
@@ -128,7 +128,7 @@ paid VPN, copied filter-list scriptlets aimed at defeating a service's ads.
    privacy copy; chat shows context chips of what's sent. Pass/fail:
    local endpoint traffic loopback only (test), remote shows provider
    warning, chips match payload. Research: Leo BYOM. Interview: which
-   endpoints Kelvin uses. Examples: Ollama localhost.
+   endpoints User uses. Examples: Ollama localhost.
 6. Playlist UX for owned/CC queue (AnF, builds on Firefox queue)
    Outcome: one reorderable queue, sleep timer, speed, resume across
    owned/CC/local items; YouTube items visible embed only. Pass/fail:

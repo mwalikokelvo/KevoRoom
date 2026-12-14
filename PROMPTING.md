@@ -1,11 +1,11 @@
 # Prompt Pyramid — forever gate
 
-Kelvin, Dec 13, 2026: **everything passes through this forever** —
+User, Dec 13, 2026: **everything passes through this forever** —
 every task, study, build and PR checks outcome + pass/fail,
 research-first evidence, interview when unclear, and real
 examples/taste before building. No massive prompts, IMPORTANT/ALL
 CAPS pressure, "think hard" or "keep going, don't be lazy" as
-substitutes. Source: Kelvin video Dec 12, 2026 (Prompt Pyramid) +
+substitutes. Source: User video Dec 12, 2026 (Prompt Pyramid) +
 Anthropic Claude Code best practices (docs.claude.com, checked
 Dec 12, 2026). Video claims UNVERIFIED beyond the frames shown.
 
@@ -35,7 +35,7 @@ Dec 12, 2026). Video claims UNVERIFIED beyond the frames shown.
 Unclear work: `"unclear": true` plus
 `"interview": {"status": "answered", "questions": [...],
 "answers": [...]}`. `{"status": "needed"}` never passes — interview
-Kelvin first, write the spec, then resubmit. Placeholders
+User first, write the spec, then resubmit. Placeholders
 (tbd/todo/none), unknown fields, specs over 4000 chars, 13+ numbered
 steps, IMPORTANT, 3+ ALL-CAPS words, and pressure phrases are
 rejected by `kevoroom/prompting.py`. The validator checks shape, not
@@ -48,7 +48,7 @@ UNVERIFIED where unproven.
   interview checklist returned) and cannot be claimed or assigned.
   `attach_prompt_gate` completes the interview and queues it.
   Pressure/massive titles are rejected outright. Automation recipes
-  and routines pass a provenance gate (Kelvin-approved recipe/routine
+  and routines pass a provenance gate (User-approved recipe/routine
   is the interview; trigger state is the research). GitHub-imported
   tasks arrive ungated and need `attach_prompt_gate` before claim.
 - **Ask** (`work.ask_command`): `queue <task>` and
@@ -83,7 +83,7 @@ UNVERIFIED where unproven.
   queue/assign interview path; registry rule above.
 - AnF: finished-thing + check for companion tasks; taste examples
   for voice/persona; short AGENTS.md, no architecture dumps.
-- AnFBooks: reading/voice taste examples (Kelvin ears = check);
+- AnFBooks: reading/voice taste examples (User ears = check);
   research-first before read-aloud changes.
 - AnFSpanish: lesson taste examples from credible sources; interview
-  Kelvin on dialect/level before content rounds.
+  User on dialect/level before content rounds.

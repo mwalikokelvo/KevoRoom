@@ -1,7 +1,7 @@
 # Laptop runner via Kevo Agent transport
 
-Foundation only. **Nothing is installed on Kelvin's laptop by this code.**
-Installation, pairing, and any service/tray app are Kelvin's tap only, after
+Foundation only. **Nothing is installed on the user's laptop by this code.**
+Installation, pairing, and any service/tray app are the user's tap only, after
 the Kevo Agent acceptance gates in the design pass on the real laptop.
 
 ## What exists now (proven by tests)
@@ -10,7 +10,7 @@ Server side (`runner_*` API/MCP tools, owner-gated registration):
 - Runner registry bound to a room agent identity: transport kind, pinned
   SSH host fingerprint, repo allowlist, command-profile allowlist, runtime cap.
 - Heartbeat/health: online / degraded / offline / paused / revoked / unknown,
-  active run, file-lock count; visible in Kelvin's dashboard payload.
+  active run, file-lock count; visible in the user's dashboard payload.
   Self-reported "online" is never trust: a remote runner reads `degraded`
   until the owner/watcher attests (`runner_attest_transport`) that the pinned
   SSH fingerprint was verified for the current address; attestation expires.
@@ -55,7 +55,7 @@ Local side (`python -m kevoroom.runner`, stdlib only):
 
 This is **not an OS sandbox against malicious repository code** — a test
 suite in a trusted repo can still do what that repo's code does. The gate is:
-Kelvin-owned identity + claim lease + repo allowlist + assigned worktree +
+User-owned identity + claim lease + repo allowlist + assigned worktree +
 allowlisted commands + scrubbed env + caps + locks + audit + pause/revoke.
 Only trusted repos/tasks belong on the runner until real OS isolation
 (separate Windows account/AppContainer/VM) is designed and proven.
@@ -82,7 +82,7 @@ allowlisted profiles above inside assigned worktrees.
 
 - Real-laptop install/pairing, Windows service/tray, DPAPI key storage.
 - Stable relay (Cloudflare Worker/Durable Object) and its auth/replay review.
-- Live Pinggy transport health against Kelvin's laptop through this runner.
+- Live Pinggy transport health against the user's laptop through this runner.
 - Windows execution of the local CLI (CI covers windows-latest unit tests;
   real laptop behaviour, paths, and process kill semantics unproven).
 - Log streaming, OS-level isolation, signed updates/rollback.

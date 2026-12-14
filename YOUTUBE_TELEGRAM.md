@@ -1,6 +1,6 @@
 # YouTube music + Telegram as free server — study (Dec 13, 2026)
 
-Kelvin asked: draw music from YouTube; is Telegram free-server hosting possible and a good idea?
+User asked: draw music from YouTube; is Telegram free-server hosting possible and a good idea?
 
 ## 1. YouTube → Navidrome / our apps
 
@@ -8,7 +8,7 @@ Kelvin asked: draw music from YouTube; is Telegram free-server hosting possible 
 
 **Legitimate routes:**
 - **Embed/API playback in AnF:** visible embedded player ≥200×200, user clicks play, ads intact, no audio-only/background/hidden player, no separating audio/video, metadata unmodified. That means YouTube lane in AnF is a *video* lane, not a background music player. Quota/API key needed for search (Data API); simple embeds by video ID/playlist need no key.
-- **YouTube Music / Premium:** Kelvin's own subscription, offline inside their app. Not our storage.
+- **YouTube Music / Premium:** the user's own subscription, offline inside their app. Not our storage.
 - **Own uploads:** download via Studio, files into Navidrome Music folder legitimately.
 - **Public-domain / Creative Commons:** obtain file from an authorized source (creator original, Audio Library download, archive.org) — CC label alone does not authorize ripping from YouTube. Provenance + licence + attribution recorded (Pocket Vault rule), into Navidrome/AnFBooks.
 - **Owned files** (bought MP3s, CDs ripped own copies where lawful): Navidrome primary.
@@ -31,9 +31,9 @@ Verdict: seamless music = owned/CC files in Navidrome + YouTube embed lane in An
 
 ## Queued legitimate slices (Prompt Pyramid gate)
 
-Outcome: Kelvin music seamless + data survives device loss, free, legal.
+Outcome: User music seamless + data survives device loss, free, legal.
 Pass/fail: embed lane plays visible video, ads intact; backup restore drill byte-identical; no ripped audio anywhere.
-Research: this study. Interview: does Kelvin have Telegram account + own/CC files to seed? Examples: Navidrome owned-files lane (done Dec 13 setup), Pocket Vault provenance rule.
+Research: this study. Interview: does User have Telegram account + own/CC files to seed? Examples: Navidrome owned-files lane (done Dec 13 setup), Pocket Vault provenance rule.
 
 1. AnF YouTube embed lane (visible player, playlist by ID, no key first).
 2. Telegram encrypted backup tool: pack → encrypt → private channel via bot (≤20 MB chunks hosted API so getFile restore works, or local Bot API server up to 2000 MB) → manifest → restore drill. Human-triggered, not mass automation.

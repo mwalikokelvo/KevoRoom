@@ -46,22 +46,22 @@ class GitReadTest(unittest.TestCase):
         git(self.repo, "worktree", "add", str(self.wt), "kevo/feature")
 
         self.room = Room(":memory:")
-        self.owner = self.room.register_agent("kelvin", "owner")
-        self.kelvin = self.room.auth(self.owner["token"])
+        self.owner_reg = self.room.register_agent("owner", "owner")
+        self.owner = self.room.auth(self.owner_reg["token"])
         self.bot = self.room.register_agent("codex", "builder",
                                             ["read", "post", "claim"])
         self.codex = self.room.auth(self.bot["token"])
-        self.room.create_room(self.kelvin, "ops")
-        self.room.add_member(self.kelvin, "ops", self.bot["agent_id"])
+        self.room.create_room(self.owner, "ops")
+        self.room.add_member(self.owner, "ops", self.bot["agent_id"])
         self.room.git_register_repo(
-            self.kelvin, "Demo", str(self.repo), "mwalikokelvo/Demo",
+            self.owner, "Demo", str(self.repo), "mwalikokelvo/Demo",
             never_merge=["kevo-never-merge"])
 
     def tearDown(self):
         self.tmp.cleanup()
 
     def test_overview_graph_lanes_wip_worktrees_stash(self):
-        ov = dispatch(self.room, self.owner["token"], "git_overview",
+        ov = dispatch(self.room, self.owner_reg["token"], "git_overview",
                       {"name": "Demo"})
         self.assertTrue(ov["read_only"])
         self.assertEqual(ov["branch"], "main")
@@ -79,30 +79,30 @@ class GitReadTest(unittest.TestCase):
         self.assertEqual(len(ov["stashes"]), 1)
         # Read-only proof: HEAD and status unchanged after reads.
         head_before = ov["head"]
-        self.room.git_overview(self.kelvin, "Demo")
-        self.assertEqual(self.room.git_overview(self.kelvin, "Demo")["head"],
+        self.room.git_overview(self.owner, "Demo")
+        self.assertEqual(self.room.git_overview(self.owner, "Demo")["head"],
                          head_before)
 
     def test_commit_diff_history_blame_and_validation(self):
-        ov = self.room.git_overview(self.kelvin, "Demo")
+        ov = self.room.git_overview(self.owner, "Demo")
         feature = [c for c in ov["commits"]
                    if c["subject"] == "feature work"][0]
-        detail = self.room.git_commit(self.kelvin, "Demo", feature["sha"])
+        detail = self.room.git_commit(self.owner, "Demo", feature["sha"])
         self.assertEqual(detail["subject"], "feature work")
         self.assertIn("three", detail["diff"])
         diff = self.room.git_diff_between(
-            self.kelvin, "Demo", "main", "kevo/feature")
+            self.owner, "Demo", "main", "kevo/feature")
         self.assertIn("b.txt", diff["stat"] + diff["diff"])
-        hist = self.room.git_file_history(self.kelvin, "Demo", "a.txt")
+        hist = self.room.git_file_history(self.owner, "Demo", "a.txt")
         self.assertGreaterEqual(len(hist["history"]), 2)
-        blame = self.room.git_blame(self.kelvin, "Demo", "a.txt")
+        blame = self.room.git_blame(self.owner, "Demo", "a.txt")
         self.assertEqual(blame["lines"][0]["text"], "one")
         for bad in ("../etc/passwd", "/etc/passwd", "-rf", "a/../../b"):
             with self.assertRaises(ValueError):
-                self.room.git_blame(self.kelvin, "Demo", bad)
+                self.room.git_blame(self.owner, "Demo", bad)
         for bad_ref in ("--upload-pack=touch", "main..evil", "a@{1}", "-x"):
             with self.assertRaises(ValueError):
-                self.room.git_commit(self.kelvin, "Demo", bad_ref)
+                self.room.git_commit(self.owner, "Demo", bad_ref)
         with self.assertRaises(PermissionError):
             self.room.git_register_repo(self.codex, "X", str(self.repo))
         with self.assertRaises(PermissionError):
@@ -120,38 +120,38 @@ class GitReadTest(unittest.TestCase):
             "issue": {"number": 7, "title": "Fix the lane",
                       "html_url": "https://github.com/mwalikokelvo/demo/issues/7",
                       "state": "open"}}, "delivery-issue-7")
-        lanes = self.room.git_pr_issue_lanes(self.kelvin)
+        lanes = self.room.git_pr_issue_lanes(self.owner)
         self.assertEqual(lanes["issues"][0]["title"], "Fix the lane")
         self.assertTrue(lanes["issues"][0]["unverified"])
-        board = self.room.board(self.kelvin)
+        board = self.room.board(self.owner)
         self.assertIn("needs_kelvin", board["groups"])
         all_items = [i for items in board["groups"].values() for i in items]
         self.assertTrue(any(i.get("conversation_id") == conv["id"]
                             for i in all_items))
         key = "conv:" + conv["id"]
-        self.room.board_mark(self.kelvin, key, pinned=True)
-        board = self.room.board(self.kelvin)
+        self.room.board_mark(self.owner, key, pinned=True)
+        board = self.room.board(self.owner)
         item = [i for items in board["groups"].values() for i in items
                 if i["key"] == key][0]
         self.assertTrue(item["pinned"])
-        self.room.board_mark(self.kelvin, key, snooze_minutes=240)
-        board = self.room.board(self.kelvin)
+        self.room.board_mark(self.owner, key, snooze_minutes=240)
+        board = self.room.board(self.owner)
         self.assertFalse(any(i["key"] == key
                              for items in board["groups"].values()
                              for i in items))
-        board = self.room.board(self.kelvin, include_snoozed=True)
+        board = self.room.board(self.owner, include_snoozed=True)
         self.assertTrue(any(i["key"] == key
                             for items in board["groups"].values()
                             for i in items))
-        seats = self.room.seats(self.kelvin)
+        seats = self.room.seats(self.owner)
         self.assertTrue(any(s["name"] == "codex" for s in seats["seats"]))
         self.assertTrue(seats["worktrees"])
-        integ = self.room.integrations_status(self.kelvin)
+        integ = self.room.integrations_status(self.owner)
         self.assertEqual(integ["integrations"][0]["name"], "GitHub sync")
-        d = self.room.dashboard(self.kelvin)
+        d = self.room.dashboard(self.owner)
         self.assertEqual(d["git_repos"][0]["name"], "Demo")
         self.assertIn("board", d)
-        exported = self.room.export(self.kelvin)
+        exported = self.room.export(self.owner)
         self.assertIn("git_repos", exported)
         self.assertIn("board_marks", exported)
 

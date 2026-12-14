@@ -18,7 +18,7 @@ off, output capped, refs/paths validated (no `..`, no leading `-`, no
 - File story: history/timeline across branches (`--follow`) and blame.
 - PR/issue lanes from GitHub sync (issues now ingested like PRs:
   UNVERIFIED-labelled tasks; closed → In review, never Done by sync).
-- Board: needs-Kelvin / blocked / needs-review / waiting / working /
+- Board: needs-User / blocked / needs-review / waiting / working /
   ready-candidate / draft-queued / stale over conversations + PRs +
   issues, with owner pin/snooze. PR check/review state stays UNVERIFIED
   until Gate evidence exists (Phase C) — the Board never asserts ready.
@@ -28,6 +28,6 @@ off, output capped, refs/paths validated (no `..`, no leading `-`, no
   configured or not — secret never shown), runner, marketplace, public
   rooms, E2EE, each with its honest note.
 
-UNVERIFIED: registering Kelvin's real repos on the laptop host and
+UNVERIFIED: registering the user's real repos on the laptop host and
 reading them there, live GitHub webhook issue/PR delivery, real-device
 Lanes/Board look.

@@ -18,7 +18,7 @@ the core server stays stdlib-only and never imports it.
   ChaCha20Poly1305 (RFC 8439), context-bound to room + version + device.
 - Messages: ChaCha20Poly1305 under the room key, random 12-byte nonce,
   AAD bound to room + key version + sender agent + sender device.
-- Recovery: Kelvin-held recovery key (32 random bytes, grouped base32,
+- Recovery: User-held recovery key (32 random bytes, grouped base32,
   shown once). Each room-key version is also wrapped to it
   (HKDF-SHA256 + ChaCha20Poly1305). The server stores that wrap; only the
   owner may fetch it, and only the recovery key can open it.
@@ -53,7 +53,7 @@ ChaCha20Poly1305 AEAD (`tests/test_e2ee.py`).
   ciphertext size. E2EE hides bodies, not existence or timing.
 - **No server search, digest, or summarisation of E2EE bodies.** Mentions,
   wake summaries, and Bot 8 digest cannot read them. Only a client holding
-  room keys can summarise locally, then post a summary if Kelvin chooses.
+  room keys can summarise locally, then post a summary if User chooses.
   Notifications can say "new encrypted message", never what it says.
 - **No per-message forward secrecy.** Compromise of a room key exposes
   every message under that key version. Rotation protects future
@@ -88,5 +88,5 @@ ChaCha20Poly1305 AEAD (`tests/test_e2ee.py`).
 - Paused agents can still read wraps/messages (emergency stop gates
   posting/claiming, not reading); revocation is the read cutoff, and it
   is forward-only as above.
-- Fingerprint comparison is manual; until Kelvin compares them, a
+- Fingerprint comparison is manual; until User compares them, a
   malicious server could substitute a device public key at registration.

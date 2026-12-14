@@ -1,8 +1,8 @@
 # Capability registry + harvest loop
 
 One index of everything learned / queued / built / proven / failed /
-rejected across Kelvin's apps, so a study never stays stranded in an old
-report. Kelvin's rule: smart allocation at all times (one app vs two,
+rejected across the user's apps, so a study never stays stranded in an old
+report. the user's rule: smart allocation at all times (one app vs two,
 three or all; shared core once, each app only its slice) and reuse
 anything previously found when a good use appears elsewhere.
 
@@ -22,19 +22,19 @@ anything previously found when a good use appears elsewhere.
 - `registry_audit` — weekly audit: stranded learned, stale queued,
   missing next_action, duplicates, failures, rejected, counts by
   status/app.
-- `add_rule` / `list_rules` — corrections-as-rules: Kelvin's correction
+- `add_rule` / `list_rules` — corrections-as-rules: the user's correction
   saved once, applied everywhere.
 
 Seed: `seed/registry.json` in this repo (76 capabilities, 12 rules,
 Dec 13 2026; human index in `~/workspace/capability-registry/`).
 Every `queued`/`built` entry carries a real Prompt Pyramid gate spec
 (outcome/check/research/interview/examples, reconstructed Dec 13 from
-each entry's source/evidence record — interview notes cite the Kelvin
+each entry's source/evidence record — interview notes cite the User
 direction on record, no new interview claimed; where his tap is still
 owed the gate scopes the outcome to the authorized slice and names the
 boundary). Telegram encrypted backup is `learned`, not `queued`: its
 next action is an interview (account + seed files + key custody), so
-it is intake until Kelvin answers. Apply explicitly as owner —
+it is intake until User answers. Apply explicitly as owner —
 installs still start empty, nothing auto-seeds:
 
 ```sh
@@ -55,8 +55,8 @@ with the snapshot only when explicitly requested.
 `built` ≠ `proven`. Failure memory is first-class: failures stay
 `failed` with evidence and are never re-claimed as working.
 
-Queue unpaused (Kelvin, Dec 13, 2026): the AnF 0.1.67 gate is a release
+Queue unpaused (User, Dec 13, 2026): the AnF 0.1.67 gate is a release
 criterion, not a queue blocker — queued capabilities proceed in parallel;
-release still only when AnF functions properly and on Kelvin's tap.
+release still only when AnF functions properly and on the user's tap.
 Boundaries (no piracy/paywall bypass, vault never bundled, federation and
-laptop installs need Kelvin's go-ahead) are unchanged in each gate.
+laptop installs need the user's go-ahead) are unchanged in each gate.

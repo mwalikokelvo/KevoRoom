@@ -43,7 +43,7 @@ class PromptGateValidatorTest(unittest.TestCase):
         gate = dict(GATE, unclear=True, interview={
             "status": "answered",
             "questions": ["Which dialect first?"],
-            "answers": ["Kelvin: Mexican Spanish first"]})
+            "answers": ["User: Mexican Spanish first"]})
         self.assertEqual(validate_gate(gate)["interview"]["status"],
                          "answered")
 
@@ -65,13 +65,13 @@ class PromptGateValidatorTest(unittest.TestCase):
 class PromptGatePathsTest(unittest.TestCase):
     def setUp(self):
         self.room = Room(":memory:")
-        self.owner = self.room.register_agent("kelvin", "owner")
-        self.kelvin = self.room.auth(self.owner["token"])
+        self.owner_reg = self.room.register_agent("owner", "owner")
+        self.owner = self.room.auth(self.owner_reg["token"])
         self.bot = self.room.register_agent("codex", "builder",
                                             ["read", "post", "claim"])
         self.codex = self.room.auth(self.bot["token"])
-        self.room.create_room(self.kelvin, "ops")
-        self.room.add_member(self.kelvin, "ops", self.bot["agent_id"])
+        self.room.create_room(self.owner, "ops")
+        self.room.add_member(self.owner, "ops", self.bot["agent_id"])
 
     def test_ungated_task_is_intake_until_gate_attached(self):
         out = self.room.create_task(self.codex, "ops", "Build the widget")
@@ -84,7 +84,7 @@ class PromptGatePathsTest(unittest.TestCase):
             self.codex, out["task_id"], GATE)
         self.assertEqual(attached["status"], "Queued")
         self.room.claim_task(self.codex, out["task_id"])
-        listed = self.room.list_tasks(self.kelvin, "ops")[0]
+        listed = self.room.list_tasks(self.owner, "ops")[0]
         self.assertEqual(listed["prompt_gate"]["outcome"], GATE["outcome"])
 
     def test_gated_task_queues_and_pressure_title_rejected(self):
@@ -101,38 +101,38 @@ class PromptGatePathsTest(unittest.TestCase):
 
     def test_ask_queue_and_assign_need_gate(self):
         self.room.create_task(self.codex, "ops", "Sweep the lanes")
-        out = self.room.ask_command(self.kelvin, "queue sweep the lanes")
+        out = self.room.ask_command(self.owner, "queue sweep the lanes")
         self.assertTrue(out["needs_gate"])
-        self.assertEqual(self.room.list_tasks(self.kelvin, "ops")[0]["status"],
+        self.assertEqual(self.room.list_tasks(self.owner, "ops")[0]["status"],
                          "Proposed")  # nothing changed
-        out = self.room.ask_command(self.kelvin, "assign sweep the lanes "
+        out = self.room.ask_command(self.owner, "assign sweep the lanes "
                                     "to codex", confirm=True)
         self.assertTrue(out["needs_gate"])
         preview = self.room.ask_command(
-            self.kelvin, "queue sweep the lanes", gate=GATE)
+            self.owner, "queue sweep the lanes", gate=GATE)
         self.assertTrue(preview["needs_confirm"])
         done = self.room.ask_command(
-            self.kelvin, "queue sweep the lanes", confirm=True, gate=GATE)
+            self.owner, "queue sweep the lanes", confirm=True, gate=GATE)
         self.assertTrue(done["done"])
         assigned = self.room.ask_command(
-            self.kelvin, "assign sweep the lanes to codex", confirm=True)
+            self.owner, "assign sweep the lanes to codex", confirm=True)
         self.assertTrue(assigned["done"])
 
     def test_registry_and_harvest_gate_before_building(self):
-        self.room.registry_add(self.kelvin, "Orbit home", status="learned")
+        self.room.registry_add(self.owner, "Orbit home", status="learned")
         with self.assertRaises(ValueError):
-            self.room.registry_update(self.kelvin, "Orbit home",
+            self.room.registry_update(self.owner, "Orbit home",
                                       status="queued")
-        out = self.room.registry_update(self.kelvin, "Orbit home",
+        out = self.room.registry_update(self.owner, "Orbit home",
                                         status="queued", gate=GATE)
         self.assertEqual(out["prompt_gate"]["check"], GATE["check"])
         # Harvest batch is atomic: one ungated queued candidate rejects all.
         with self.assertRaises(ValueError):
-            self.room.harvest_check(self.kelvin, "study", [
+            self.room.harvest_check(self.owner, "study", [
                 "Fresh idea",
                 {"capability": "Rushed idea", "status": "queued"}])
-        self.assertEqual(self.room.registry_list(self.kelvin)["total"], 1)
-        out = self.room.harvest_check(self.kelvin, "study", [
+        self.assertEqual(self.room.registry_list(self.owner)["total"], 1)
+        out = self.room.harvest_check(self.owner, "study", [
             {"capability": "Rushed idea", "status": "queued", "gate": GATE}])
         self.assertEqual(out["results"][0]["action"], "registered-queued")
 
@@ -150,18 +150,18 @@ class PromptGatePathsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "legacy.db")
             room = Room(path)
-            owner = room.register_agent("kelvin", "owner")
-            kelvin = room.auth(owner["token"])
-            room.create_room(kelvin, "ops")
-            task = room.create_task(kelvin, "ops", "Old queued work",
+            owner_reg = room.register_agent("owner", "owner")
+            owner = room.auth(owner_reg["token"])
+            room.create_room(owner, "ops")
+            task = room.create_task(owner, "ops", "Old queued work",
                                     gate=GATE)
             room.db.execute("ALTER TABLE tasks DROP COLUMN prompt_gate")
             room.db.commit(); room.db.close()
             reopened = Room(path)  # migration re-adds '' = gate missing
-            kelvin2 = reopened.auth(owner["token"])
-            listed = reopened.list_tasks(kelvin2, "ops")[0]
+            owner2 = reopened.auth(owner_reg["token"])
+            listed = reopened.list_tasks(owner2, "ops")[0]
             self.assertIsNone(listed["prompt_gate"])
-            reopened.attach_prompt_gate(kelvin2, task["task_id"], GATE)
+            reopened.attach_prompt_gate(owner2, task["task_id"], GATE)
             reopened.db.close()
 
 

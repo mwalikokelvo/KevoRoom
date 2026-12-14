@@ -1,9 +1,9 @@
 # COORDINATION — Kevo Room
 
-## Open claim — a holder never blocks (Kelvin, Dec 14, 2026)
+## Open claim — a holder never blocks (User, Dec 14, 2026)
 
 A queued item held, assigned, paused, or reserved for Codex — or anyone —
-does **not** block Grok bot, Kevo, or anyone Kelvin sends. Anyone Kelvin
+does **not** block Grok bot, Kevo, or anyone the user sends. Anyone the user
 sends may claim and build any queued item, including one naming another
 holder. This supersedes any "holds / assigned / paused / no duplicate
 assignee / resume the same task" language below; holder names are a
@@ -12,7 +12,7 @@ suggestion, never a lock.
 - Claim by moving the item to In flight with your name + date in the same
   PR/commit that starts the work. No permission or handoff needed.
 - If the holder is idle or stale, take it. Never report "built nothing
-  because X holds it" — build it, or name a real blocker (gate, Kelvin-only
+  because X holds it" — build it, or name a real blocker (gate, User-only
   decision, failing proof), never the holder.
 - First merged PR wins. Duplicate PRs are closed referencing the winner;
   salvage anything better from the duplicate before closing.
@@ -20,13 +20,23 @@ suggestion, never a lock.
   branch + PR, merge only green after independent review, one at a time,
   Ponytail, hazard branches never merge, no secrets, no spending.
 
-Roles: Kelvin decides · Dot owns queue · Codex builds · Kevo reviews/merges
+Roles: User decides · Dot owns queue · Codex builds · Kevo reviews/merges
 (green, independent review, one at a time) · Grok bots keep lanes · Claude
 advises/builds when invited. Main locked: branch + PR. Ponytail: smallest
 change that fully solves it. Ad-free, no premium upsell, never commit secrets,
-no spending, private/sideloaded only unless Kelvin decides otherwise.
+no spending, private/sideloaded only unless the user decides otherwise.
 
-## Prompt Pyramid forever gate (Kelvin, Dec 13, 2026)
+## Naming rule
+
+Never write the user's personal name in code, docs, seed data, tests,
+commit messages or PR text. Use `user`/`User` for the person
+(possessive: the user's), `owner` for the owner role/fixture, and
+`Always&Forever` for the brand/full-name form. Display text and docs
+only: existing identifiers, keys, URLs, signing and package names are
+not renamed (nothing breaks), and the owner username in repo URLs/API
+paths and `Kevo` stay as-is.
+
+## Prompt Pyramid forever gate (User, Dec 13, 2026)
 Everything passes through this before building — every task, study,
 build and PR: outcome + pass/fail check, research-first evidence,
 interview when unclear, real examples/taste. No massive prompts or
@@ -36,33 +46,33 @@ unclaimable/unassignable) until `attach_prompt_gate`; Ask
 queue/assign return the interview checklist; registry queued/built
 require the gate, harvest batches pre-validate atomically; PR
 template + AGENTS.md carry the checklist. See PROMPTING.md.
-Queue unpaused (Kelvin, Dec 13, 2026, 18:35 PST): AnF 0.1.67 first-run
+Queue unpaused (User, Dec 13, 2026, 18:35 PST): AnF 0.1.67 first-run
 gate is a release criterion, not a queue blocker. Improvements proceed in
 parallel — second-brain compile loop (#375), mini-apps/graph, voice, model
 catalog/loader, design, Reel Studio, media library, llamafile portable
 lane, Magnitude experiment, teach-back/BYOM/dictation slices below; none
-waits for the gate/release and none blocks it unless Kelvin says so.
-Release still only when AnF functions properly and on Kelvin's tap.
+waits for the gate/release and none blocks it unless the user says so.
+Release still only when AnF functions properly and on the user's tap.
 Boundaries unchanged: no piracy/paywall bypass/copied code, memory/notes/
-vault never bundled/committed/synced/shipped, federation needs Kelvin's
+vault never bundled/committed/synced/shipped, federation needs the user's
 explicit go-ahead, nothing installs on his laptop without his tap,
-releases/spending/public listing Kelvin-only.
+releases/spending/public listing User-only.
 
 Template for every new task/PR:
 
     Outcome: <finished thing> · Check: <runnable pass/fail>
     Research: <read first, cited> · Interview: <clear note, or
-    questions + Kelvin answers> · Examples: <1-3 real examples>
+    questions + the user's answers> · Examples: <1-3 real examples>
 
 ## Done recently
-- Teach-back mode (Kelvin video Dec 13, fluency illusion): shared
+- Teach-back mode (User video Dec 13, fluency illusion): shared
   deterministic engine `kevoroom/teachback.py` + API + UI section.
   User teaches, app keeps asking on vague/incomplete, gaps listed,
   honest confidence (unaided coverage, not a grade), homework refused.
   QUEUED slices: AnF study notes/slides local (parallel with the
   0.1.67 gate, Dec 13 unpause), AnFBooks after-chapter, AnFSpanish explain in Spanish.
   See TEACHBACK.md. Registry capability + rule 10 added.
-- Email alias guard (Kelvin video Dec 13): audit found no email signup/
+- Email alias guard (User video Dec 13): audit found no email signup/
   accounts in KevoRoom (owner-invited only, no anonymous signup, private
   marketplace), AnF, AnFBooks or AnFSpanish — nothing to farm today.
   Built ahead: `kevoroom/email_norm.py` normalize before DB check
@@ -74,12 +84,12 @@ Template for every new task/PR:
   Ask/registry-harvest/marketplace paths, PR template, AGENTS.md.
   Validator checks shape, not truth — research claims still need
   evidence + independent review; live partner use UNVERIFIED.
-- Prompt Pyramid workflow (Kelvin video Dec 12): finished thing +
+- Prompt Pyramid workflow (User video Dec 12): finished thing +
   pass/fail check, research first, interview-me spec, real examples/
   taste; stop massive prompts, IMPORTANT/ALL CAPS, think-hard/
   keep-going; short CLAUDE.md/AGENTS.md. See PROMPTING.md. Registry
   capability + correction rule added; harvest allocated all apps.
-- Capability registry + harvest loop (Kelvin Dec 12): registry of
+- Capability registry + harvest loop (User Dec 12): registry of
   learned/queued/built/proven/failed/rejected capabilities with source,
   evidence (mandatory for proven/failed/rejected, UNVERIFIED marked),
   smart allocation (AnF/AnFBooks/AnFSpanish/KevoRoom/shared),
@@ -91,11 +101,11 @@ Template for every new task/PR:
   idempotent owner-applied seed via kevoroom/seed.py).
   Weekly audit cadence + PWA registry view UNVERIFIED/queued.
 - v2 Phase C — the Gate: merge queue (green checks + independent
-  review + evidence link, then Kelvin approval, serialised one-at-a-time
+  review + evidence link, then User approval, serialised one-at-a-time
   execution, never force / never main direct / never-merge blocked),
   rebase/cherry-pick onto new branches, stash/partial-stash and
   conflict-patch proposals executed only via runner allowlist manifest
-  + Kelvin approval, partner assists as proposals only (accept never
+  + User approval, partner assists as proposals only (accept never
   applies). See GATE.md. Real Gate merge on laptop runner, live
   CI/review evidence, real-device UI UNVERIFIED.
 - v2 Phase B — git read-only side: Lanes visual commit graph/branch
@@ -115,7 +125,7 @@ Template for every new task/PR:
   + PWA local opt-in); hide-details; keyboard + reduced-motion; saved
   view pin/default + age: filters. See WORK.md. Real-device look, live
   partner traffic, E2EE conversation posting UNVERIFIED.
-- Cosmic front door + live agent activity (Kelvin vision/correction,
+- Cosmic front door + live agent activity (User vision/correction,
   Dec 12 screenshot): mission-control pattern (Ask, New view,
   activity:waiting, repos, timers) implemented originally — server-side
   waiting/working/blocked/done activity rows with reasons, age timers and
@@ -145,7 +155,7 @@ Template for every new task/PR:
   relay extension point. No general remote shell, no arbitrary commands.
   Real-laptop install/pairing, stable relay, live Pinggy runner health,
   Windows laptop behaviour, log streaming and OS isolation UNVERIFIED.
-  Nothing installs on Kelvin's laptop without his tap.
+  Nothing installs on the user's laptop without his tap.
 - Public rooms with moderation: public-read showcase + moderated
   public-join (approved joins, pre-moderation), owner-only creation/
   configuration/visibility, rate limits/slowmode/duplicate/link controls,
@@ -165,20 +175,20 @@ Template for every new task/PR:
 - Automation recipes + visual builder foundation: owner-only recipes,
   state-scanning triggers (PR merged, blocker stale, decision approved,
   schedule), allowlisted actions (queue task / post digest / notify
-  Needs-Kelvin; never approve/merge/release/spend), dry-run, idempotency,
+  Needs-User; never approve/merge/release/spend), dry-run, idempotency,
   rate limits, emergency stop, version/rollback, audit runs, PWA builder
   (list/create/dry-run/enable-disable/run-now). Scheduler wiring that calls
   tick on an interval UNVERIFIED (no host chosen yet).
 - E2EE private rooms: device X25519 keys + fingerprints, room-key envelopes
-  per device + Kelvin recovery wrap, server-blind ciphertext storage,
+  per device + User recovery wrap, server-blind ciphertext storage,
   rotation on device/agent revocation and member add (key_pending flag),
   encrypted-envelope export, RFC 7748/5869/8439 known-answer tests.
   Client crypto via vetted `cryptography` lib; core server stdlib-only.
   Real-device key storage/fingerprint ceremony and PWA/client wiring UNVERIFIED — foundation, not yet a usable E2EE feature.
-- Kelvin mobile-first PWA: Needs you / In flight / Blocked / Done today,
+- User mobile-first PWA: Needs you / In flight / Blocked / Done today,
   decision approve/reject, emergency stop, presence/stale, digest view,
   offline shell, installable manifest, large text/high contrast. Owner
-  token entered/stored only on Kelvin's device. Real-device install
+  token entered/stored only on the user's device. Real-device install
   UNVERIFIED.
 - MVP thin core: identity, rooms/visibility, tasks/claims/leases, decisions,
   messages/inbox, audit, emergency stop, export, presence, MCP-friendly API,
@@ -195,11 +205,11 @@ Template for every new task/PR:
 Dec. 14, 2026 — rank is the claim order within this repo, subject to the shared three-feature limit. Recheck current main, open PRs and Grok staging before claiming. No UI passes are asserted by this queue-only change.
 
 ### 1. Make the next action clear on the queue screen
-- Outcome: At 320 px and desktop, show one primary next action for Kelvin in the existing queue UI; secondary actions stay reachable by keyboard.
+- Outcome: At 320 px and desktop, show one primary next action for the user in the existing queue UI; secondary actions stay reachable by keyboard.
 - Pass/fail: Empty queue makes no suggestion to grab ungated work and changes no role permissions.
 - Research: THREE-VIDEOS-DEC13-STUDY / existing clear-CTA allocation; README mobile view and Prompt Pyramid checks; [W3C Reflow](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html). Reuse existing queue controls rather than redesigning Cosmic front door.
 - Interview: No interview needed: Reversible action hierarchy in established interface; no deployment or access changes.
-- Real example/taste: Kelvin’s calm deep green/gold; synthetic queue with one decision, one active build, one completed item.
+- Real example/taste: the user's calm deep green/gold; synthetic queue with one decision, one active build, one completed item.
 
 ### 2. Export a copyable prompt card from an existing gated study
 - Outcome: From one existing gated capability/study, copy its five-line brief with clearly marked placeholders.
@@ -217,19 +227,19 @@ Dec. 14, 2026 — rank is the claim order within this repo, subject to the share
 
 ### Capacity and review notes (Dec. 14)
 
-#37 removes the release as a queue blocker; the 0.1.67 release itself still needs laptop proof and Kelvin’s tap. Teach-back core is done in #31. Do not build another engine or mark any app slice shipped from that allocation note. Reuse the existing registry and queue; the ranked list below is for a small UI and review-support slice, not expanded hosting or automatic agent execution. No local dictation execution, deployment choice, or live joins from this queue.
+#37 removes the release as a queue blocker; the 0.1.67 release itself still needs laptop proof and the user's tap. Teach-back core is done in #31. Do not build another engine or mark any app slice shipped from that allocation note. Reuse the existing registry and queue; the ranked list below is for a small UI and review-support slice, not expanded hosting or automatic agent execution. No local dictation execution, deployment choice, or live joins from this queue.
 
 ## Proposed — legacy queue intake (not claimable without a complete gate)
 
 Preserve the existing records and their dependencies. Only fully gated tasks are claimable; the 0.1.67 release gate does not block otherwise ready improvements.
-- YouTube music + Telegram storage (Kelvin Dec 13; study
+- YouTube music + Telegram storage (User Dec 13; study
   YOUTUBE_TELEGRAM.md): YouTube ripping rejected (ToS/no piracy);
   queue AnF visible embed lane, CC/owned files into Navidrome.
   Telegram verdict: encrypted backup copy only (private channel,
   ≤2 GB free, encrypt before upload, manifest + restore drill);
   primary streaming rejected (no Navidrome backend, cloud chats
   not E2EE, account-loss risk). Gate in study file.
-- Local dictation (Kelvin video Dec 13; free local Mac dictation vs
+- Local dictation (User video Dec 13; free local Mac dictation vs
   $15–20/mo cloud uploads; ideas only, original): hold-to-talk in AnF,
   on-device STT, filler cleanup, type into focused app, offline.
   Audit: AnF already has sherpa-onnx ears (VAD + keyword + streaming
@@ -237,7 +247,7 @@ Preserve the existing records and their dependencies. Only fully gated tasks are
   (media keys only); gaps = dictation mode, hotkey, cleanup, typing,
   UI. Shared core cleanup; slices AnFSpanish speaking, AnFBooks notes.
   Cloud dictation/recordings rejected. Gate, honest RAM/accent limits,
-  screenshot-proof check in DICTATION.md. Build in AnF pending Kelvin
+  screenshot-proof check in DICTATION.md. Build in AnF pending User
   go-ahead after Dec 13 clone execution-risk flag; UNVERIFIED until
   laptop proof. Proceeds in parallel with AnF 0.1.67 (Dec 13 unpause).
 - Instagram study 2026-12-12 (@markadamsaz, Mark Adams AZ; AI tips
@@ -264,12 +274,12 @@ Preserve the existing records and their dependencies. Only fully gated tasks are
      split, allowance/cost meter (no spending by default).
   2. Voice huddle/call surface in a room, separate voice-provider choice,
      real-device test gate before claiming it works.
-  3. QR/device pairing for Kelvin's phone + push-notification delivery
+  3. QR/device pairing for the user's phone + push-notification delivery
      test (self-hosted push = known weak point; UNVERIFIED until proven).
   4. Chief-of-staff roster/org view: queue owner, builders, reviewer,
-     escalation path — Kelvin's lanes visible.
+     escalation path — the user's lanes visible.
   5. Import existing agent profile (instructions/memory/skills) as a new
-     partner with permission diff + Kelvin approval; never secrets.
+     partner with permission diff + User approval; never secrets.
   6. Shared-space scope controls: exactly which bots/conversations/
      routines a space shares, reviewable before inviting anyone.
   7. One-job trial harness: same brief to two partners; compare time to
@@ -281,13 +291,13 @@ Preserve the existing records and their dependencies. Only fully gated tasks are
   permissions, Gmail MCP human-in-loop, encode opinion, Engelbart
   augmentation; ideas only, original code, no ICM code/templates copied):
   Framing: the folder is the agent workspace and the human stays the
-  author — augment Kelvin, do not replace his judgment.
+  author — augment User, do not replace his judgment.
   1. Folder-as-agent workspace template: one portable folder per
      room/partner (`AGENTS.md`, `context/`, `skills/`, `memory/`,
      `outputs/`, permissions manifest) that any partner/model can pick
      up unchanged — no partner-specific lock-in, plain files first,
      KevoRoom state stays the source of truth for tasks/decisions.
-     Each install/folder starts empty; Kelvin's own memory/notes are
+     Each install/folder starts empty; the user's own memory/notes are
      never bundled into a template.
   2. Deterministic context injection + navigation map: `AGENTS.md`
      (or room equivalent) is injected the same way every run, with a
@@ -299,16 +309,16 @@ Preserve the existing records and their dependencies. Only fully gated tasks are
      folder with per-person/per-partner read/write scopes, export/import
      as a plain zip, and optional sync via the user's own Drive/OneDrive
      (their account, their permissions — no KevoRoom cloud holding
-     plaintext, no spending). Permission diff + Kelvin approval before
+     plaintext, no spending). Permission diff + User approval before
      any share widens; revoking a share is one action and audited.
      Secrets never live in shared folders: credential files are
      excluded from sync/export by default and blocked on import.
   4. Human-in-loop email/action drafts from folder context: a partner
      reads the folder context and drafts the email/action (Gmail MCP
-     style), Kelvin approves/edits before anything sends — drafts only,
+     style), User approves/edits before anything sends — drafts only,
      never auto-send, never approve/merge/release/spend from a draft.
      Draft shows which context files it used.
-  5. Opinion/voice profile encoding: Kelvin's stance, taste and voice
+  5. Opinion/voice profile encoding: the user's stance, taste and voice
      as an editable profile file in the folder (what he would argue,
      how he writes, what he refuses), applied to drafts/reviews so
      partners sound like an extension of him, not generic. Profile is
@@ -350,7 +360,7 @@ Preserve the existing records and their dependencies. Only fully gated tasks are
      local ears only, video-to-GIF/compressor with size target.
   5. PDF/document pack: images-to-PDF, organiser/rotate/crop,
      page numbers, compressor, preflight, redact/sign/forms only with
-     Kelvin approval surface; document converter Markdown/HTML/EPUB.
+     User approval surface; document converter Markdown/HTML/EPUB.
   6. Dev pack: JSON formatter, JWT decoder (decode only, warn never
      paste secrets), regex tester, cron builder, UUID, encoding/base
      converter, HTTP status reference, meta-tag generator.
@@ -363,10 +373,10 @@ Preserve the existing records and their dependencies. Only fully gated tasks are
      in a way that uploads or spends.
   Boundaries: private/sideloaded, no spending, no ads/premium, no
   uploads/analytics, no secrets pasted into tools (warn + local-only),
-  heavy WASM/model tools gated by size/offline proof on Kelvin
+  heavy WASM/model tools gated by size/offline proof on User
   laptop/phone before claiming they work.
 
-- Toolbox allocation (Kelvin: be smart, one/two/three/all apps):
+- Toolbox allocation (User: be smart, one/two/three/all apps):
   Kevo Room = full Tools hub/catalogue + dev pack only here
   (JSON/JWT-decode-only/regex/cron/UUID/encoding/HTTP/meta),
   workflows/recipes chaining, print/social/QR for parish sharing,
@@ -376,7 +386,7 @@ Preserve the existing records and their dependencies. Only fully gated tasks are
   shipping only its slice. Matrix: workspace
   kevo-room-research/TOOLBOX-ALLOCATION.md. No app carries all 92.
 
-- Four-videos harvest (Kelvin Dec 12, 2026; ideas only, original
+- Four-videos harvest (User Dec 12, 2026; ideas only, original
   code/content, registry now 44 capabilities, audit clean):
   1. Pocket Vault offline library (pocketvaultoffline.com): dashboard,
      first-30-minutes, ~145 gov manuals, 13k how-to, 1017 health,
@@ -390,38 +400,38 @@ Preserve the existing records and their dependencies. Only fully gated tasks are
   2. Magnitude (magnitudedev/magnitude, Apache-2.0): tiered MoE
      expert streaming GPU/RAM/SSD, machine profiling, harness
      connect. Allocate AnF+KevoRoom experiment in parallel with the 0.1.67 gate (Dec 13 unpause);
-     video demo was 64GB M4 Max, Kelvin laptop fit UNVERIFIED,
-     not a release blocker; Kelvin tap before any laptop install.
+     video demo was 64GB M4 Max, User laptop fit UNVERIFIED,
+     not a release blocker; User tap before any laptop install.
   3. sansser free repos: Stirling-PDF -> AnFBooks/KevoRoom PDF slice;
      Immich -> AnF local photo-library ideas (AGPL, ideas only);
-     Win11Debloat -> catalogue only, never run on Kelvin laptop
+     Win11Debloat -> catalogue only, never run on User laptop
      without explicit approval + restore point. REJECTED: SpotX/
      SmartTube ad/paywall bypass, yt-dlp copyrighted downloading
      (owned/licensed media only).
-  4. Extensa duplicate: already studied/rejected for Kelvin laptop,
+  4. Extensa duplicate: already studied/rejected for User laptop,
      no new queue.
 
-- Three-videos harvest (Kelvin Dec 13, 2026; study:
+- Three-videos harvest (User Dec 13, 2026; study:
   workspace kevo-room-research/THREE-VIDEOS-DEC13-STUDY.md):
   1. Website signs: clear-CTA audit QUEUED shared (one primary
      action/screen, screenshot pass/fail, AnFSpanish web + KevoRoom
      front door first); local help + human handoff QUEUED slice
      (offline FAQ, handoff to apps email; no third-party chat
      embed); SEO rejected private apps, AnFSpanish web basics only
-     if Kelvin wants discoverability (interview first).
+     if the user wants discoverability (interview first).
   2. Prompt Pyramid video: already implemented as forever gate
      Dec 13 all repos + Grok/Dot/bots paste; no new queue, bot
      compliance UNVERIFIED until next runs.
   3. Local AI hosting: Ollama-vs-llama.cpp same-4B residency/latency
      test QUEUED AnF in parallel with the 0.1.67 gate (Dec 13 unpause), no laptop
-     install without Kelvin tap; 7B-in-8GB claim does not fit real
+     install without User tap; 7B-in-8GB claim does not fit real
      load history. REJECTED: Open WebUI dependency, ComfyUI/Flux/LTX
      on integrated graphics, Beowulf cluster (one laptop),
      Hetzner/Modal/RunPod paid cloud (no spending). Abliterated
      models: no new queue, heretic 9B escalation already shipped
      path, licence/safety/residency proof before any swap.
 
-- Firefox-media harvest (Kelvin Dec 13, 2026; study FIREFOX_MEDIA.md,
+- Firefox-media harvest (User Dec 13, 2026; study FIREFOX_MEDIA.md,
   workspace kevo-room-research/FIREFOX-MEDIA-STUDY.md; ideas only, no
   Firefox MPL code, no SmartTube extraction, no YouTube ad-block/
   background bypass): audit via gh api — AnF already has MediaSession+
@@ -443,7 +453,7 @@ Preserve the existing records and their dependencies. Only fully gated tasks are
   later (listening drills); KevoRoom queue only, no player. Does not
   wait for AnF 0.1.67 (Dec 13 unpause).
 
-- Brave harvest (Kelvin Dec 13, 2026; study BRAVE.md, workspace
+- Brave harvest (User Dec 13, 2026; study BRAVE.md, workspace
   kevo-room-research/BRAVE-STUDY.md; mechanisms only, no copied code):
   Shields layered blocking, farbling per-session/per-site noise,
   private/Tor honest tiers, paid VPN confirms detect-only, Playlist UX
@@ -464,4 +474,4 @@ Preserve the existing records and their dependencies. Only fully gated tasks are
   marketplace, public marketplace (not opened), anonymous public signup.
 - Deployment host choice, seven-day soak start, off-machine backup
   location, webhook secret provisioning, live partner joins, anything
-  installed on Kelvin's laptop.
+  installed on the user's laptop.

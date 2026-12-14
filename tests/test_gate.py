@@ -39,15 +39,15 @@ class GateTest(unittest.TestCase):
         git(self.repo, "branch", "kevo-never-merge")
 
         self.room = Room(":memory:")
-        self.owner = self.room.register_agent("kelvin", "owner")
-        self.kelvin = self.room.auth(self.owner["token"])
+        self.owner_reg = self.room.register_agent("owner", "owner")
+        self.owner = self.room.auth(self.owner_reg["token"])
         self.bot = self.room.register_agent("codex", "builder",
                                             ["read", "post", "claim"])
         self.codex = self.room.auth(self.bot["token"])
-        self.room.create_room(self.kelvin, "ops")
-        self.room.add_member(self.kelvin, "ops", self.bot["agent_id"])
+        self.room.create_room(self.owner, "ops")
+        self.room.add_member(self.owner, "ops", self.bot["agent_id"])
         self.room.git_register_repo(
-            self.kelvin, "Demo", str(self.repo), "mwalikokelvo/Demo",
+            self.owner, "Demo", str(self.repo), "mwalikokelvo/Demo",
             never_merge=["kevo-never-merge"])
 
     def tearDown(self):
@@ -61,7 +61,7 @@ class GateTest(unittest.TestCase):
     def test_merge_gate_requires_green_independent_review_evidence(self):
         p = self._merge_proposal()
         with self.assertRaises(PermissionError):  # checks unknown
-            self.room.gate_approve(self.kelvin, p["id"])
+            self.room.gate_approve(self.owner, p["id"])
         with self.assertRaises(ValueError):  # green without evidence link
             self.room.gate_record_evidence(
                 self.codex, p["id"], checks_state="green")
@@ -74,7 +74,7 @@ class GateTest(unittest.TestCase):
             self.codex, p["id"], checks_state="green",
             review_state="approved", reviewer="kevo",
             evidence_url="https://github.com/mwalikokelvo/Demo/pull/3")
-        approved = dispatch(self.room, self.owner["token"], "gate_approve",
+        approved = dispatch(self.room, self.owner_reg["token"], "gate_approve",
                             {"proposal_id": p["id"]})
         self.assertEqual(approved["status"], "queued")
         # Never-merge branch blocked at creation; main direct blocked.
@@ -96,7 +96,7 @@ class GateTest(unittest.TestCase):
                 self.codex, p["id"], checks_state="green",
                 review_state="approved", reviewer="kevo",
                 evidence_url=f"https://github.com/mwalikokelvo/Demo/pull/{n}")
-            self.room.gate_approve(self.kelvin, p["id"])
+            self.room.gate_approve(self.owner, p["id"])
             ids.append(p["id"])
         first = self.room.gate_claim_next(self.codex)
         self.assertEqual(first["claimed"], ids[0])
@@ -107,7 +107,7 @@ class GateTest(unittest.TestCase):
         self.room.gate_finish(self.codex, ids[0], True, "merged PR #3")
         third = self.room.gate_claim_next(self.codex)
         self.assertEqual(third["claimed"], ids[1])
-        queue = self.room.gate_queue(self.kelvin)
+        queue = self.room.gate_queue(self.owner)
         self.assertTrue(queue["one_merge_at_a_time"])
         self.assertFalse(queue["force_push"])
 
@@ -160,19 +160,19 @@ class GateTest(unittest.TestCase):
 
     def test_assists_are_proposals_never_applied(self):
         assist = self.room.assist_create(
-            self.kelvin, "commit_message", "diff: adds b.txt", "Demo")
+            self.owner, "commit_message", "diff: adds b.txt", "Demo")
         with self.assertRaises(ValueError):
-            self.room.assist_decide(self.kelvin, assist["id"])
+            self.room.assist_decide(self.owner, assist["id"])
         answered = self.room.assist_answer(
             self.codex, assist["id"], "feat: add bee file")
         self.assertIn("Nothing was applied", answered["note"])
-        decided = self.room.assist_decide(self.kelvin, assist["id"], True)
+        decided = self.room.assist_decide(self.owner, assist["id"], True)
         self.assertFalse(decided["applied"])
         self.assertIn("never blind-applies", decided["next_step"])
-        d = self.room.dashboard(self.kelvin)
+        d = self.room.dashboard(self.owner)
         self.assertIn("gate", d)
         self.assertIn("assists", d)
-        exported = self.room.export(self.kelvin)
+        exported = self.room.export(self.owner)
         self.assertIn("git_proposals", exported)
         self.assertIn("assist_requests", exported)
 

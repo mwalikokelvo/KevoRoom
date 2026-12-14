@@ -11,9 +11,9 @@ tables/columns only, migration is `CREATE TABLE IF NOT EXISTS` + additive
   owner), messages, unread state, archive.
 - Runs attach to a conversation: partner, status
   (working/waiting/blocked/done/failed), current step, heartbeat.
-  Blocked/failed/waiting runs notify Kelvin.
-- Urgency is computed, never asserted: needs-Kelvin (pending decision /
-  Needs Kelvin task) → blocked → review/waiting → unread → working →
+  Blocked/failed/waiting runs notify User.
+- Urgency is computed, never asserted: needs-User (pending decision /
+  Needs User task) → blocked → review/waiting → unread → working →
   queued → done, with waiting timers and a next action.
 - Public rooms never hold conversations. E2EE rooms: conversation
   messages are envelope-only and server-blind (same envelope validation

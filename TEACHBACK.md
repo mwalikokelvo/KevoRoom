@@ -1,6 +1,6 @@
 # Teach-back mode
 
-Kelvin video Dec 13, 2026: the fluency illusion — AI practice tests
+User video Dec 13, 2026: the fluency illusion — AI practice tests
 feel familiar, but recognition is not production.
 
 Outcome: the user teaches, the app is the student. "Ask me to teach
@@ -20,7 +20,7 @@ unaided coverage. Confidence = share of key ideas produced, labelled
 as such — not a grade, not proof of correctness (a local model can
 deepen wrongness checks later in AnF; UNVERIFIED until then).
 
-Interview: clear from Kelvin's brief; no questions blocking v1.
+Interview: clear from the user's brief; no questions blocking v1.
 Examples: photosynthesis fixture in tests; Spanish prompt
 "Enséñame este material en español…".
 
@@ -31,4 +31,4 @@ Allocation (shared core once, each app its slice):
   local, teach-back session; post-0.1.67, never blocks the gate.
 - AnFBooks: QUEUED after-chapter teach-back on chapter text.
 - AnFSpanish: QUEUED explain-in-Spanish slice on story/lesson text.
-Each slice: Prompt Pyramid gate, screenshot proof, Kelvin ears/eyes.
+Each slice: Prompt Pyramid gate, screenshot proof, User ears/eyes.

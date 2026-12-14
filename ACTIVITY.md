@@ -1,12 +1,12 @@
 # Live agent activity views
 
 Kevo Room's front door is an agent mission-control console, modelled on the
-pattern in Kelvin's screenshot (Ask, New view, `activity:waiting`, repos,
+pattern in the user's screenshot (Ask, New view, `activity:waiting`, repos,
 elapsed timers) and implemented originally over Kevo Room state.
 
 ## States
 
-- `waiting` — queued/proposed tasks, Needs Kelvin, In review, pending
+- `waiting` — queued/proposed tasks, Needs User, In review, pending
   decisions, stale/idle/offline partners. Longest wait first.
 - `working` — claimed/in-flight tasks and partners holding a claim.
 - `blocked` — blocked tasks and paused partners.

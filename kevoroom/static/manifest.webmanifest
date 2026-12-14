@@ -1,7 +1,7 @@
 {
  "name": "Kevo Room",
  "short_name": "Kevo Room",
- "description": "Kelvin's Always & Forever partner room: one room, one table. Ask, views, activity, needs you, in flight, blocked, done today.",
+ "description": "The user's Always & Forever partner room: one room, one table. Ask, views, activity, needs you, in flight, blocked, done today.",
  "start_url": "/",
  "scope": "/",
  "display": "standalone",

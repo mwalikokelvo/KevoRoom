@@ -1,6 +1,6 @@
 """Teach-back mode: user teaches, the app is the student.
 
-Fluency illusion (Kelvin video, Dec 13 2026): AI practice tests feel
+Fluency illusion (User video, Dec 13 2026): AI practice tests feel
 familiar, but recognition is not production. So the user explains the
 material in their own words; we keep asking about what is vague,
 incomplete or missing until the explanation is clear, then list the

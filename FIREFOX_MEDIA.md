@@ -1,6 +1,6 @@
 # Firefox-media study — seamless songs, no trackers, honest VPN (Dec 13, 2026)
 
-Kelvin wants: songs that flow like SmartTube/Brave feel, no trackers, VPN,
+User wants: songs that flow like SmartTube/Brave feel, no trackers, VPN,
 no ads. Original wording, ideas only. No Firefox code copied (MPL), no
 SmartTube extraction, no YouTube ad-block/background bypass. Seamless
 applies to media we may play: owned/licensed/CC files, local library,
@@ -23,7 +23,7 @@ legal catalogs, visible embeds with ads intact.
    player append the next segment before the current one ends, with
    append windows / timestamp offsets trimming encoder padding so tracks
    join without a hole. WebAudio can schedule sample-accurate joins and
-   crossfades, but decoding whole tracks into RAM is heavy on Kelvin's
+   crossfades, but decoding whole tracks into RAM is heavy on the user's
    8 GB laptop. Ponytail answer: dual-slot prebuffer — one element plays,
    a second quietly loads the next track; hand over on `ended`, or overlap
    briefly for an optional crossfade. No full decode, bounded memory.
@@ -81,7 +81,7 @@ legal catalogs, visible embeds with ads intact.
   stall recovery, no range-resume. Radio (MSE) excluded from reload retry.
 - Note: a SponsorBlock timestamp check exists in the timeupdate path.
   This study does not expand segment-skipping/ad bypass; queue below
-  must not extend it. Flagged for Kelvin awareness only.
+  must not extend it. Flagged for the user's awareness only.
 
 ### AnFBooks — strong narration, thin system controls
 - MediaSession (web): NO — none in `outputs/ThingsBook/app.js`,
@@ -155,7 +155,7 @@ legal catalogs, visible embeds with ads intact.
 4. Tracker-free own playback (inventory + partition + sandbox embeds).
 5. Honest VPN status indicator (detect/display, never claim protection).
 
-Interview questions for Kelvin (not blocking queue): crossfade default
+Interview questions for the user (not blocking queue): crossfade default
 seconds? PiP wanted for AnF video or island enough? VPN indicator wanted
 in AnF only or all apps? Book title on lock screen or keep private?
 Until answered: defaults = fade as-is, island first, AnF first, private.

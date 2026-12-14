@@ -9,7 +9,7 @@ from kevoroom.prompting import GATE_TEMPLATE as GATE
 class HardeningTest(unittest.TestCase):
     def setUp(self):
         self.r = Room(":memory:")
-        o = self.r.register_agent("kelvin", "owner"); self.owner = self.r.auth(o["token"])
+        o = self.r.register_agent("owner", "owner"); self.owner = self.r.auth(o["token"])
         self.otok = o["token"]
         b = self.r.register_agent("codex", "builder", ["read", "post", "claim"])
         self.codex = self.r.auth(b["token"]); self.codex_id = b["agent_id"]
@@ -32,7 +32,7 @@ class HardeningTest(unittest.TestCase):
         with self.assertRaises(PermissionError):  # no verify cap
             self.r.verify_task(self.guest, t)
         self.assertEqual(self.r.verify_task(self.kevo, t)["status"], "Done")
-        # Owner bypass remains (Kelvin can claim/verify).
+        # Owner bypass remains (User can claim/verify).
         t2 = self.r.create_task(self.owner, "ops", "Owner work", gate=GATE)["task_id"]
         self.assertTrue(self.r.claim_task(self.owner, t2)["ok"])
 
@@ -70,7 +70,7 @@ class HardeningTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             d = Path(d); src = d / "room.db"
             room = Room(str(src))
-            o = room.register_agent("kelvin", "owner"); owner = room.auth(o["token"])
+            o = room.register_agent("owner", "owner"); owner = room.auth(o["token"])
             room.create_room(owner, "ops")
             room.create_task(owner, "ops", "Survive restore", gate=GATE)
             backup = d / "backup.db"
@@ -186,7 +186,7 @@ class HardeningTest(unittest.TestCase):
         finally:
             self.r.automation_tick = original
         self.assertTrue(calls)
-        self.assertEqual(calls[0], "kelvin")
+        self.assertEqual(calls[0], "owner")
 
     def test_stale_actor_owner_checks(self):
         # A forged/stale actor dict claiming owner is re-checked against DB.

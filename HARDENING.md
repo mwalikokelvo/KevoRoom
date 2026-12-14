@@ -1,7 +1,7 @@
 # Hardening
 
 Private, free/self-hosted, ad-free. No secrets or personal memory bundled;
-every install starts empty. Nothing here installs on Kelvin's laptop.
+every install starts empty. Nothing here installs on the user's laptop.
 
 ## Backup / restore drill
 
@@ -21,7 +21,7 @@ python3 -m kevoroom.hardening restore backups/kevoroom-YYYYMMDD.db restored.db
   ciphertext; recovery keys are not in the database.
 - Drill cadence: weekly backup + monthly restore-to-temp verification.
   The drill is covered by `tests/test_hardening.py`; a real off-machine
-  copy location is Kelvin's choice (UNVERIFIED until he picks one).
+  copy location is the user's choice (UNVERIFIED until he picks one).
 
 ## Rate limits
 
@@ -48,7 +48,7 @@ owner re-invites/re-grants with the template capabilities.
 Paused (global/agent/room) non-owner agents get heartbeat only:
 inbox returns empty (including room-paused queued tasks/decisions),
 presence shows only themselves with no claim, and private/E2EE message,
-device, room-key-wrap, and E2EE-status reads are refused. Kelvin
+device, room-key-wrap, and E2EE-status reads are refused. User
 (owner) keeps dashboard/decide/presence so he can resume.
 
 ## E2EE read locking
@@ -103,14 +103,14 @@ host running this for days is UNVERIFIED until deployment + soak.
 
 Do not claim the soak is done until every box is checked with dates.
 
-- [ ] Day 0: deploy on chosen host (Kelvin picks; no spending without his tap),
+- [ ] Day 0: deploy on chosen host (User picks; no spending without his tap),
       HTTPS, owner bootstrap, invite partners with template capabilities.
 - [ ] Day 0: backup taken + restore drill to temp verified; webhook secret
       set in host store; scheduler tick enabled; emergency stop tested.
 - [ ] Days 1-7: partners check in on schedule; watch stale-agent list,
       allowance counts, audit log, rate-limit 429s, automation runs.
 - [ ] Daily: one claim -> complete-with-evidence -> independent verify cycle;
-      one decision request -> Kelvin decide; digest generated.
+      one decision request -> User decide; digest generated.
 - [ ] Mid-soak: pause one agent (inbox/presence gated), resume; revoke a
       throwaway agent/device (E2EE rotation flag observed).
 - [ ] Mid-soak: restart server; confirm state, scheduler, and webhook

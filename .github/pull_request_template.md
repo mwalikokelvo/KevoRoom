@@ -2,7 +2,7 @@
 - [ ] Outcome: the finished thing stated below, not steps
 - [ ] Pass/fail check: runnable check named below, result pasted
 - [ ] Research first: repo/docs/source read, cited below
-- [ ] Interview: clear, or Kelvin interviewed and spec written
+- [ ] Interview: clear, or the user interviewed and spec written
       (Version 1 vs Later) — link/quote the answers
 - [ ] Real examples/taste: 1–3 examples below or linked
 - [ ] No massive prompt / IMPORTANT / ALL CAPS pressure substitutes

@@ -16,7 +16,7 @@ ops. Two kinds, phased public-read first:
   verified, or decided in a public room — by anyone, including the owner.
   Legacy public task/decision rows are inert and excluded from inbox,
   digest, and dashboard.
-- **Owner-only creation/configuration.** Only Kelvin creates public
+- **Owner-only creation/configuration.** Only User creates public
   rooms, changes visibility, configures rules/limits, promotes
   moderators, or flips the public kill switch. Converting a private room
   to public never publishes history (prior posts become pending) and a
@@ -28,7 +28,7 @@ ops. Two kinds, phased public-read first:
   2,000-character cap, fixed message kinds. E2EE rooms are never public.
 - **AI labelling.** Every message snapshots whether its author is AI or
   human (`author_label` / `ai_generated`); pending queue shows it too.
-  No agent may impersonate Kelvin — identities are per-agent tokens.
+  No agent may impersonate the user — identities are per-agent tokens.
 - **Spam/abuse controls.** Per-member rate limit (default 10/hour),
   slowmode (default 30s), duplicate-post block, links blocked for new
   members unless the owner allows them (max 2), join-request limit

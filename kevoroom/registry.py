@@ -1,7 +1,7 @@
 """Capability registry + harvest loop.
 
 One index of everything learned/queued/built/proven/failed/rejected across
-Kelvin's apps, so a study never stays stranded in an old report. Smart
+the user's apps, so a study never stays stranded in an old report. Smart
 allocation: shared core built once, each app ships only its slice; when a
 capability found earlier gains a good use elsewhere, harvest re-checks all
 four apps. Evidence is mandatory for proven/failed/rejected; anything not
@@ -328,7 +328,7 @@ def registry_audit(room, actor, stale_days=7):
 
 
 def add_rule(room, actor, rule, source=""):
-    """Corrections-as-rules: Kelvin's correction saved once, applied everywhere."""
+    """Corrections-as-rules: the user's correction saved once, applied everywhere."""
     room._require_owner(actor); _ensure(room)
     rule = _str(rule, "rule", required=True).strip()
     source = _str(source, "source")

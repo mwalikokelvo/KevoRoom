@@ -1,6 +1,6 @@
 """Live agent-activity views: the mission-control pattern behind the PWA.
 
-Pattern identified from Kelvin's screenshot cues (Ask, New view,
+Pattern identified from the user's screenshot cues (Ask, New view,
 activity:waiting, repos, elapsed timers): an agent activity console where
 every partner session/task is a row in a live view, filterable by state
 (waiting / working / blocked / done), repo, room and agent, with saved
@@ -13,7 +13,7 @@ STATES = ("waiting", "working", "blocked", "done")
 _TASK_STATE = {
     "Proposed": ("waiting", "proposed, not queued yet"),
     "Queued": ("waiting", "queued, unclaimed"),
-    "Needs Kelvin": ("waiting", "waiting on Kelvin"),
+    "Needs Kelvin": ("waiting", "waiting on the user"),
     "In review": ("waiting", "waiting for review"),
     "Claimed": ("working", "claimed"),
     "In flight": ("working", "in flight"),
@@ -67,7 +67,7 @@ def activity_items(room, now=None, actor=None):
             "ORDER BY d.created LIMIT 100"):
         items.append({
             "id": r["id"], "kind": "decision", "title": r["question"],
-            "state": "waiting", "reason": "decision waiting on Kelvin",
+            "state": "waiting", "reason": "decision waiting on the user",
             "status": "Needs Kelvin", "room": r["room"], "repo": "",
             "agent": "", "at": r["created"],
             "age_seconds": _age(now, r["created"]), "lease_expires": 0,
@@ -130,7 +130,7 @@ def activity_items(room, now=None, actor=None):
                            "done": 3}[item["state"]]
         if item["status"] == "Needs Kelvin":
             item["urgency"] = -1
-            item["next_action"] = "Decide / answer Kelvin's ask"
+            item["next_action"] = "Decide / answer the user's ask"
     # Waiting longest first (the human's queue), then working, blocked, done.
     order = {"waiting": 0, "blocked": 1, "working": 2, "done": 3}
     items.sort(key=lambda x: (x["urgency"], -x["age_seconds"]))

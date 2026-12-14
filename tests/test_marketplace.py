@@ -21,7 +21,7 @@ def manifest(key, slug="spanish-drill", kind="skill", version="1.0.0",
 class Marketplace(unittest.TestCase):
     def setUp(self):
         self.room = Room(":memory:")
-        self.owner = self.room.register_agent("Kelvin", "owner")
+        self.owner = self.room.register_agent("owner", "owner")
         self.actor = self.room.auth(self.owner["token"])
         self.agent = self.room.register_agent("Grok")
         self.agent_actor = self.room.auth(self.agent["token"])

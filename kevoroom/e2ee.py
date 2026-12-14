@@ -68,7 +68,7 @@ def generate_room_key() -> bytes:
 
 
 def generate_recovery_key() -> str:
-    """Kelvin-held recovery key, shown once. Losing it means encrypted
+    """User-held recovery key, shown once. Losing it means encrypted
     history wrapped only to it is unrecoverable by design."""
     raw = base64.b32encode(secrets.token_bytes(32)).decode().rstrip("=")
     return "-".join(raw[i:i + 4] for i in range(0, len(raw), 4))
