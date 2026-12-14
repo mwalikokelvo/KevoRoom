@@ -16,6 +16,18 @@ unclaimable/unassignable) until `attach_prompt_gate`; Ask
 queue/assign return the interview checklist; registry queued/built
 require the gate, harvest batches pre-validate atomically; PR
 template + AGENTS.md carry the checklist. See PROMPTING.md.
+Queue unpaused (Kelvin, Dec 13, 2026, 18:35 PST): AnF 0.1.67 first-run
+gate is a release criterion, not a queue blocker. Improvements proceed in
+parallel — second-brain compile loop (#375), mini-apps/graph, voice, model
+catalog/loader, design, Reel Studio, media library, llamafile portable
+lane, Magnitude experiment, teach-back/BYOM/dictation slices below; none
+waits for the gate/release and none blocks it unless Kelvin says so.
+Release still only when AnF functions properly and on Kelvin's tap.
+Boundaries unchanged: no piracy/paywall bypass/copied code, memory/notes/
+vault never bundled/committed/synced/shipped, federation needs Kelvin's
+explicit go-ahead, nothing installs on his laptop without his tap,
+releases/spending/public listing Kelvin-only.
+
 Template for every new task/PR:
 
     Outcome: <finished thing> · Check: <runnable pass/fail>
@@ -27,8 +39,8 @@ Template for every new task/PR:
   deterministic engine `kevoroom/teachback.py` + API + UI section.
   User teaches, app keeps asking on vague/incomplete, gaps listed,
   honest confidence (unaided coverage, not a grade), homework refused.
-  QUEUED slices: AnF study notes/slides local (post-0.1.67, never
-  blocks gate), AnFBooks after-chapter, AnFSpanish explain in Spanish.
+  QUEUED slices: AnF study notes/slides local (parallel with the
+  0.1.67 gate, Dec 13 unpause), AnFBooks after-chapter, AnFSpanish explain in Spanish.
   See TEACHBACK.md. Registry capability + rule 10 added.
 - Email alias guard (Kelvin video Dec 13): audit found no email signup/
   accounts in KevoRoom (owner-invited only, no anonymous signup, private
@@ -55,7 +67,7 @@ Template for every new task/PR:
   study/PR (per-app verdict or reject with evidence, duplicates
   flagged); weekly registry_audit (stranded/stale/duplicates/failures);
   corrections-as-rules. See REGISTRY.md. Seed: seed/registry.json
-  (60 capabilities, 11 rules, Dec 13; every queued/built gated,
+  (76 capabilities, 12 rules, Dec 13; every queued/built gated,
   idempotent owner-applied seed via kevoroom/seed.py).
   Weekly audit cadence + PWA registry view UNVERIFIED/queued.
 - v2 Phase C — the Gate: merge queue (green checks + independent
@@ -176,7 +188,7 @@ Template for every new task/PR:
   Cloud dictation/recordings rejected. Gate, honest RAM/accent limits,
   screenshot-proof check in DICTATION.md. Build in AnF pending Kelvin
   go-ahead after Dec 13 clone execution-risk flag; UNVERIFIED until
-  laptop proof. Does not block AnF 0.1.67.
+  laptop proof. Proceeds in parallel with AnF 0.1.67 (Dec 13 unpause).
 - Instagram study 2026-12-12 (@markadamsaz, Mark Adams AZ; AI tips
   short videos + markadamsaz.com prompt library; ideas only, original
   prompts/content, affiliate/paid-tool claims re-verify before use):
@@ -326,9 +338,9 @@ Template for every new task/PR:
      counts UNVERIFIED; phones unsupported there.
   2. Magnitude (magnitudedev/magnitude, Apache-2.0): tiered MoE
      expert streaming GPU/RAM/SSD, machine profiling, harness
-     connect. Allocate AnF+KevoRoom post-0.1.67 experiment only;
+     connect. Allocate AnF+KevoRoom experiment in parallel with the 0.1.67 gate (Dec 13 unpause);
      video demo was 64GB M4 Max, Kelvin laptop fit UNVERIFIED,
-     never blocks release gate.
+     not a release blocker; Kelvin tap before any laptop install.
   3. sansser free repos: Stirling-PDF -> AnFBooks/KevoRoom PDF slice;
      Immich -> AnF local photo-library ideas (AGPL, ideas only);
      Win11Debloat -> catalogue only, never run on Kelvin laptop
@@ -350,7 +362,7 @@ Template for every new task/PR:
      Dec 13 all repos + Grok/Dot/bots paste; no new queue, bot
      compliance UNVERIFIED until next runs.
   3. Local AI hosting: Ollama-vs-llama.cpp same-4B residency/latency
-     test QUEUED AnF post-0.1.67 only, never blocks gate, no laptop
+     test QUEUED AnF in parallel with the 0.1.67 gate (Dec 13 unpause), no laptop
      install without Kelvin tap; 7B-in-8GB claim does not fit real
      load history. REJECTED: Open WebUI dependency, ComfyUI/Flux/LTX
      on integrated graphics, Beowulf cluster (one laptop),
@@ -378,7 +390,7 @@ Template for every new task/PR:
   tunnel). REJECTED: ad-block/background bypass, extraction, fake VPN,
   copied code, WebAudio full-decode default on 8GB. AnFSpanish reuse
   later (listening drills); KevoRoom queue only, no player. Does not
-  block AnF 0.1.67.
+  wait for AnF 0.1.67 (Dec 13 unpause).
 
 - Brave harvest (Kelvin Dec 13, 2026; study BRAVE.md, workspace
   kevo-room-research/BRAVE-STUDY.md; mechanisms only, no copied code):
@@ -388,7 +400,7 @@ Template for every new task/PR:
   local endpoint. QUEUED gated: 1) clean-link tracking-param stripper
   (shared); 2) per-source privacy panel + clear data (AnF); 3) private
   session no history (AnFBooks+AnFSpanish); 4) article import no page JS
-  (AnFBooks); 5) BYOM honesty labels + context chips (AnF post-0.1.67);
+  (AnFBooks); 5) BYOM honesty labels + context chips (AnF, parallel with 0.1.67 gate);
   6) Playlist UX owned/CC queue (AnF). REJECTED: YouTube ad-block/
   background/extraction, Rewards/BAT/crypto, Tor clone, farbling engine
   (no engine control), paid/fake VPN. Registry 74, audit clean.
