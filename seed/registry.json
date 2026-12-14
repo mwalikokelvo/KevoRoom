@@ -196,7 +196,7 @@
    "capability": "Extensa 35B MoE engine on Kelvin laptop",
    "date": "2026-12-12",
    "evidence": "Needs NVIDIA dGPU >=8GB VRAM + 32GB RAM + ~46GB disk; Kelvin laptop 8.3GB RAM integrated; low-RAM mmap Linux-only",
-   "next_action": "revisit only on bigger hardware, post-0.1.67",
+   "next_action": "revisit only on bigger hardware",
    "owner": "kevo",
    "reuse_candidates": [
     "bigger-machine tier ideas: warm-expert profile, idle-sleep RAM release, NVMe prefix cache"
@@ -435,7 +435,7 @@
    "capability": "Honcho-style memory + ElevenLabs BYOK voice",
    "date": "2026-12-11",
    "evidence": "78.6s hype montage not demo; memory idea noted, UNVERIFIED in our apps",
-   "next_action": "fold into second-brain after 0.1.67",
+   "next_action": "fold into second-brain compile loop (parallel with 0.1.67 gate, Dec 13 unpause)",
    "owner": "kevo",
    "reuse_candidates": [
     "second-brain compile loop"
@@ -693,15 +693,15 @@
    ],
    "capability": "Second-brain compile loop (raw inbox to compiled wiki, provenance)",
    "date": "2026-12-11",
-   "evidence": "Queued after 0.1.67 release by Kelvin choice; installs start empty, vault never bundled",
+   "evidence": "Unpaused Dec 13, 2026: proceeds in parallel with 0.1.67 gate (release criterion, not queue blocker); installs start empty, vault never bundled",
    "gate": {
-    "check": "Compile run keeps provenance links per page; fresh install contains none of Kelvin notes; starts only after AnF 0.1.67 release",
+    "check": "Compile run keeps provenance links per page; fresh install contains none of Kelvin notes; proceeds in parallel with the 0.1.67 gate, not blocked by it",
     "examples": [
      "raw note compiles to wiki page citing its source",
      "empty install shows empty second brain"
     ],
     "interview": {
-     "note": "Clear from record: Kelvin queued this after the 0.1.67 release by his choice Dec 12; not before",
+     "note": "Clear from record: Kelvin unpaused 0.1.67 queue blocking Dec 13, 2026 18:35 PST; release still on his tap when AnF functions properly",
      "status": "clear"
     },
     "outcome": "Second-brain compile loop: raw inbox compiled to wiki with provenance; installs start empty, Kelvin vault never bundled or shipped",
@@ -710,7 +710,7 @@
      "AnF draft PR #375 queue record"
     ]
    },
-   "next_action": "after AnF release",
+   "next_action": "build in parallel with 0.1.67 gate; Prompt Pyramid gate on the PR; supersedes AnF draft #375",
    "owner": "kevo",
    "reuse_candidates": [
     "Kevo Room memory/context",
@@ -725,15 +725,15 @@
    ],
    "capability": "Cloudflare Pages static test (Vercel backup)",
    "date": "2026-12-12",
-   "evidence": "Gated after release; keep Vercel until proven",
+   "evidence": "Parallel copy test (Dec 13 unpause); keep Vercel/production untouched until proven",
    "gate": {
-    "check": "Static build serves on Pages with same routes; comparison recorded; only after AnFSpanish release gate",
+    "check": "Static build serves on Pages with same routes; comparison recorded; production/Vercel untouched until proven",
     "examples": [
      "same build green on both hosts",
      "rollback is pointing back to Vercel"
     ],
     "interview": {
-     "note": "Clear from record: gated after release Dec 12; no spending, free tier only",
+     "note": "Clear from record: Kelvin Dec 13, 2026 unpaused queue blocking; no spending, free tier only, production boundary kept",
      "status": "clear"
     },
     "outcome": "Cloudflare Pages static hosting test as Vercel backup for AnFSpanish web, Vercel kept until the backup is proven",
@@ -742,7 +742,7 @@
      "Vercel setup notes Dec 11 2026"
     ]
    },
-   "next_action": "after release gate",
+   "next_action": "test a copy on Cloudflare Pages in parallel; do not disturb production, keep Vercel until proven",
    "owner": "kevo",
    "reuse_candidates": [
     "Kevo Room PWA hosting"
@@ -1082,25 +1082,25 @@
    "date": "2026-12-12",
    "evidence": "Apache-2.0, 18.6k stars at check, spreads MoE experts VRAM/RAM/SSD ~5% active/token, Windows/macOS/Linux, CPU possible; video demo 16in MacBook Pro M4 Max 64GB, models 12-70GB, vendor tok/s UNVERIFIED on Kelvin 8.3GB integrated laptop",
    "gate": {
-    "check": "Profile recorded with memory/disk numbers; verdict adopt-or-reject with evidence; does not block the 0.1.67 gate",
+    "check": "Profile recorded with memory/disk numbers; verdict adopt-or-reject with evidence; proceeds in parallel, not blocked by the 0.1.67 gate",
     "examples": [
      "fit profile table for 8.3GB integrated laptop",
      "reject verdict kept as failure memory if it does not fit"
     ],
     "interview": {
-     "note": "Clear from record: queued post-0.1.67 only Dec 12; Kelvin tap before any install on his laptop",
+     "note": "Clear from record: Kelvin unpaused queue blocking Dec 13, 2026; Kelvin tap before any install on his laptop",
      "status": "clear"
     },
-    "outcome": "Post-0.1.67 Magnitude experiment verdict: honest machine-fit profile of Kelvin laptop versus the 4B+9B tier; no install or claim without laptop proof",
+    "outcome": "Magnitude experiment verdict (parallel with 0.1.67 gate): honest machine-fit profile of Kelvin laptop versus the 4B+9B tier; no install or claim without laptop proof",
     "research": [
      "Magnitude video and github.com/magnitudedev/magnitude checked Dec 12, vendor speed UNVERIFIED on Kelvin laptop",
      "AnF tiered brain gate evidence"
     ]
    },
-   "next_action": "Post-0.1.67 only: profile Kelvin laptop fit honestly vs 4B+9B tier; no install/claim without laptop proof; does not block gate",
+   "next_action": "Parallel with 0.1.67 gate (Dec 13 unpause): profile Kelvin laptop fit honestly vs 4B+9B tier; no install/claim without laptop proof and Kelvin tap",
    "owner": "kevo",
    "reuse_candidates": [
-    "AnF bigger-machine brain tier experiment post-0.1.67",
+    "AnF bigger-machine brain tier experiment parallel with 0.1.67 gate",
     "KevoRoom partner model catalogue with machine-fit honesty"
    ],
    "source": "Magnitude video (Kelvin Dec 12 2026) + github.com/magnitudedev/magnitude checked Dec 12",
@@ -1278,24 +1278,24 @@
    ],
    "capability": "Ollama vs llama.cpp same-model residency test",
    "date": "2026-12-13",
-   "evidence": "Study THREE-VIDEOS-DEC13-STUDY.md; gate: outcome adopt better runner only, pass/fail same 4B real-load cold call + working set both ways, research #396 CPU+mlock fix, interview Kelvin tap before laptop install, examples tiered brain 4B+9B; post-0.1.67 only",
+   "evidence": "Study THREE-VIDEOS-DEC13-STUDY.md; gate: outcome adopt better runner only, pass/fail same 4B real-load cold call + working set both ways, research #396 CPU+mlock fix, interview Kelvin tap before laptop install, examples tiered brain 4B+9B; parallel with 0.1.67 gate (Dec 13 unpause)",
    "gate": {
-    "check": "Same 4B model measured both runners under real load; verdict with numbers; never blocks the release gate",
+    "check": "Same 4B model measured both runners under real load; verdict with numbers; proceeds in parallel, not blocked by the release gate",
     "examples": [
      "cold routine call timing both runners",
      "working set graph under normal app load"
     ],
     "interview": {
-     "note": "Clear from record: study gate recorded Dec 13; Kelvin tap before any laptop install, post-0.1.67 only",
+     "note": "Clear from record: Kelvin unpaused queue blocking Dec 13, 2026; Kelvin tap before any laptop install",
      "status": "clear"
     },
-    "outcome": "Post-0.1.67 same-model residency verdict: adopt the better runner only, based on real-load cold call and working set both ways",
+    "outcome": "Same-model residency verdict (parallel with 0.1.67 gate): adopt the better runner only, based on real-load cold call and working set both ways",
     "research": [
      "Kelvin video Dec 13 local AI hosting",
      "AnF residency fix #396 cpu plus mlock evidence"
     ]
    },
-   "next_action": "post-0.1.67 experiment; never blocks release gate",
+   "next_action": "experiment in parallel with 0.1.67 gate; Kelvin tap before laptop install",
    "owner": "kevo",
    "reuse_candidates": [
     "KevoRoom catalogue"
@@ -1693,7 +1693,7 @@
      "firefox-media-study.md AnF audit"
     ]
    },
-   "next_action": "queue after shared core; does not block 0.1.67 gate; Kelvin device check media keys/lock screen",
+   "next_action": "queue after shared core; parallel with 0.1.67 gate; Kelvin device check media keys/lock screen",
    "owner": "kevo",
    "reuse_candidates": [
     "AnFBooks island controls"
@@ -1928,7 +1928,7 @@
    }
   },
   {
-   "capability": "BYOM endpoint honesty labels + context chips (AnF post-0.1.67)",
+   "capability": "BYOM endpoint honesty labels + context chips (AnF)",
    "allocation": [
     "AnF"
    ],
@@ -1995,6 +1995,44 @@
    "owner": "kevo",
    "reuse_candidates": [],
    "next_action": "none"
+  },
+  {
+   "capability": "llamafile portable single-file brain (USB/portable AnF lane)",
+   "allocation": [
+    "AnF"
+   ],
+   "status": "queued",
+   "date": "2026-12-13",
+   "evidence": "Same llama.cpp core: RAM/latency unchanged on 8GB; win is one-file distribution, no installer/Python. Gate: outcome portable AnF brain on USB; pass/fail SHA-256 pinned official Mozilla file, localhost-only bind verified, tools OFF by default (never --tools all), latency/RAM measured vs llama-server on Kelvin laptop; research llamafile 0.10.7 Apache-2.0, sandbox absent Windows/GPU/combined mode; interview USB vs portable folder; example Qwen3.5-4B-Q5_K_S 3.91GB",
+   "source": "Kelvin Dec 13 llamafile video; LLAMAFILE-STUDY.md",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "AnFBooks offline brain later"
+   ],
+   "next_action": "portable lane prototype in parallel with 0.1.67 gate (Dec 13 unpause), tools off; Kelvin tap before laptop install",
+   "gate": {
+    "outcome": "Portable AnF brain on USB, no install",
+    "check": "SHA-256 pinned official file, localhost-only, tools off, RAM/latency vs llama-server measured",
+    "research": "llamafile 0.10.7 Apache-2.0, sandbox absent Windows/GPU/combined",
+    "interview": {
+     "note": "Clear from record: Kelvin unpaused queue blocking Dec 13, 2026; USB vs portable folder interview at build; tools off, localhost only",
+     "status": "clear"
+    },
+    "examples": "Qwen3.5-4B-Q5_K_S 3.91GB video"
+   }
+  },
+  {
+   "capability": "llamafile --tools all as default agent tools",
+   "allocation": [
+    "shared"
+   ],
+   "status": "rejected",
+   "date": "2026-12-13",
+   "evidence": "Built-in tools read/write/shell with process permissions; sandbox absent on Windows, GPU runs, combined mode",
+   "source": "Kelvin Dec 13 llamafile video",
+   "owner": "kevo",
+   "reuse_candidates": [],
+   "next_action": "none; AnF own gated tools only"
   }
  ],
  "note": "Seeded from real studies/reports/queues in ~/workspace. Evidence cites PRs/reports; anything not device-proven is marked UNVERIFIED. Statuses: learned/queued/built/proven/failed/rejected.",
@@ -2031,7 +2069,7 @@
   },
   {
    "date": "2026-12-13",
-   "rule": "Prompt Pyramid FOREVER gate (Dec 13 2026): everything passes through \u2014 outcome + pass/fail check, research-first evidence, interview when unclear, real examples/taste before building; massive prompts/ALL CAPS/think-hard pressure rejected as substitutes in Ask, task creation, PR checklist and registry harvest",
+   "rule": "Prompt Pyramid FOREVER gate (Dec 13 2026): everything passes through — outcome + pass/fail check, research-first evidence, interview when unclear, real examples/taste before building; massive prompts/ALL CAPS/think-hard pressure rejected as substitutes in Ask, task creation, PR checklist and registry harvest",
    "source": "Kelvin Dec 13 2026"
   },
   {
@@ -2050,8 +2088,13 @@
   },
   {
    "date": "2026-12-13",
-   "rule": "Local-AI safety (Dec 13 video): right-size the model (smallest that does the task); local != safe if exposed \u2014 bind 127.0.0.1 only, never 0.0.0.0/LAN, Ollama expose off, remote via HTTPS tunnel/proxy to localhost; model weights data-only .gguf/.safetensors (+ears .onnx) with pinned SHA-256, pickle-family (.pkl/.pt/.pth/.bin/.ckpt/.joblib), executables and archives refused, trust_remote_code always OFF; free tokens but RAM/battery/heat real, honest RAM tiers (<16GB escalation can page/slow, 8GB = small always-on brain)",
+   "rule": "Local-AI safety (Dec 13 video): right-size the model (smallest that does the task); local != safe if exposed — bind 127.0.0.1 only, never 0.0.0.0/LAN, Ollama expose off, remote via HTTPS tunnel/proxy to localhost; model weights data-only .gguf/.safetensors (+ears .onnx) with pinned SHA-256, pickle-family (.pkl/.pt/.pth/.bin/.ckpt/.joblib), executables and archives refused, trust_remote_code always OFF; free tokens but RAM/battery/heat real, honest RAM tiers (<16GB escalation can page/slow, 8GB = small always-on brain)",
    "source": "Kelvin video Dec 13 2026; audit AnF #399, KevoRoom #29, OmniRoute loopback fix"
+  },
+  {
+   "date": "2026-12-13",
+   "rule": "0.1.67 gate is a release criterion, not a queue blocker (Kelvin Dec 13, 2026 18:35 PST): queued improvements proceed in parallel with gate work; release still only when AnF functions properly and on Kelvin tap; safety/legal boundaries unchanged (no piracy/paywall bypass, vault never bundled, federation/laptop installs need Kelvin go-ahead)",
+   "source": "Kelvin Dec 13 2026"
   }
  ],
  "updated": "2026-12-13",
