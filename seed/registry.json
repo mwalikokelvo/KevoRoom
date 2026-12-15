@@ -2248,6 +2248,39 @@
    "reuse_candidates": [],
    "source": "AgenticSkills harvest Dec 14 2026 (workspace agentic-skills-study/REPORT.md)",
    "status": "rejected"
+  },
+  {
+   "allocation": [
+    "shared",
+    "KevoRoom"
+   ],
+   "capability": "Craft Anything clean-room study loop concepts",
+   "date": "2026-12-14",
+   "evidence": "storytold/craft-anything MIT/Apache-2.0, 52,807 stars/10,419 forks (inflated-looking), early alpha Rust, nightly releases; inspect-compare-refine loop + approval cards useful, cloning targets rejected",
+   "next_action": "Borrow check-against-original + approval-card concepts for own-app proof; never clone proprietary look/code, no install without vetting alpha",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "AnF competitor study",
+    "AnFBooks competitor study"
+   ],
+   "source": "AgenticSkills harvest Dec 14-15 2026 (workspace agentic-skills-study/REPORT.md)",
+   "status": "learned"
+  },
+  {
+   "allocation": [
+    "shared"
+   ],
+   "capability": "REA reverse-engineering for own apps and open-source study only",
+   "date": "2026-12-15",
+   "evidence": "morluto/rea MIT, 499,846 stars/119,957 forks live Dec 15 (video 303k; numbers inflated-looking, treat as hype signal not trust), TypeScript MCP inspecting binaries/Electron/.NET/web; legitimate: own apps debugging, OSS study, interoperability; rejected: proprietary code copying, paywall bypass, spoofing, piracy",
+   "next_action": "No install yet; if adopted, pin version, sandbox, own/OSS targets only, mechanisms original implementation",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "AnF own-binary debugging",
+    "AnFBooks own-app inspection"
+   ],
+   "source": "AgenticSkills harvest Dec 14-15 2026 (workspace agentic-skills-study/REPORT.md)",
+   "status": "learned"
   }
  ],
  "note": "Seeded from real studies/reports/queues in ~/workspace. Evidence cites PRs/reports; anything not device-proven is marked UNVERIFIED. Statuses: learned/queued/built/proven/failed/rejected.",
@@ -2312,6 +2345,6 @@
    "source": "User Dec 13 2026"
   }
  ],
- "updated": "2026-12-14",
+ "updated": "2026-12-15",
  "version": 1
 }
