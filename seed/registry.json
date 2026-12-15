@@ -2548,7 +2548,7 @@
      "OPENJARVIS.md corrections-mining addendum Dec 15 2026"
     ]
    },
-   "next_action": "Wire to second-brain inbox (local only); feed instruction compiler draft; no cloud history",
+   "next_action": "Wire AnF reply path + on-device history source; live mining UNVERIFIED",
    "owner": "kevo",
    "reuse_candidates": [
     "AnFBooks/AnFSpanish correction mining later"
@@ -2563,7 +2563,7 @@
    ],
    "capability": "Instruction compiler: under-1500-char draft from mined patterns, user approval before applying (shared)",
    "date": "2026-12-15",
-   "evidence": "Latent-space custom instructions <1500 chars from mined patterns; promotion discipline ours: .learn gate evidence+PR+green CI+review, human-only AGENTS unchanged",
+   "evidence": "Latent-space custom instructions <1500 chars from mined patterns; promotion discipline ours: .learn gate evidence+PR+green CI+review, human-only AGENTS unchanged; built kevoroom/corrections.py + tests/test_corrections.py mock data, CORRECTIONS.md",
    "gate": {
     "check": "Draft length enforced; each line traces to pattern count; nothing applies without approval record; rejected drafts never re-proposed unchanged",
     "examples": [
@@ -2578,13 +2578,13 @@
      "OPENJARVIS.md corrections-mining addendum Dec 15 2026"
     ]
    },
-   "next_action": "Draft-only compiler feeding existing .learn promotion; no auto-apply",
+   "next_action": "Wire AnF reply path + on-device history source; live mining UNVERIFIED",
    "owner": "kevo",
    "reuse_candidates": [
     "KevoRoom partner instruction drafts"
    ],
    "source": "Corrections-mining harvest Dec 15 2026 (KevoRoom OPENJARVIS.md addendum; workspace openjarvis-study/REPORT.md)",
-   "status": "queued"
+   "status": "built"
   },
   {
    "allocation": [
@@ -2593,7 +2593,7 @@
    ],
    "capability": "Silent pre-answer checklist, no extra model call on 8GB (AnF)",
    "date": "2026-12-15",
-   "evidence": "Silent pre-answer check in video workflow; extra model call unaffordable under 8.3GB generation paging, checklist form keeps the win at zero inference cost",
+   "evidence": "Silent pre-answer check in video workflow; extra model call unaffordable under 8.3GB generation paging, checklist form keeps the win at zero inference cost; built kevoroom/corrections.py + tests/test_corrections.py mock data, CORRECTIONS.md",
    "gate": {
     "check": "Checklist runs deterministic/instant; latency overhead measured near-zero; fixture verbose/repeat cases caught; device UNVERIFIED until laptop proof",
     "examples": [
@@ -2608,13 +2608,13 @@
      "OPENJARVIS.md corrections-mining addendum Dec 15 2026"
     ]
    },
-   "next_action": "Checklist in AnF reply path first, fed by approved instruction draft",
+   "next_action": "Wire AnF reply path + on-device history source; live mining UNVERIFIED",
    "owner": "kevo",
    "reuse_candidates": [
     "KevoRoom partner reply checklist"
    ],
    "source": "Corrections-mining harvest Dec 15 2026 (KevoRoom OPENJARVIS.md addendum; workspace openjarvis-study/REPORT.md)",
-   "status": "queued"
+   "status": "built"
   },
   {
    "allocation": [
@@ -3448,7 +3448,7 @@
   },
   {
    "date": "2026-12-13",
-   "rule": "Prompt Pyramid FOREVER gate (Dec 13 2026): everything passes through — outcome + pass/fail check, research-first evidence, interview when unclear, real examples/taste before building; massive prompts/ALL CAPS/think-hard pressure rejected as substitutes in Ask, task creation, PR checklist and registry harvest",
+   "rule": "Prompt Pyramid FOREVER gate (Dec 13 2026): everything passes through \u2014 outcome + pass/fail check, research-first evidence, interview when unclear, real examples/taste before building; massive prompts/ALL CAPS/think-hard pressure rejected as substitutes in Ask, task creation, PR checklist and registry harvest",
    "source": "User Dec 13 2026"
   },
   {
@@ -3467,7 +3467,7 @@
   },
   {
    "date": "2026-12-13",
-   "rule": "Local-AI safety (Dec 13 video): right-size the model (smallest that does the task); local != safe if exposed — bind 127.0.0.1 only, never 0.0.0.0/LAN, Ollama expose off, remote via HTTPS tunnel/proxy to localhost; model weights data-only .gguf/.safetensors (+ears .onnx) with pinned SHA-256, pickle-family (.pkl/.pt/.pth/.bin/.ckpt/.joblib), executables and archives refused, trust_remote_code always OFF; free tokens but RAM/battery/heat real, honest RAM tiers (<16GB escalation can page/slow, 8GB = small always-on brain)",
+   "rule": "Local-AI safety (Dec 13 video): right-size the model (smallest that does the task); local != safe if exposed \u2014 bind 127.0.0.1 only, never 0.0.0.0/LAN, Ollama expose off, remote via HTTPS tunnel/proxy to localhost; model weights data-only .gguf/.safetensors (+ears .onnx) with pinned SHA-256, pickle-family (.pkl/.pt/.pth/.bin/.ckpt/.joblib), executables and archives refused, trust_remote_code always OFF; free tokens but RAM/battery/heat real, honest RAM tiers (<16GB escalation can page/slow, 8GB = small always-on brain)",
    "source": "User video Dec 13 2026; audit AnF #399, KevoRoom #29, OmniRoute loopback fix"
   },
   {
