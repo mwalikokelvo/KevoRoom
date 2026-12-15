@@ -78,6 +78,48 @@ class PillStates(unittest.TestCase):
             p.submit("play music")  # confirm first, or stop
         self.assertEqual(classify_action("play music"), "read")
 
+    def test_no_downgrade_or_default_approval(self):
+        p = PillBoard()
+        p.submit("send the email", action="read", kind="background")
+        snap = p.safety_check()
+        self.assertEqual(snap["state"], "confirm")
+        self.assertEqual(snap["lanes"][0]["kind"], "foreground")
+        with self.assertRaises(ValueError):
+            p.confirm()  # omitted approval is not approval
+        with self.assertRaises(ValueError):
+            PillBoard().submit("play music", action=["send"])
+        q = PillBoard(); q.submit("play music"); q.safety_check()
+        with self.assertRaises(ValueError):
+            q.submit("read the news", kind="bogus")
+        self.assertEqual(q.snapshot()["lanes"][0]["status"], "running")
+
+    def test_classifier_inflections_and_nouns(self):
+        for title in ("sending the email", "text her back", "paid the bill",
+                      "transfer the money", "wipe the drive",
+                      "ship it", "push to main", "spending the budget",
+                      "deleting the file", "publishing the post"):
+            self.assertNotEqual(classify_action(title), "read", title)
+        for title in ("read the email", "play music", "build the app"):
+            self.assertEqual(classify_action(title), "read", title)
+
+    def test_listen_while_acting_barge_in_and_consent_reset(self):
+        p = PillBoard(); p.submit("play music"); p.safety_check()
+        p.listen("always", consent=True)
+        p.submit("read the news"); p.safety_check()
+        lanes = {l["title"]: l["status"] for l in p.snapshot()["lanes"]}
+        self.assertEqual(lanes["play music"], "stopped")
+        snap = p.kill()
+        self.assertEqual((snap["mode"], snap["consent"]),
+                         ("push_to_talk", False))
+        p.listen("always", consent=True); p.stop_listening()
+        self.assertFalse(p.snapshot()["consent"])
+
+    def test_bare_secret_refused_not_stored(self):
+        p = PillBoard()
+        with self.assertRaises(ValueError):
+            p.submit("my pin is 1234")
+        self.assertEqual(p.snapshot()["lanes"], [])
+
     def test_ui_wiring_present(self):
         html = (STATIC / "index.html").read_text(encoding="utf-8")
         for text in ('id="pill"', 'data-state="idle"', 'id="pill-talk"',
@@ -110,8 +152,18 @@ class PillRoomApi(unittest.TestCase):
         snap = dispatch(room, owner["token"], "pill_kill", {})
         self.assertEqual(snap["state"], "idle")
         guest = room.register_agent("guest", "agent")
-        with self.assertRaises(PermissionError):
-            dispatch(room, guest["token"], "pill_snapshot", {})
+        for method, args in (("pill_snapshot", {}),
+                             ("pill_submit", {"title": "play music"}),
+                             ("pill_confirm", {"approve": True}),
+                             ("pill_kill", {})):
+            with self.assertRaises(PermissionError):
+                dispatch(room, guest["token"], method, args)
+        dispatch(room, owner["token"], "pill_submit",
+                 {"title": "send the email", "action": "read"})
+        snap = dispatch(room, owner["token"], "pill_safety_check", {})
+        self.assertEqual(snap["state"], "confirm")
+        with self.assertRaises(ValueError):
+            dispatch(room, owner["token"], "pill_confirm", {})
 
 
 if __name__ == "__main__":
