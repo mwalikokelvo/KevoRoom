@@ -14,6 +14,7 @@ class CorrectionsTest(unittest.TestCase):
         self.assertEqual(out, [])
         out = mine_corrections(["never share the key"] * 3)
         self.assertEqual(out[0]["kind"], "never")
+        self.assertEqual(mine_corrections(["never share api_key=supersecretvalue123 please"] * 3), [])
     def test_guardrails_block_warn_pass_no_echo(self):
         bad = scan_guardrails("hello\napi_key=supersecretvalue123\n")
         self.assertEqual(bad["verdict"], "block")
