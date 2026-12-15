@@ -40,3 +40,18 @@ class ReelStudio(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class ReelStudioFixes(unittest.TestCase):
+    def test_variants(self):
+        for tool in ("EdgeTTS", " edge-tts ", "microsoft edge tts"):
+            m = export_metadata("T", "D", [], [{"name": "a", "licence": "x",
+                "source": "y", "tool": tool}])
+            self.assertFalse(m["ready"], tool)
+        bad = dict(SHEET, provenance="original clone of creator X, not my own")
+        self.assertTrue(validate_style_sheet(bad))
+        self.assertTrue(validate_storyboard(
+            [{"visual": "x", "duration_s": float("nan")}]))
+        self.assertTrue(validate_storyboard(
+            [{"visual": "x", "duration_s": True}]))
+        self.assertNotIn("-", captions(
+            [{"word": "x", "start": -1, "end": 0}]).split("-->")[0][-3:])

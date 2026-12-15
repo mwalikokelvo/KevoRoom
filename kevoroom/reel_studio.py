@@ -27,7 +27,8 @@ def validate_style_sheet(sheet):
     prov = str(sheet.get("provenance", "")).lower()
     if "original" not in prov:
         p.append("provenance must state original style, mechanisms only")
-    if "clone" in prov and "not" not in prov and "no " not in prov:
+    if "clone" in prov and not any(x in prov for x in
+            ("not a clone", "no clone", "not cloning", "never clone")):
         p.append("cloning another creator's style is refused")
     return p
 
@@ -40,7 +41,7 @@ def validate_storyboard(scenes):
         if not s.get("visual"):
             p.append(f"scene {i}: missing visual")
         d = s.get("duration_s", 0)
-        if not isinstance(d, (int, float)) or d <= 0:
+        if isinstance(d, bool) or not isinstance(d, (int, float)) or not (d == d) or d in (float("inf"), float("-inf")) or d <= 0:
             p.append(f"scene {i}: duration_s must be positive")
         else:
             t += d
@@ -63,6 +64,7 @@ def _ts(sec, vtt=False):
 
 def captions(words, fmt="srt", max_chars=42, max_dur=4.0):
     """Chunk Whisper-style word timestamps [{word,start,end}] to SRT/VTT."""
+    words = [w for w in words if w.get("start", -1) >= 0 and w.get("end", -1) >= w.get("start", 0)]
     cues, cur = [], []
     for w in words:
         if cur and (len(" ".join(x["word"] for x in cur)) + 1 + len(w["word"])
@@ -89,7 +91,8 @@ def export_metadata(title, description, tags, assets):
     for a in assets:
         if not a.get("licence") or not a.get("source"):
             problems.append(f"asset {a.get('name','?')}: licence+source required")
-        if str(a.get("tool", "")).lower() in ("edge-tts", "edge_tts"):
+        tool = re.sub(r"[^a-z]", "", str(a.get("tool", "")).lower())
+        if "edgetts" in tool or "microsoftedge" in tool:
             problems.append("Edge-TTS not cleared for narration")
     return {
         "title": title.strip(), "description": description.strip(),
@@ -119,6 +122,8 @@ def render_plan(scenes, style_sheet):
             "Voice: own voice or licensed local TTS; Edge-TTS excluded",
             "Export metadata + synthetic disclosure + licence checklist",
         ],
-        "total_s": sum(s.get("duration_s", 0) for s in scenes),
+        "total_s": sum(s["duration_s"] for s in scenes
+                       if isinstance(s.get("duration_s"), (int, float))
+                       and not isinstance(s.get("duration_s"), bool)),
         "execute": False,
     }
