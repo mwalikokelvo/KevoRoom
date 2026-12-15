@@ -1366,14 +1366,22 @@ function optimizerCard(p) {
 // the kill switch and always works.
 let pillState = "idle";
 let pillRecognition = null;
+let pillGen = 0;
+let pillTimer = null;
 function renderPill(snap) {
   if (!snap) return;
+  const prevPillState = pillState;
   pillState = snap.state;
   $("pill").dataset.state = snap.state;
   $("pill-label").textContent = snap.label;
   $("pill-text").textContent = snap.pill;
   $("pill-talk").setAttribute("aria-pressed", String(snap.state === "listening"));
   $("pill-talk").textContent = snap.state === "listening" ? "Listening\u2026" : "Talk";
+  const busy = snap.state === "safety-check" || snap.state === "confirm";
+  $("pill-talk").disabled = busy; $("pill-go").disabled = busy;
+  $("pill-input").disabled = busy;
+  if (snap.state === "confirm" && prevPillState !== "confirm")
+    $("pill-confirm").focus();
   $("pill-confirm").hidden = snap.state !== "confirm";
   $("pill-reject").hidden = snap.state !== "confirm";
   const list = $("pill-lanes"); list.replaceChildren();
@@ -1396,8 +1404,8 @@ function renderPill(snap) {
   });
 }
 async function pillCall(method, args) {
-  try { renderPill(await api(method, args)); }
-  catch (e) { setStatus(e.message); }
+  try { const snap = await api(method, args); renderPill(snap); return snap; }
+  catch (e) { setStatus(e.message); return null; }
 }
 async function loadPill(gen) {
   try {
@@ -1406,16 +1414,22 @@ async function loadPill(gen) {
   } catch (e) { /* pill stays idle until sign-in */ }
 }
 async function pillSubmit(title) {
-  if (!title.trim()) return;
+  if (!title.trim()) return false;
+  const gen = pillGen;
   try {
     renderPill(await api("pill_submit", {title}));
-    // Safety-check is a named visible state, not a spinner.
-    setTimeout(() => pillCall("pill_safety_check"), 650);
-  } catch (e) { setStatus(e.message); }
+    // Safety-check is a named visible state, not a spinner. Timer is
+    // generation-bound: kill/resubmit can never check the wrong lane.
+    clearTimeout(pillTimer);
+    pillTimer = setTimeout(() => {
+      if (gen === pillGen) pillCall("pill_safety_check");
+    }, 650);
+    return true;
+  } catch (e) { setStatus(e.message); return false; }
 }
-$("pill-go").addEventListener("click", () => {
-  const title = $("pill-input").value; $("pill-input").value = "";
-  pillSubmit(title);
+$("pill-go").addEventListener("click", async () => {
+  const title = $("pill-input").value;
+  if (await pillSubmit(title)) $("pill-input").value = "";
 });
 $("pill-input").addEventListener("keydown", (e) => {
   if (e.key === "Enter") $("pill-go").click();
@@ -1425,6 +1439,7 @@ $("pill-confirm").addEventListener("click",
 $("pill-reject").addEventListener("click",
   () => pillCall("pill_confirm", {approve: false}));
 $("pill-kill").addEventListener("click", () => {
+  pillGen += 1; clearTimeout(pillTimer);
   if (pillRecognition) { pillRecognition.stop(); pillRecognition = null; }
   pillCall("pill_kill");
 });
@@ -1433,18 +1448,30 @@ $("pill-talk").addEventListener("click", async () => {
     if (pillRecognition) { pillRecognition.stop(); pillRecognition = null; }
     pillCall("pill_stop_listening"); return;
   }
-  await pillCall("pill_listen", {mode: "push_to_talk"});
+  if (pillRecognition) return;
+  const snap = await pillCall("pill_listen", {mode: "push_to_talk"});
+  if (!snap || snap.state !== "listening") return;  // mic never outruns server
+  const gen = pillGen;
   const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!Rec) {
     setStatus("Mic speech not available in this browser \u2014 type instead.");
+    await pillCall("pill_stop_listening");
     $("pill-input").focus(); return;
   }
   pillRecognition = new Rec();
   pillRecognition.lang = "en-US"; pillRecognition.interimResults = false;
-  pillRecognition.onresult = (e) =>
-    pillSubmit(e.results[0][0].transcript);
-  pillRecognition.onerror = () =>
+  pillRecognition.onresult = (e) => {
+    if (gen === pillGen) pillSubmit(e.results[0][0].transcript);
+  };
+  pillRecognition.onerror = () => {
     setStatus("Mic stopped \u2014 type instead.");
-  pillRecognition.onend = () => { pillRecognition = null; };
+    if (gen === pillGen && pillState === "listening")
+      pillCall("pill_stop_listening");
+  };
+  pillRecognition.onend = () => {
+    pillRecognition = null;
+    if (gen === pillGen && pillState === "listening")
+      pillCall("pill_stop_listening");
+  };
   pillRecognition.start();
 });
