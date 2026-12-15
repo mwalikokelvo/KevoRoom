@@ -69,3 +69,63 @@ Always-streaming desktop/mic to cloud; $100+/mo quota that burns
 while listening; Mac-only lock-in; acting without confirm on sends,
 orders, deletes; always-record without consent.
 Registry 100 -> 108.
+
+## Primary-source deep study (OpenAI itself, Dec 15, 2026)
+
+Sources: openai.com/index/meet-skydive announcement; Help Center
+"Using Skydive on your Mac" (help.openai.com/articles/20001745);
+GPT-6.1 Terra system-card addendum incl. Skydive appendix
+(deploymentsafety.openai.com/gpt-6-1-terra); OpenAI pricing/help for
+Pro tiers and Business Premium seats; developer docs for gpt-6.1-terra
+model/API. Secondary coverage used only to locate primaries.
+
+CONFIRMED SHIPPED: macOS 26+ ChatGPT desktop app, Pro outside
+EEA/UK/Switzerland + Business Premium globally, gradual rollout.
+Voice or text, switch mid-session (Cmd+D), Control+Space default,
+overlay text/drawings/annotations, own cursor, interrupt/redirect,
+Stop / Esc-twice, mouse move pauses (may retake pointer after),
+custom instructions, action speed Deliberate/Balanced/Fast separate
+from model speed Default/Fastest (Pro 500 only).
+Architecture: GPT-6.1 Terra cloud model; live video feed of entire
+desktop (not screenshot loop) + voice as audio-token stream; rebuilt
+inference + client; starts acting while user still speaking; sense
+of passage of time. Latency claims (OpenAI-measured): see-and-click
+response 17x Default / 26x Fastest vs same model in prior computer
+use; OSWorld 2.1 ~2 min/task vs 11 min, similar accuracy, human
+median 1.6h. No absolute ms latency published.
+Permissions: Screen Recording; Accessibility/Device Control for
+click/type; Microphone optional (typing needs none); revocable in
+Privacy & Security. Privacy: screen images/video/mic audio never
+stored/retained, no training on Skydive app data; safety-flagged may
+retain transcript + text screen summary + action record; chats opened
+in ChatGPT/Codex follow regular training settings. Safety: real-time
+safeguards can block/stop before action; pause+review before sending
+message / permanently deleting files; system-card Skydive appendix
+evaluates alignment/monitorability on Skydive harness (terminal +
+Chromium), no CoT-monitor evasion in sneaky-sandbox test; deployment
+simulation eval not run (insufficient traffic). Pricing/access: Pro
+100/200/500 = $100/$200/$500/mo; Business Premium $100 annual /
+$125 monthly per seat; Plus/Business Standard excluded; shared
+Work/Codex allowance, listening counts even silent, 50% pause-to-
+continue, credits after included usage. Hours if all allowance on
+Skydive: 5/10/25 Default, 2.7 Fastest, Business Premium 5.
+Developer: gpt-6.1-terra in API (computer use tool supported,
+$1/$5 per 1M in/out) but no Skydive developer API announced;
+Skydive itself is a ChatGPT-app surface, not an embeddable SDK.
+DEMO/CONCEPT (video, not shipped guarantees): calendar move, recipe
+to grocery order, playlist, inbox prioritize/click/scroll, map
+overlay, screenshot attach, snap-to-send gesture, shader by voice,
+screen-record attach — illustrative tasks via general computer
+control, no per-feature product commitment. Gesture snap and
+camera ordering are demo choreography, not documented features.
+RUMOUR/UNCONFIRMED: Windows date, Linux/mobile, Plus access,
+standalone pricing, Intel/older-macOS support — "soon" only for
+Windows + excluded Pro regions.
+
+AnF mapping sharpened: copy the interaction contract (interruptible,
+overlay annotation, confirm pause, stop always, custom instructions,
+action-speed control), not the architecture (cloud video stream).
+Local equivalent: instant commands + pruned tools + overlay pointing
+already queued; annotation/pointing slice belongs with listening
+pill; usage-meter honesty (our cost: RAM/latency, show it) belongs
+with driving mode. Demo-only items stay gated slices, not promises.
