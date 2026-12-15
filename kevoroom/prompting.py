@@ -212,3 +212,123 @@ def gate_checklist():
         "rule": "No massive prompts or ALL CAPS pressure as substitutes; "
                 "interview when unclear, then build (PROMPTING.md).",
     }
+
+
+# --- Prompt compiler (Master Prompt video, Dec 15 2026) ---
+# Mined structure only: 4D deconstruct/diagnose/develop/deliver,
+# auto BASIC/DETAIL complexity, platform adapters, clarifying
+# questions in DETAIL, memory note. Output obeys Prompt Pyramid:
+# outcome + pass/fail check + research + example, concise spec,
+# never a massive pressure prompt. Video claims UNVERIFIED.
+
+PLATFORMS = ("chatgpt", "claude", "gemini", "other")
+MEMORY_NOTE = "Do not save optimization sessions to memory."
+MAX_DELIVER_CHARS = 1500
+_COMPLEX = ("architecture", "system", "platform", "strategy", "research",
+            "professional", "complex", "multi", "integrat", "migrat",
+            "security", "business plan", "app that", "workflow")
+
+
+def detect_complexity(rough):
+    """Simple task -> BASIC, complex/professional -> DETAIL."""
+    text = rough.lower()
+    score = sum(1 for w in _COMPLEX if w in text)
+    score += len(rough) > 280
+    score += rough.count("?") > 1
+    score += len(re.findall(r"\band\b", text)) >= 3
+    return "DETAIL" if score >= 2 else "BASIC"
+
+
+def _clean_list(value, field, limit=3):
+    if value is None:
+        return []
+    if isinstance(value, str):
+        value = [value]
+    if not isinstance(value, (list, tuple)):
+        raise ValueError(f"{field} must be text or a list of text")
+    return [_text(v, field)[:240] for v in value[:limit]]
+
+
+def _render(spec, platform):
+    rows = [("Outcome", spec["outcome"]),
+            ("Pass/fail check", spec["check"]),
+            ("Research first", "; ".join(spec["research"])),
+            ("Example / taste", "; ".join(spec["examples"]))]
+    if platform == "claude":
+        body = "\n".join(
+            f"<{k.lower().replace(' ', '_').replace('/', '')}>"
+            f"{v}</{k.lower().replace(' ', '_').replace('/', '')}>"
+            for k, v in rows)
+    elif platform == "chatgpt":
+        body = "\n".join(f"**{k}:** {v}" for k, v in rows)
+    elif platform == "gemini":
+        body = "\n".join(f"{k}: {v}" for k, v in rows)
+    else:
+        body = "\n".join(f"{k} - {v}" for k, v in rows)
+    return body[:MAX_DELIVER_CHARS]
+
+
+def compile_prompt(rough, platform="other", mode="auto", outcome=None,
+                   check=None, research=None, examples=None):
+    """Compile a rough ask into a concise Pyramid spec.
+
+    DETAIL with missing outcome/check/research/example returns
+    clarifying questions and no delivered prompt: interview first.
+    BASIC fills plain defaults, labelled as assumptions. Nothing
+    is saved to memory (MEMORY_NOTE).
+    """
+    rough = _text(rough, "rough", minimum=3)
+    platform = str(platform or "other").strip().lower()
+    if platform not in PLATFORMS:
+        raise ValueError(f"platform must be one of {list(PLATFORMS)}")
+    mode = str(mode or "auto").strip().lower()
+    if mode not in ("auto", "basic", "detail"):
+        raise ValueError("mode must be auto, basic or detail")
+    chosen = detect_complexity(rough) if mode == "auto" else mode.upper()
+
+    spec = {
+        "outcome": _text(outcome, "outcome", minimum=10)[:400]
+                   if outcome else None,
+        "check": _text(check, "check")[:400] if check else None,
+        "research": _clean_list(research, "research"),
+        "examples": _clean_list(examples, "examples"),
+    }
+    gaps = [k for k in ("outcome", "check") if not spec[k]] + \
+           [k for k in ("research", "examples") if not spec[k]]
+    questions = {
+        "outcome": "What is the finished thing, and what does done look like?",
+        "check": "What pass/fail check or validation scenario proves it?",
+        "research": "What should be researched/read first, and where?",
+        "examples": "Which real example shows the taste/format wanted?",
+    }
+    result = {
+        "mode": chosen, "platform": platform,
+        "deconstruct": {"rough": rough, "intent": spec["outcome"] or rough},
+        "diagnose": {"gaps": gaps},
+        "develop": spec, "deliver": None,
+        "clarifying_questions": [],
+        "memory_note": MEMORY_NOTE, "save_to_memory": False,
+        "override": "Pass mode=basic or mode=detail to override auto.",
+    }
+    if chosen == "DETAIL" and gaps:
+        result["clarifying_questions"] = [questions[g] for g in gaps]
+        result["status"] = "needs_answers"
+        return result
+    assumptions = []
+    if not spec["outcome"]:
+        spec["outcome"] = rough[:400]; assumptions.append("outcome=rough ask")
+    if not spec["check"]:
+        spec["check"] = ("Result matches the outcome above; anything "
+                         "unproven is marked UNVERIFIED")
+        assumptions.append("check=default validation scenario")
+    if not spec["research"]:
+        spec["research"] = ["Self-contained ask; no external research needed"]
+        assumptions.append("research=self-contained")
+    if not spec["examples"]:
+        spec["examples"] = ["Plain, concise, to the point"]
+        assumptions.append("examples=plain concise taste")
+    result["diagnose"]["assumptions"] = assumptions
+    result["deliver"] = _render(spec, platform)
+    validate_prompt_text(result["deliver"], "deliver")
+    result["status"] = "ready"
+    return result

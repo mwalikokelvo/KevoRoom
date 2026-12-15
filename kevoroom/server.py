@@ -62,7 +62,7 @@ TOOLS = ["whoami", "inbox", "post", "claim_task", "heartbeat_claim", "release_cl
          "pill_snapshot", "pill_listen", "pill_stop_listening", "pill_submit",
          "pill_safety_check", "pill_confirm", "pill_finish_lane",
          "pill_stop_lane", "pill_kill",
-         "attach_prompt_gate", "validate_prompt_gate",
+         "attach_prompt_gate", "validate_prompt_gate", "compile_prompt",
          "teachback_start", "teachback_check"]
 
 E2EE_READ_METHODS = {"messages", "inbox", "list_devices", "room_key_wraps",
@@ -108,6 +108,7 @@ def _dispatch(room, token, method, args):
         "create_task": lambda: room.create_task(actor, args["room"], args["title"], args.get("repo", ""), args.get("status", "Queued"), args.get("gate")),
         "attach_prompt_gate": lambda: room.attach_prompt_gate(actor, args["task_id"], args.get("gate")),
         "validate_prompt_gate": lambda: room.validate_prompt_gate(actor, args.get("gate")),
+        "compile_prompt": lambda: __import__("kevoroom.prompting", fromlist=["compile_prompt"]).compile_prompt(args.get("rough", ""), args.get("platform", "other"), args.get("mode", "auto"), args.get("outcome"), args.get("check"), args.get("research"), args.get("examples")),
         "teachback_start": lambda: __import__("kevoroom.teachback", fromlist=["start"]).start(args.get("source", ""), args.get("mode", "anf")),
         "teachback_check": lambda: __import__("kevoroom.teachback", fromlist=["check"]).check(args.get("source", ""), args.get("explanation", ""), args.get("mode", "anf")),
         "tasks": lambda: room.list_tasks(actor, args.get("room")),
