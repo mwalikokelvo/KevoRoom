@@ -23,20 +23,32 @@ LABELS = {"idle": "Talk or type", "listening": "Listening",
           "safety-check": "Checking for safety", "acting": "Acting",
           "confirm": "Needs your approval"}
 _ACTION_WORDS = (
-    ("send", r"send|email|message|post"),
-    ("pay", r"pay|buy|order|purchase|checkout"),
-    ("delete", r"delete|remove|erase"),
-    ("release", r"release|publish|merge|deploy"),
-    ("spend", r"spend"),
+    ("send", r"send\w*|sent|text\w*|repl\w+|forward\w*|mail\w*|post\w*"),
+    ("pay", r"pay\w*|paid|buy\w*|bought|order\w*|purchas\w*|checkout|"
+            r"transfer\w*|wire|donat\w*|subscrib\w*|book\w*"),
+    ("delete", r"delet\w*|remov\w*|eras\w*|wipe|trash|purge"),
+    ("release", r"releas\w*|publish\w*|merg\w*|deploy\w*|ship\w*|"
+                r"launch\w*|push\w*"),
+    ("spend", r"spend\w*|spent"),
 )
+_READ_FIRST = re.compile(
+    r"^(read|check|show|open|list|what|how|play|build|test)\b", re.I)
+_BARE_SECRET_RE = re.compile(
+    r"\b(pin|otp|one[- ]time code|verification code)\b[^0-9]{0,12}\d"
+    r"|\b(?:\d[ -]?){13,19}\b", re.I)
 _BACKGROUND_RE = re.compile(r"\b(build|compile|test|render|export)\b", re.I)
 
 
 def classify_action(title):
-    for action, words in _ACTION_WORDS:
-        if re.search(rf"\b({words})\b", title, re.I):
-            return action
-    return "read"
+    hits = [action for action, words in _ACTION_WORDS
+            if re.search(rf"\b({words})\b", title, re.I)]
+    if not hits:
+        return "read"
+    # "read the email" / "check the order": noun, not an action, unless
+    # a real approval verb is also present.
+    if _READ_FIRST.search(title) and hits == ["send"]:
+        return "read"
+    return hits[0]
 
 
 class PillBoard:
@@ -61,6 +73,7 @@ class PillBoard:
         return self.snapshot()
 
     def stop_listening(self):
+        self.mode, self.consent = "push_to_talk", False
         if self.state == "listening":
             self._sync()
         return self.snapshot()
@@ -70,19 +83,36 @@ class PillBoard:
         title = " ".join(str(title or "").split())
         if not title:
             raise ValueError("empty command")
-        if parse_spoken_command(title)["kind"] == "refused":
-            raise ValueError("secret-like text refused; nothing posted")
+        parsed = parse_spoken_command(title)
+        if parsed["kind"] == "refused" or _BARE_SECRET_RE.search(title):
+            raise ValueError(
+                f"refused ({parsed.get('reason', 'secret_like_text')}); "
+                "nothing posted or stored")
         if self.state in ("safety-check", "confirm"):
             raise ValueError(f"finish the {self.state} step first, or stop")
-        if self.state == "acting":  # barge-in: foreground yields, bg runs on
-            for lane in self.board.snapshot()["lanes"]:
-                if lane["kind"] == "foreground" and lane["status"] == "running":
-                    self.board.stop(lane["id"])
+        # Validate before mutating: explicit action/kind may only upgrade
+        # into the approval class / background, never downgrade past it.
+        if kind is not None and kind not in ("foreground", "background"):
+            raise ValueError(f"bad lane kind: {kind}")
+        if action is not None and not isinstance(action, str):
+            raise ValueError("action must be a string")
+        classified = classify_action(title)
+        explicit = (action or "").strip().lower()
+        effective = classified if classified in APPROVAL_CLASS else (
+            explicit if explicit in APPROVAL_CLASS else classified)
+        derived_kind = ("background" if _BACKGROUND_RE.search(title)
+                        else "foreground")
+        kind = derived_kind if kind == "background" and \
+            derived_kind == "foreground" else (kind or derived_kind)
+        # Barge-in from lane state, not pill state: listening must not
+        # mask a running foreground lane.
+        for lane in self.board.snapshot()["lanes"]:
+            if lane["kind"] == "foreground" and lane["status"] == "running":
+                self.board.stop(lane["id"])
+        self.mode, self.consent = "push_to_talk", False
         self._seq += 1
         lane_id = f"lane-{self._seq}"
-        kind = kind or ("background" if _BACKGROUND_RE.search(title)
-                        else "foreground")
-        self.board.add(lane_id, title, kind, action or classify_action(title))
+        self.board.add(lane_id, title, kind, effective)
         self.board.start(lane_id)  # queued -> checking_safety, never unchecked
         self._current = lane_id
         self.state = "safety-check"
@@ -99,7 +129,7 @@ class PillBoard:
         self.state = "acting" if ok else "confirm"
         return self.snapshot()
 
-    def confirm(self, approve=True):
+    def confirm(self, approve=None):
         if not isinstance(approve, bool):
             raise ValueError("approve must be a boolean")
         if self.state != "confirm" or not self._current:
@@ -112,8 +142,10 @@ class PillBoard:
         self._sync()
         return self.snapshot()
 
-    def finish_lane(self, lane_id, ok=True):
-        self.board.finish(lane_id, bool(ok))
+    def finish_lane(self, lane_id, ok=None):
+        if not isinstance(ok, bool):
+            raise ValueError("ok must be a boolean")
+        self.board.finish(lane_id, ok)
         self._sync()
         return self.snapshot()
 
@@ -150,6 +182,7 @@ class PillBoard:
             self.state = "acting"
         else:
             self.state = "idle"
+            self.mode, self.consent = "push_to_talk", False
 
     def snapshot(self):
         snap = self.board.snapshot()
@@ -191,11 +224,11 @@ def safety_check(room, actor):
     return _board(room, actor).safety_check()
 
 
-def confirm(room, actor, approve=True):
+def confirm(room, actor, approve=None):
     return _board(room, actor).confirm(approve)
 
 
-def finish_lane(room, actor, lane_id, ok=True):
+def finish_lane(room, actor, lane_id, ok=None):
     return _board(room, actor).finish_lane(lane_id, ok)
 
 
