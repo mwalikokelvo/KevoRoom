@@ -3055,6 +3055,41 @@
    ],
    "source": "Skydive multitask video Dec 15 2026",
    "status": "built"
+  },
+  {
+   "allocation": [
+    "KevoRoom",
+    "AnF",
+    "shared"
+   ],
+   "capability": "Explore gallery: private team mini-apps/templates, remix copy with attribution, share scopes, pre-share secret/PII scan",
+   "date": "2026-12-15",
+   "evidence": "Thin core kevoroom/explore.py + tests/test_explore.py 8 tests; UI wiring/live team use UNVERIFIED",
+   "gate": {
+    "check": "tests green; private by default; owner toggle beats featuring; secret/PII blocks share; copy rules files yes, saved data team-only, comments/uploads/docs no",
+    "examples": [
+     "Make your own tracker, add approval stage",
+     "Show on Explore off removes from gallery"
+    ],
+    "interview": {
+     "note": "Clear: user sent Claude Explore video Dec 15 2026 for KevoRoom/AnF mini-apps; private team only, no public tab",
+     "status": "clear"
+    },
+    "outcome": "Team finds and remixes mini-apps/templates safely with attribution and share scopes",
+    "research": [
+     "Anthropic Help Center Explore article verified Dec 15 2026",
+     "EXPLORE.md"
+    ]
+   },
+   "next_action": "Wire gallery into KevoRoom UI/API + AnF mini-app launcher; screenshot proof",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "AnF mini-apps",
+    "marketplace catalogue",
+    "prompt/recipe library"
+   ],
+   "source": "Claude Explore video Dec 15 2026",
+   "status": "built"
   }
  ],
  "note": "Seeded from real studies/reports/queues in ~/workspace. Evidence cites PRs/reports; anything not device-proven is marked UNVERIFIED. Statuses: learned/queued/built/proven/failed/rejected.",
