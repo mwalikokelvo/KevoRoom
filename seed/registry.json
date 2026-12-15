@@ -3078,9 +3078,9 @@
    "status": "queued",
    "gate": {
     "outcome": "Read-only audit report per app: module map, duplication, sprawl hotspots, spec checks, strangler slice order, least-code deletions, shared-core candidates",
-    "check": "Report approved by user before code moves; later slices green CI + independent review + same behaviour checks, net lines shrink; triggers in CLEAN_CORE_AUDIT.md all hold first",
+    "check": "Report approved by user before code moves; later slices green checks plus independent review plus same behaviour checks, net lines shrink; trigger criteria all hold first",
     "research": [
-     "CLEAN_CORE_AUDIT.md Dec 15 2026"
+     "clean-core audit doc Dec 15 2026"
     ],
     "interview": {
      "note": "Clear: user Dec 15 keep in mind, tell when best position; no rewrite yet",
