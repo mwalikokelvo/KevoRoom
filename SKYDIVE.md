@@ -129,3 +129,49 @@ Local equivalent: instant commands + pruned tools + overlay pointing
 already queued; annotation/pointing slice belongs with listening
 pill; usage-meter honesty (our cost: RAM/latency, show it) belongs
 with driving mode. Demo-only items stay gated slices, not promises.
+
+## Hands-on evidence addendum (Fact-or-Hype video, Dec 15, 2026)
+
+User-supplied hands-on video (144s): a real user voice-controls a Mac —
+flight search Madrid–London, YouTube transcript retrieval, playing
+2048 / Pac-Man / Snake, Amazon toilet paper added to basket, floating
+pill UI ("Talk or type"), interruptible mid-task. Edited video, not a
+benchmark: latency *feel* and task success are shown, absolute timings
+and failure/retry counts are not. Treat as interaction evidence, not
+performance proof.
+
+Lessons vs queued slices (no new registry item; evidence sharpens
+existing gates):
+
+1. Pill states (slice 1): idle pill reads "Talk or type" — voice and
+   text are one surface, mode switch without restarting the session.
+   Our pill must show idle/listening/acting/confirm distinctly and
+   accept typed fallback in the same control, not a separate window.
+2. Interruptibility (slices 1+6): redirecting mid-action is the core
+   feel, not raw speed. Acceptance test: barge-in during a multi-step
+   task stops the current action before the next click/type, and the
+   new instruction replaces, not queues behind, the old plan.
+3. Multi-step browser forms (slice 6): flight search = form state
+   (route, dates, filters) held across steps with results read back.
+   Our allowlist slice needs a visible task-state summary the user can
+   correct by voice ("change return to Friday") without restarting,
+   and read-back of exact values before any submit.
+4. Game-speed loop (slices 1+6): 2048/Pac-Man/Snake prove a continuous
+   perceive-act loop fast enough for directional play. For AnF this is
+   not a feature to copy; it sets the latency bar for instant commands
+   and stop/redirect. Deterministic local control first — a paged
+   local model cannot hold this loop on 8.3 GB, so continuous control
+   stays instant-command territory, heavy reasoning hands off.
+5. Cart stop (slices 5+7): basket-add succeeds, checkout does not
+   happen on voice alone. Confirm boundary sits between reversible
+   (add to basket/list) and irreversible (pay/send/delete). Our
+   confirm gate must name item, quantity, price and seller before any
+   purchase step, and default to stopping at the basket.
+6. Transcript retrieval (existing lanes): pulling a YouTube transcript
+   by voice is read-only extraction — already covered by music/YouTube
+   lane + second-brain; no new slice. Lesson: read-only tasks need no
+   confirm, only a spoken source/title so the user knows what was read.
+
+Verdict: registry stays 108. Slices 1, 5, 6, 7 acceptance criteria
+sharpened above; slice order unchanged. Rejected still: cloud desktop
+stream, paid listening quota, checkout/send without explicit confirm.
