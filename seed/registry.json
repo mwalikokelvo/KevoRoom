@@ -2833,6 +2833,35 @@
    "reuse_candidates": [],
    "source": "Skydive harvest Dec 15 2026 (KevoRoom SKYDIVE.md)",
    "status": "rejected"
+  },
+  {
+   "allocation": [
+    "AnF"
+   ],
+   "capability": "Qwen4-35B-A3B MoE brain on 8.3GB laptop (routine or escalation)",
+   "date": "2026-12-15",
+   "evidence": "Qwen/Qwen4-35B-A3B Dec 4 2026 Apache-2.0; 35B main + 20B PLE + 2B MTP ~57B stored, 3B active; Unsloth UD-Q4_K_M 35.18GB (23.66 main + 11.52 PLE), smallest UD-IQ1_S 21.27GB (9.75 main alone > 8.3GB RAM); A3B active != 3B memory, experts reside or SSD-page; 4B 2.99GB already pages 230-566s under real load Dec 13",
+   "next_action": "revisit only on >=32GB RAM machine as escalation tier vs 9B, thinking-off tool traces first; no download/benchmark on current laptop",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "bigger-machine escalation tier",
+    "vision+1M context second-brain ingest on capable hardware"
+   ],
+   "source": "User video Dec 15 2026 Arx Opus-at-home; official HF model card + Unsloth GGUF sizes via HF API; workspace qwen4-arx-study/REPORT.md",
+   "status": "rejected"
+  },
+  {
+   "allocation": [
+    "shared"
+   ],
+   "capability": "Arx box / Arx inference engine adoption",
+   "date": "2026-12-15",
+   "evidence": "Arx is a sold-out 64GB $3,495 / 128GB $4,995 US-only box, disk unencrypted; engine tuned to their hardware, no standalone Windows download/licence/GitHub found; speed vs unnamed OSS engine vendor-measured on 64/128GB",
+   "next_action": "none; no spending; mechanisms (speculative decoding, KV tuning) already in llama.cpp lane",
+   "owner": "kevo",
+   "reuse_candidates": [],
+   "source": "Arx video + arx.info Dec 15 2026; workspace qwen4-arx-study/REPORT.md",
+   "status": "rejected"
   }
  ],
  "note": "Seeded from real studies/reports/queues in ~/workspace. Evidence cites PRs/reports; anything not device-proven is marked UNVERIFIED. Statuses: learned/queued/built/proven/failed/rejected.",
@@ -2869,7 +2898,7 @@
   },
   {
    "date": "2026-12-13",
-   "rule": "Prompt Pyramid FOREVER gate (Dec 13 2026): everything passes through \u2014 outcome + pass/fail check, research-first evidence, interview when unclear, real examples/taste before building; massive prompts/ALL CAPS/think-hard pressure rejected as substitutes in Ask, task creation, PR checklist and registry harvest",
+   "rule": "Prompt Pyramid FOREVER gate (Dec 13 2026): everything passes through — outcome + pass/fail check, research-first evidence, interview when unclear, real examples/taste before building; massive prompts/ALL CAPS/think-hard pressure rejected as substitutes in Ask, task creation, PR checklist and registry harvest",
    "source": "User Dec 13 2026"
   },
   {
@@ -2888,7 +2917,7 @@
   },
   {
    "date": "2026-12-13",
-   "rule": "Local-AI safety (Dec 13 video): right-size the model (smallest that does the task); local != safe if exposed \u2014 bind 127.0.0.1 only, never 0.0.0.0/LAN, Ollama expose off, remote via HTTPS tunnel/proxy to localhost; model weights data-only .gguf/.safetensors (+ears .onnx) with pinned SHA-256, pickle-family (.pkl/.pt/.pth/.bin/.ckpt/.joblib), executables and archives refused, trust_remote_code always OFF; free tokens but RAM/battery/heat real, honest RAM tiers (<16GB escalation can page/slow, 8GB = small always-on brain)",
+   "rule": "Local-AI safety (Dec 13 video): right-size the model (smallest that does the task); local != safe if exposed — bind 127.0.0.1 only, never 0.0.0.0/LAN, Ollama expose off, remote via HTTPS tunnel/proxy to localhost; model weights data-only .gguf/.safetensors (+ears .onnx) with pinned SHA-256, pickle-family (.pkl/.pt/.pth/.bin/.ckpt/.joblib), executables and archives refused, trust_remote_code always OFF; free tokens but RAM/battery/heat real, honest RAM tiers (<16GB escalation can page/slow, 8GB = small always-on brain)",
    "source": "User video Dec 13 2026; audit AnF #399, KevoRoom #29, OmniRoute loopback fix"
   },
   {
