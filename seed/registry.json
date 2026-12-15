@@ -1812,227 +1812,475 @@
    "status": "rejected"
   },
   {
-   "capability": "Clean-link tracking-parameter stripper (shared core)",
    "allocation": [
     "shared"
    ],
-   "status": "queued",
+   "capability": "Clean-link tracking-parameter stripper (shared core)",
    "date": "2026-12-13",
    "evidence": "Brave $removeparam/Firefox query stripping; strip utm/fbclid/gclid/si, keep functional params",
-   "source": "User Dec 13 Brave study; KevoRoom BRAVE.md",
-   "owner": "kevo",
-   "reuse_candidates": [],
-   "next_action": "build in BRAVE.md order",
    "gate": {
-    "outcome": "Links opened/shared carry no trackers",
     "check": "Unit tests strip known, keep video id/page/signed params",
-    "research": [
-     "BRAVE.md Shields"
-    ],
-    "interview": {
-     "status": "clear",
-     "questions": [],
-     "note": "defaults in BRAVE.md; interview at build"
-    },
     "examples": [
      "watch?v= kept, &si= dropped"
+    ],
+    "interview": {
+     "note": "defaults in BRAVE.md; interview at build",
+     "questions": [],
+     "status": "clear"
+    },
+    "outcome": "Links opened/shared carry no trackers",
+    "research": [
+     "BRAVE.md Shields"
     ]
-   }
+   },
+   "next_action": "build in BRAVE.md order",
+   "owner": "kevo",
+   "reuse_candidates": [],
+   "source": "User Dec 13 Brave study; KevoRoom BRAVE.md",
+   "status": "queued"
   },
   {
-   "capability": "Per-source privacy panel + clear data, Shields-style (AnF first)",
    "allocation": [
     "AnF",
     "shared"
    ],
-   "status": "queued",
+   "capability": "Per-source privacy panel + clear data, Shields-style (AnF first)",
    "date": "2026-12-13",
    "evidence": "Shields panel counts + Shred clear site data; counts honest or not-measurable",
-   "source": "User Dec 13 Brave study; KevoRoom BRAVE.md",
-   "owner": "kevo",
-   "reuse_candidates": [],
-   "next_action": "build in BRAVE.md order",
    "gate": {
-    "outcome": "User sees blocked/storage per source and can clear it",
     "check": "Screenshot desktop+mobile; clear empties partition; no fabricated counts",
-    "research": [
-     "BRAVE.md Shields"
-    ],
-    "interview": {
-     "status": "clear",
-     "questions": [],
-     "note": "defaults in BRAVE.md; interview at build"
-    },
     "examples": [
      "lion panel"
+    ],
+    "interview": {
+     "note": "defaults in BRAVE.md; interview at build",
+     "questions": [],
+     "status": "clear"
+    },
+    "outcome": "User sees blocked/storage per source and can clear it",
+    "research": [
+     "BRAVE.md Shields"
     ]
-   }
+   },
+   "next_action": "build in BRAVE.md order",
+   "owner": "kevo",
+   "reuse_candidates": [],
+   "source": "User Dec 13 Brave study; KevoRoom BRAVE.md",
+   "status": "queued"
   },
   {
-   "capability": "Private session, no history/resume/sync (AnFBooks+AnFSpanish)",
    "allocation": [
     "AnFBooks",
     "AnFSpanish",
     "shared"
    ],
-   "status": "queued",
+   "capability": "Private session, no history/resume/sync (AnFBooks+AnFSpanish)",
    "date": "2026-12-13",
    "evidence": "Private window tier honesty: device-only, not anonymity",
-   "source": "User Dec 13 Brave study; KevoRoom BRAVE.md",
-   "owner": "kevo",
-   "reuse_candidates": [],
-   "next_action": "build in BRAVE.md order",
    "gate": {
-    "outcome": "Read/practice leaving zero history",
     "check": "Session writes zero history rows; label honest; exit discards",
-    "research": [
-     "BRAVE.md private tiers"
-    ],
-    "interview": {
-     "status": "clear",
-     "questions": [],
-     "note": "defaults in BRAVE.md; interview at build"
-    },
     "examples": [
      "private window copy"
+    ],
+    "interview": {
+     "note": "defaults in BRAVE.md; interview at build",
+     "questions": [],
+     "status": "clear"
+    },
+    "outcome": "Read/practice leaving zero history",
+    "research": [
+     "BRAVE.md private tiers"
     ]
-   }
+   },
+   "next_action": "build in BRAVE.md order",
+   "owner": "kevo",
+   "reuse_candidates": [],
+   "source": "User Dec 13 Brave study; KevoRoom BRAVE.md",
+   "status": "queued"
   },
   {
-   "capability": "Article import Speedreader-style, no page JS (AnFBooks)",
    "allocation": [
     "AnFBooks",
     "shared"
    ],
-   "status": "queued",
+   "capability": "Article import Speedreader-style, no page JS (AnFBooks)",
    "date": "2026-12-13",
    "evidence": "Pre-render extraction, never execute scripts, paywall fails honestly",
-   "source": "User Dec 13 Brave study; KevoRoom BRAVE.md",
-   "owner": "kevo",
-   "reuse_candidates": [],
-   "next_action": "build in BRAVE.md order",
    "gate": {
-    "outcome": "Paste URL, clean article in library with source/date",
     "check": "Fixture extraction; scripts never run test; paywall no bypass",
-    "research": [
-     "BRAVE.md Speedreader"
-    ],
-    "interview": {
-     "status": "clear",
-     "questions": [],
-     "note": "defaults in BRAVE.md; interview at build"
-    },
     "examples": [
      "reader mode"
+    ],
+    "interview": {
+     "note": "defaults in BRAVE.md; interview at build",
+     "questions": [],
+     "status": "clear"
+    },
+    "outcome": "Paste URL, clean article in library with source/date",
+    "research": [
+     "BRAVE.md Speedreader"
     ]
-   }
+   },
+   "next_action": "build in BRAVE.md order",
+   "owner": "kevo",
+   "reuse_candidates": [],
+   "source": "User Dec 13 Brave study; KevoRoom BRAVE.md",
+   "status": "queued"
   },
   {
-   "capability": "BYOM endpoint honesty labels + context chips (AnF)",
    "allocation": [
     "AnF"
    ],
-   "status": "queued",
+   "capability": "BYOM endpoint honesty labels + context chips (AnF)",
    "date": "2026-12-13",
    "evidence": "Leo BYOM direct device-to-endpoint; local vs remote privacy disclosed",
-   "source": "User Dec 13 Brave study; KevoRoom BRAVE.md",
-   "owner": "kevo",
-   "reuse_candidates": [],
-   "next_action": "build in BRAVE.md order",
    "gate": {
-    "outcome": "Endpoint labelled Local/Remote truthfully; chips show what's sent",
     "check": "Loopback-only local test; remote warning; chips match payload",
-    "research": [
-     "BRAVE.md Leo BYOM"
-    ],
-    "interview": {
-     "status": "clear",
-     "questions": [],
-     "note": "defaults in BRAVE.md; interview at build"
-    },
     "examples": [
      "Ollama localhost"
+    ],
+    "interview": {
+     "note": "defaults in BRAVE.md; interview at build",
+     "questions": [],
+     "status": "clear"
+    },
+    "outcome": "Endpoint labelled Local/Remote truthfully; chips show what's sent",
+    "research": [
+     "BRAVE.md Leo BYOM"
     ]
-   }
+   },
+   "next_action": "build in BRAVE.md order",
+   "owner": "kevo",
+   "reuse_candidates": [],
+   "source": "User Dec 13 Brave study; KevoRoom BRAVE.md",
+   "status": "queued"
   },
   {
-   "capability": "Playlist UX owned/CC queue: reorder, sleep timer, speed, resume (AnF)",
    "allocation": [
     "AnF"
    ],
-   "status": "queued",
+   "capability": "Playlist UX owned/CC queue: reorder, sleep timer, speed, resume (AnF)",
    "date": "2026-12-13",
    "evidence": "Brave Playlist UX minus extraction; YouTube visible embed only",
-   "source": "User Dec 13 Brave study; KevoRoom BRAVE.md",
-   "owner": "kevo",
-   "reuse_candidates": [],
-   "next_action": "build in BRAVE.md order",
    "gate": {
-    "outcome": "One queue across playable sources, timer/speed/resume",
     "check": "Queue persists; timer stops; no background YouTube",
-    "research": [
-     "BRAVE.md Playlist"
-    ],
-    "interview": {
-     "status": "clear",
-     "questions": [],
-     "note": "defaults in BRAVE.md; interview at build"
-    },
     "examples": [
      "Playlist reorder"
+    ],
+    "interview": {
+     "note": "defaults in BRAVE.md; interview at build",
+     "questions": [],
+     "status": "clear"
+    },
+    "outcome": "One queue across playable sources, timer/speed/resume",
+    "research": [
+     "BRAVE.md Playlist"
     ]
-   }
+   },
+   "next_action": "build in BRAVE.md order",
+   "owner": "kevo",
+   "reuse_candidates": [],
+   "source": "User Dec 13 Brave study; KevoRoom BRAVE.md",
+   "status": "queued"
   },
   {
-   "capability": "Brave Rewards/BAT/crypto, YouTube ad-block/background extraction, Tor clone, farbling engine, paid/fake VPN",
    "allocation": [
     "shared"
    ],
-   "status": "rejected",
+   "capability": "Brave Rewards/BAT/crypto, YouTube ad-block/background extraction, Tor clone, farbling engine, paid/fake VPN",
    "date": "2026-12-13",
    "evidence": "Ko-fi model, bypass boundary, no engine control, no spending",
-   "source": "User Dec 13 Brave study; KevoRoom BRAVE.md",
+   "next_action": "none",
    "owner": "kevo",
    "reuse_candidates": [],
-   "next_action": "none"
+   "source": "User Dec 13 Brave study; KevoRoom BRAVE.md",
+   "status": "rejected"
   },
   {
-   "capability": "llamafile portable single-file brain (USB/portable AnF lane)",
    "allocation": [
     "AnF"
    ],
-   "status": "queued",
+   "capability": "llamafile portable single-file brain (USB/portable AnF lane)",
    "date": "2026-12-13",
    "evidence": "Same llama.cpp core: RAM/latency unchanged on 8GB; win is one-file distribution, no installer/Python. Gate: outcome portable AnF brain on USB; pass/fail SHA-256 pinned official Mozilla file, localhost-only bind verified, tools OFF by default (never --tools all), latency/RAM measured vs llama-server on User laptop; research llamafile 0.10.7 Apache-2.0, sandbox absent Windows/GPU/combined mode; interview USB vs portable folder; example Qwen3.5-4B-Q5_K_S 3.91GB",
-   "source": "User Dec 13 llamafile video; LLAMAFILE-STUDY.md",
-   "owner": "kevo",
-   "reuse_candidates": [
-    "AnFBooks offline brain later"
-   ],
-   "next_action": "portable lane prototype in parallel with 0.1.67 gate (Dec 13 unpause), tools off; User tap before laptop install",
    "gate": {
-    "outcome": "Portable AnF brain on USB, no install",
     "check": "SHA-256 pinned official file, localhost-only, tools off, RAM/latency vs llama-server measured",
-    "research": "llamafile 0.10.7 Apache-2.0, sandbox absent Windows/GPU/combined",
+    "examples": "Qwen3.5-4B-Q5_K_S 3.91GB video",
     "interview": {
      "note": "Clear from record: User unpaused queue blocking Dec 13, 2026; USB vs portable folder interview at build; tools off, localhost only",
      "status": "clear"
     },
-    "examples": "Qwen3.5-4B-Q5_K_S 3.91GB video"
-   }
+    "outcome": "Portable AnF brain on USB, no install",
+    "research": "llamafile 0.10.7 Apache-2.0, sandbox absent Windows/GPU/combined"
+   },
+   "next_action": "portable lane prototype in parallel with 0.1.67 gate (Dec 13 unpause), tools off; User tap before laptop install",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "AnFBooks offline brain later"
+   ],
+   "source": "User Dec 13 llamafile video; LLAMAFILE-STUDY.md",
+   "status": "queued"
   },
   {
-   "capability": "llamafile --tools all as default agent tools",
    "allocation": [
     "shared"
    ],
-   "status": "rejected",
+   "capability": "llamafile --tools all as default agent tools",
    "date": "2026-12-13",
    "evidence": "Built-in tools read/write/shell with process permissions; sandbox absent on Windows, GPU runs, combined mode",
-   "source": "User Dec 13 llamafile video",
+   "next_action": "none; AnF own gated tools only",
    "owner": "kevo",
    "reuse_candidates": [],
-   "next_action": "none; AnF own gated tools only"
+   "source": "User Dec 13 llamafile video",
+   "status": "rejected"
+  },
+  {
+   "allocation": [
+    "KevoRoom",
+    "shared"
+   ],
+   "capability": "Chrome DevTools MCP pinned isolated partner browser proof",
+   "date": "2026-12-14",
+   "evidence": "Google official, BSD-3, free, 63,687 stars pushed Dec 14 2026; high browser access, telemetry on by default; UNVERIFIED until pinned isolated-profile run",
+   "gate": {
+    "check": "Pinned version runs on isolated profile, telemetry off, one KevoRoom page screenshot+console+network captured",
+    "examples": [
+     "KevoRoom PWA screenshot proof",
+     "AnFSpanish web perf trace"
+    ],
+    "interview": {
+     "note": "User sent links Dec 14 2026 for harvest; no spending/keys/bulk install; small safe wins only, rest gated",
+     "status": "clear"
+    },
+    "outcome": "Partner agents get DevTools-depth UI proof without personal profile exposure",
+    "research": [
+     "ChromeDevTools/chrome-devtools-mcp README/licence via gh api",
+     "agenticskills.io/mcp/chrome-devtools"
+    ]
+   },
+   "next_action": "Pin version, isolated throwaway profile, --no-usage-statistics --no-performance-crux; screenshot/console/network/perf proof on KevoRoom PWA",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "AnF web build proof",
+    "AnFBooks web proof",
+    "AnFSpanish web proof"
+   ],
+   "source": "AgenticSkills harvest Dec 14 2026 (workspace agentic-skills-study/REPORT.md)",
+   "status": "queued"
+  },
+  {
+   "allocation": [
+    "shared",
+    "KevoRoom",
+    "AnF",
+    "AnFBooks",
+    "AnFSpanish"
+   ],
+   "capability": "Unslop-adapted UI direction and 9-pass checklist gate",
+   "date": "2026-12-14",
+   "evidence": "heydamir/unslop CC BY 4.0 (credit retained), 30,308 stars; adapted checklist in KevoRoom AGENTIC_SKILLS.md; scripts/image-gen excluded; real-screen proof UNVERIFIED",
+   "gate": {
+    "check": "Checklist applied to one real screen per app with before/after screenshots and user judgement",
+    "examples": [
+     "KevoRoom front door",
+     "AnF music island"
+    ],
+    "interview": {
+     "note": "User sent links Dec 14 2026 for harvest; no spending/keys/bulk install; small safe wins only, rest gated",
+     "status": "clear"
+    },
+    "outcome": "UI rounds start from written direction and pass spacing-to-motion checklist, original identity",
+    "research": [
+     "heydamir/unslop method, CC BY 4.0",
+     "existing screenshot-proof rule"
+    ]
+   },
+   "next_action": "Apply to next UI round in each app with desktop+mobile screenshot proof",
+   "owner": "kevo",
+   "reuse_candidates": [],
+   "source": "AgenticSkills harvest Dec 14 2026 (workspace agentic-skills-study/REPORT.md)",
+   "status": "built"
+  },
+  {
+   "allocation": [
+    "KevoRoom",
+    "shared"
+   ],
+   "capability": "ui-skills cherry-pick: accessibility, DESIGN.md, improve-ui audit",
+   "date": "2026-12-14",
+   "evidence": "ibelick/skills MIT, 3,258 stars, created Nov 30 2026 unproven; bundle rejected (Tailwind/React stack MUSTs fight native Ponytail)",
+   "gate": {
+    "check": "One KevoRoom audit produces plan + fixes with screenshot proof, no new deps",
+    "examples": [
+     "KevoRoom DESIGN.md",
+     "a11y audit report"
+    ],
+    "interview": {
+     "note": "User sent links Dec 14 2026 for harvest; no spending/keys/bulk install; small safe wins only, rest gated",
+     "status": "clear"
+    },
+    "outcome": "Accessibility/metadata/design-token audits without stack coercion",
+    "research": [
+     "ibelick/skills licence/structure via gh api"
+    ]
+   },
+   "next_action": "Adapt fixing-accessibility + create-design-md + read-only improve-ui for KevoRoom/web first, no bundle install",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "AnF a11y audit",
+    "AnFBooks a11y audit",
+    "AnFSpanish a11y audit"
+   ],
+   "source": "AgenticSkills harvest Dec 14 2026 (workspace agentic-skills-study/REPORT.md)",
+   "status": "queued"
+  },
+  {
+   "allocation": [
+    "shared",
+    "KevoRoom"
+   ],
+   "capability": "Superpowers cherry-pick: systematic debugging and verification-before-completion",
+   "date": "2026-12-14",
+   "evidence": "obra/superpowers MIT 338,008 stars; wholesale rejected (trigger rule pressure style, telemetry logo, transcript diagnostics, duplicates Prompt Pyramid/build loop)",
+   "gate": {
+    "check": "Skill text updated, one real bug fix shows reproduction + verification evidence",
+    "examples": [
+     "latency debugging",
+     "release verification"
+    ],
+    "interview": {
+     "note": "User sent links Dec 14 2026 for harvest; no spending/keys/bulk install; small safe wins only, rest gated",
+     "status": "clear"
+    },
+    "outcome": "Debugging and completion claims follow evidence discipline inside existing gate",
+    "research": [
+     "obra/superpowers skills read as reference"
+    ]
+   },
+   "next_action": "Adapt two disciplines into outcome-first building skill; never import trigger rule",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "AnF",
+    "AnFBooks",
+    "AnFSpanish"
+   ],
+   "source": "AgenticSkills harvest Dec 14 2026 (workspace agentic-skills-study/REPORT.md)",
+   "status": "queued"
+  },
+  {
+   "allocation": [
+    "shared",
+    "KevoRoom"
+   ],
+   "capability": "Context7 version-pinned docs lookup for partners",
+   "date": "2026-12-14",
+   "evidence": "upstash/context7 MIT server, private backend, free ~1000 calls/mo, Pro paid; free key/OAuth recommended conflicts no-keys rule; queries leave device",
+   "next_action": "User decision: approve free key via secure storage or keep browser docs; public-library questions only, never bundle in apps",
+   "owner": "kevo",
+   "reuse_candidates": [],
+   "source": "AgenticSkills harvest Dec 14 2026 (workspace agentic-skills-study/REPORT.md)",
+   "status": "learned"
+  },
+  {
+   "allocation": [
+    "shared"
+   ],
+   "capability": "find-skills manual discovery only, never autonomous install",
+   "date": "2026-12-14",
+   "evidence": "vercel-labs/skills MIT; skill instructs npx skills add -g -y (global, no confirmation) = supply-chain hole; popularity not security review",
+   "next_action": "Manual human-approved discovery only; read licence/security of every candidate; never -g -y",
+   "owner": "kevo",
+   "reuse_candidates": [],
+   "source": "AgenticSkills harvest Dec 14 2026 (workspace agentic-skills-study/REPORT.md)",
+   "status": "learned"
+  },
+  {
+   "allocation": [
+    "KevoRoom"
+   ],
+   "capability": "treg registry concepts: per-member tool allowlists and audit",
+   "date": "2026-12-14",
+   "evidence": "superdesigndev/treg Apache-2.0+terms, hosted paid per call, secrets uploaded to third party; adoption rejected, concepts only",
+   "next_action": "Borrow allowlist/audit concepts into KevoRoom partner scopes; no hosted token, no secret sharing",
+   "owner": "kevo",
+   "reuse_candidates": [],
+   "source": "AgenticSkills harvest Dec 14 2026 (workspace agentic-skills-study/REPORT.md)",
+   "status": "learned"
+  },
+  {
+   "allocation": [
+    "shared",
+    "KevoRoom"
+   ],
+   "capability": "OpenRouter models reference and agent approval/cost-stop patterns",
+   "date": "2026-12-14",
+   "evidence": "OpenRouterTeam/skills no licence (do not copy), key required, paid API free tier 20/min 50/day; go-agent Apache-2.0 12 stars stale main, rejected as dependency",
+   "next_action": "Only if user approves free key for research; harvest MaxCost/approval patterns into AnF loop design",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "AnF agent loop approval gates"
+   ],
+   "source": "AgenticSkills harvest Dec 14 2026 (workspace agentic-skills-study/REPORT.md)",
+   "status": "learned"
+  },
+  {
+   "allocation": [
+    "shared"
+   ],
+   "capability": "OpenBrowser unsandboxed agent code browser automation",
+   "date": "2026-12-14",
+   "evidence": "billy-enrizky/openbrowser-ai MIT 450 stars; agent Python runs unsandboxed with user permissions, saved logins, CAPTCHA-provider adjacency; duplicates browser+DevTools MCP weaker provenance",
+   "next_action": "Do not install or give logins/env/filesystem; ideas only",
+   "owner": "kevo",
+   "reuse_candidates": [],
+   "source": "AgenticSkills harvest Dec 14 2026 (workspace agentic-skills-study/REPORT.md)",
+   "status": "rejected"
+  },
+  {
+   "allocation": [
+    "shared"
+   ],
+   "capability": "21st.dev component code pulls",
+   "date": "2026-12-14",
+   "evidence": "Proprietary SaaS, free 2 retrievals/day then paid, OAuth/token required, per-author code terms, React/Tailwind only, conflicts original-UI/no-spending/no-keys",
+   "next_action": "Manual inspiration browsing only; no code pulls without licence check and user account decision",
+   "owner": "kevo",
+   "reuse_candidates": [],
+   "source": "AgenticSkills harvest Dec 14 2026 (workspace agentic-skills-study/REPORT.md)",
+   "status": "rejected"
+  },
+  {
+   "allocation": [
+    "shared",
+    "KevoRoom"
+   ],
+   "capability": "Craft Anything clean-room study loop concepts",
+   "date": "2026-12-14",
+   "evidence": "storytold/craft-anything MIT/Apache-2.0, 52,807 stars/10,419 forks (inflated-looking), early alpha Rust, nightly releases; inspect-compare-refine loop + approval cards useful, cloning targets rejected",
+   "next_action": "Borrow check-against-original + approval-card concepts for own-app proof; never clone proprietary look/code, no install without vetting alpha",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "AnF competitor study",
+    "AnFBooks competitor study"
+   ],
+   "source": "AgenticSkills harvest Dec 14-15 2026 (workspace agentic-skills-study/REPORT.md)",
+   "status": "learned"
+  },
+  {
+   "allocation": [
+    "shared"
+   ],
+   "capability": "REA reverse-engineering for own apps and open-source study only",
+   "date": "2026-12-15",
+   "evidence": "morluto/rea MIT, 499,846 stars/119,957 forks live Dec 15 (video 303k; numbers inflated-looking, treat as hype signal not trust), TypeScript MCP inspecting binaries/Electron/.NET/web; legitimate: own apps debugging, OSS study, interoperability; rejected: proprietary code copying, paywall bypass, spoofing, piracy",
+   "next_action": "No install yet; if adopted, pin version, sandbox, own/OSS targets only, mechanisms original implementation",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "AnF own-binary debugging",
+    "AnFBooks own-app inspection"
+   ],
+   "source": "AgenticSkills harvest Dec 14-15 2026 (workspace agentic-skills-study/REPORT.md)",
+   "status": "learned"
   }
  ],
  "note": "Seeded from real studies/reports/queues in ~/workspace. Evidence cites PRs/reports; anything not device-proven is marked UNVERIFIED. Statuses: learned/queued/built/proven/failed/rejected.",
@@ -2069,7 +2317,7 @@
   },
   {
    "date": "2026-12-13",
-   "rule": "Prompt Pyramid FOREVER gate (Dec 13 2026): everything passes through — outcome + pass/fail check, research-first evidence, interview when unclear, real examples/taste before building; massive prompts/ALL CAPS/think-hard pressure rejected as substitutes in Ask, task creation, PR checklist and registry harvest",
+   "rule": "Prompt Pyramid FOREVER gate (Dec 13 2026): everything passes through \u2014 outcome + pass/fail check, research-first evidence, interview when unclear, real examples/taste before building; massive prompts/ALL CAPS/think-hard pressure rejected as substitutes in Ask, task creation, PR checklist and registry harvest",
    "source": "User Dec 13 2026"
   },
   {
@@ -2088,7 +2336,7 @@
   },
   {
    "date": "2026-12-13",
-   "rule": "Local-AI safety (Dec 13 video): right-size the model (smallest that does the task); local != safe if exposed — bind 127.0.0.1 only, never 0.0.0.0/LAN, Ollama expose off, remote via HTTPS tunnel/proxy to localhost; model weights data-only .gguf/.safetensors (+ears .onnx) with pinned SHA-256, pickle-family (.pkl/.pt/.pth/.bin/.ckpt/.joblib), executables and archives refused, trust_remote_code always OFF; free tokens but RAM/battery/heat real, honest RAM tiers (<16GB escalation can page/slow, 8GB = small always-on brain)",
+   "rule": "Local-AI safety (Dec 13 video): right-size the model (smallest that does the task); local != safe if exposed \u2014 bind 127.0.0.1 only, never 0.0.0.0/LAN, Ollama expose off, remote via HTTPS tunnel/proxy to localhost; model weights data-only .gguf/.safetensors (+ears .onnx) with pinned SHA-256, pickle-family (.pkl/.pt/.pth/.bin/.ckpt/.joblib), executables and archives refused, trust_remote_code always OFF; free tokens but RAM/battery/heat real, honest RAM tiers (<16GB escalation can page/slow, 8GB = small always-on brain)",
    "source": "User video Dec 13 2026; audit AnF #399, KevoRoom #29, OmniRoute loopback fix"
   },
   {
@@ -2097,6 +2345,6 @@
    "source": "User Dec 13 2026"
   }
  ],
- "updated": "2026-12-13",
+ "updated": "2026-12-15",
  "version": 1
 }

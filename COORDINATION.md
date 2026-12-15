@@ -466,6 +466,15 @@ Preserve the existing records and their dependencies. Only fully gated tasks are
   background/extraction, Rewards/BAT/crypto, Tor clone, farbling engine
   (no engine control), paid/fake VPN. Registry 74, audit clean.
 
+- AgenticSkills harvest (User Dec 14, 2026; study AGENTIC_SKILLS.md):
+  ADOPTED Unslop-adapted UI gate (CC BY credit, scripts excluded);
+  QUEUED gated Chrome DevTools MCP pinned/isolated partner proof,
+  ui-skills a11y/DESIGN.md/improve-ui cherry-pick, superpowers
+  debugging/verification cherry-pick; LEARNED Context7/find-skills
+  manual/treg concepts/OpenRouter reference (key decisions owed);
+  REJECTED OpenBrowser, 21st code pulls, treg adoption, go-agent,
+  superpowers wholesale, find-skills autonomy. Registry 86.
+
 ## In flight
 - (none)
 
