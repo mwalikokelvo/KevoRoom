@@ -54,3 +54,56 @@ class OptimizerTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class OptimizerRemainderTest(unittest.TestCase):
+    def setUp(self):
+        from kevoroom.core import Room
+        self.room = Room(":memory:")
+        self.owner = self.room.register_agent("Owner", "owner")
+        self.actor = self.room._agent(self.owner["agent_id"])
+        self.room.add_rule(self.actor, "model: new-model", "correction")
+
+    def test_overnight_proposals_only_redacted_deduped(self):
+        src = [{"name": "bot.md", "text":
+                "model: old\nprice: $5\ntoken: ghp_1234567890abcdef\n"
+                "contact: a@b.example\nprice: $5\n"}]
+        out = self.room.optimizer_run(
+            self.actor, src, canonical={"price": "$9"},
+            safe_keys=["model"], today="2026-12-15")
+        self.assertEqual(out["applied"], 0)
+        self.assertGreaterEqual(out["held"], 1)
+        props = self.room.optimizer_proposals(self.actor)["proposals"]
+        blob = str(props)
+        self.assertNotIn("ghp_1234567890abcdef", blob)
+        self.assertNotIn("a@b.example", blob)
+        again = self.room.optimizer_run(
+            self.actor, src, canonical={"price": "$9"},
+            safe_keys=["model"], today="2026-12-15")
+        self.assertEqual(again["proposals"], 0)  # fingerprint dedupe
+
+    def test_held_never_auto_decide_returns_patch(self):
+        self.room.optimizer_run(
+            self.actor, [{"name": "b.md", "text": "price: $5\n"}],
+            canonical={"price": "$9"}, today="2026-12-15")
+        held = self.room.optimizer_proposals(self.actor, "held")["proposals"]
+        self.assertEqual(len(held), 1)
+        out = self.room.optimizer_decide(self.actor, held[0]["id"], True)
+        self.assertEqual(out["status"], "approved")
+        self.assertFalse(out["applied"])
+        self.assertIn("+$9", out["patch"].replace("price: ", ""))
+        with self.assertRaises(ValueError):
+            self.room.optimizer_decide(self.actor, held[0]["id"], True)
+        audit = self.room.optimizer_audit(self.actor)["audit"]
+        self.assertTrue(any(a["action"] == "proposal_approved" for a in audit))
+
+    def test_canonical_corrections_threshold_and_tick(self):
+        from kevoroom.optimizer import canonical_from_corrections, should_run
+        from datetime import datetime
+        canon = canonical_from_corrections(
+            [{"key": "tone", "value": "short", "count": 3},
+             {"key": "rare", "value": "x", "count": 1}])
+        self.assertEqual(canon, {"tone": "short"})
+        self.assertFalse(should_run(None, datetime(2026, 12, 15, 1)))
+        self.assertTrue(should_run(None, datetime(2026, 12, 15, 3)))
+        ts = datetime(2026, 12, 15, 3).timestamp()
+        self.assertFalse(should_run(ts, datetime(2026, 12, 15, 4)))
