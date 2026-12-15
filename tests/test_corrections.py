@@ -103,3 +103,8 @@ class HardeningTest(unittest.TestCase):
         src = open("kevoroom/corrections.py").read()
         for banned in ("socket", "urllib", "requests", "open("):
             self.assertNotIn(banned, src)
+
+    def test_secret_label_outside_snippet_still_redacted(self):
+        msg = "api_key=supersecretvalue " + "x" * 60 + " too long"
+        pats = mine([chat(str(i), msg + str(i)) for i in range(3)])
+        self.assertNotIn("supersecretvalue", str(pats))
