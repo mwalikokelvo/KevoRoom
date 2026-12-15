@@ -84,12 +84,15 @@ from datetime import datetime
 
 _SECRET = [
     (re.compile(r"(?i)\b(bearer)\s+\S+"), r"\1 [redacted]"),
-    (re.compile(r"(?i)\b(api[_-]?key|token|secret|password|passwd)\s*[:=]\s*\S+"),
+    (re.compile(r"(?i)([\w-]*(?:api[_-]?key|token|secret|password|passwd|private[_-]?key|cookie|session|auth|credential)[\w-]*)\s*(?:[:=]|\bis\b)\s*\S+"),
      r"\1=[redacted]"),
+    (re.compile(r"(?i)https?://\S*(?:webhook|token|secret|key)\S*"), "[redacted-url]"),
+    (re.compile(r"\beyJ[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+"), "[redacted]"),
+    (re.compile(r"\bAKIA[0-9A-Z]{16}\b"), "[redacted]"),
     (re.compile(r"\b(ghp|gho|github_pat|sk|xox[baprs])[-_][A-Za-z0-9_\-]{8,}"),
      "[redacted]"),
     (re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+"), "[redacted-email]"),
-    (re.compile(r"\b[0-9a-f]{32,}\b"), "[redacted]"),
+    (re.compile(r"(?i)\b[0-9a-f]{32,}\b"), "[redacted]"),
 ]
 
 def redact(text):
@@ -123,16 +126,18 @@ def _audit(room, actor_id, action, proposal_id, detail):
 def canonical_from_corrections(corrections, min_count=3):
     """Corrections-mining patterns (3+ chats) -> canonical {key: value}.
     Accepts {key,value,count} dicts or 'key: value' rule strings."""
+    if corrections is not None and not isinstance(corrections, (list, tuple)):
+        raise ValueError("corrections must be a list")
     out = {}
     for c in corrections or []:
         if isinstance(c, dict):
             if int(c.get("count", min_count)) >= min_count and c.get("key"):
                 out[str(c["key"]).strip()] = str(c.get("value", "")).strip()
-        elif isinstance(c, str):
+        elif isinstance(c, str) and min_count <= 1:
             m = re.match(r"\s*([\w][\w -]{0,60}?)\s*[:=]\s*(.+)$", c)
             if m:
                 out[m.group(1).strip()] = m.group(2).strip()
-    return {k: v for k, v in out.items() if k and v}
+    return {k: v for k, v in out.items() if k and v and "\n" not in k+v and "\r" not in k+v}
 
 def canonical_from_registry(room, actor):
     """Canonical values from correction rules in the registry store."""
@@ -153,22 +158,27 @@ def overnight_run(room, actor, sources, canonical=None, safe_keys=(),
         raise ValueError("sources must be a non-empty list")
     if len(sources) > 100:
         raise ValueError("too many sources (max 100)")
-    canon = dict(canonical_from_registry(room, actor))
-    canon.update(canonical_from_corrections(corrections))
+    canon = dict(canonical_from_corrections(corrections))
+    canon.update(canonical_from_registry(room, actor))  # owner rule wins
     if canonical:
         if not isinstance(canonical, dict):
             raise ValueError("canonical must be an object")
-        canon.update({str(k): str(v) for k, v in canonical.items()})
+        for k, v in canonical.items():
+            k, v = str(k).strip(), str(v).strip()
+            if not k or not v or "\n" in k + v or "\r" in k + v:
+                raise ValueError("canonical keys/values must be single-line, non-empty")
+            canon[k] = v
     today = today or datetime.now().strftime("%Y-%m-%d")
+    for src in sources:  # validate all before any insert (no partial run)
+        if not isinstance(src, dict) or not isinstance(src.get("text"), str):
+            raise ValueError("each source needs name and text")
+        if len(src["text"]) > 500_000:
+            raise ValueError("source too large")
     run_id = uuid.uuid4().hex[:16]
     created = held = ready = 0
     for src in sources:
-        if not isinstance(src, dict) or not isinstance(src.get("text"), str):
-            raise ValueError("each source needs name and text")
         name = str(src.get("name") or "source")[:200]
         text = src["text"]
-        if len(text) > 500_000:
-            raise ValueError(f"source {name} too large")
         for p in review(name, text, canonical=canon, safe_keys=safe_keys,
                         today=today):
             cls = classify(p["kind"])  # re-derived, never trusted
@@ -202,7 +212,7 @@ def overnight_run(room, actor, sources, canonical=None, safe_keys=(),
             "canonical_keys": sorted(canon)}
 
 def list_proposals(room, actor, status=None):
-    room._require_active(actor); _ensure(room)
+    room._require_owner(actor); _ensure(room)
     rows = room.db.execute(
         "SELECT * FROM optimizer_proposals ORDER BY created DESC, line")
     out = [dict(r) for r in rows
@@ -214,6 +224,8 @@ def decide_proposal(room, actor, proposal_id, approve=True):
     decision and returns the exact patch to apply in the source repo;
     KevoRoom never edits bot instruction files itself."""
     room._require_owner(actor); _ensure(room)
+    if not isinstance(approve, bool):
+        raise ValueError("approve must be a boolean")
     row = room.db.execute("SELECT * FROM optimizer_proposals WHERE id=?",
                           (proposal_id,)).fetchone()
     if not row:
@@ -230,7 +242,7 @@ def decide_proposal(room, actor, proposal_id, approve=True):
     room._audit(actor["id"], "optimizer_decide", f"{proposal_id}:{status}")
     return {"id": proposal_id, "status": status, "applied": False,
             "patch": row["diff"] if approve else "",
-            "note": "apply the patch in the source repo via branch + PR"}
+            "note": "apply in source repo via branch + PR; redacted lines are not exact"}
 
 def list_audit(room, actor, limit=100):
     room._require_owner(actor); _ensure(room)
