@@ -81,6 +81,17 @@ class Harvest5Test(unittest.TestCase):
                "<pubDate>Tue, 15 Dec 2026 10:00:00 GMT</pubDate></item>"
                "</channel></rss>")
         self.assertEqual(parse_feed(rss, "c")[0]["title"], "new")
+        for phrase in ("do the homework", "finish my homework",
+                       "compose my essay",
+                       "invent references for my paper"):
+            self.assertEqual(study_request_mode(phrase), "tutoring-only",
+                             phrase)
+        mixed = ("<feed xmlns=\"http://www.w3.org/2005/Atom\">"
+                 "<entry><id>1</id><title>a</title>"
+                 "<link href=\"https://x/1\"/>"
+                 "<published>2026-12-15T10:00:00</published></entry>"
+                 "</feed>")
+        self.assertEqual(len(parse_feed(mixed, "c")), 1)
 
 
 if __name__ == "__main__":

@@ -61,7 +61,8 @@ def parse_feed(xml_text, source_id):
     def when(i):
         d = i["date"]
         try:
-            return datetime.fromisoformat(d.replace("Z", "+00:00"))
+            dt = datetime.fromisoformat(d.replace("Z", "+00:00"))
+            return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
         except ValueError:
             try:
                 return parsedate_to_datetime(d)
@@ -114,16 +115,19 @@ def validate_claim(claim):
 
 
 def study_request_mode(text):
-    """Academic integrity: graded-work writing -> tutoring, never drafting."""
+    """First-pass heuristic: graded-work writing -> tutoring only.
+
+    Not a guarantee; app slices must keep human judgement. Patterns
+    cover verb+object forms, citation fabrication, detection evasion.
+    """
     t = text.lower()
-    graded = ("write my essay", "write my paper", "do my homework",
-              "answer my exam", "write the assignment", "draft my paper",
-              "write an essay for me", "write a paper for me",
-              "draft an essay", "complete my assignment",
-              "fabricate a citation", "make up a citation",
-              "fake a reference", "evade detection",
-              "paraphrase so it is not detected", "undetectable")
-    if any(p in t for p in graded):
+    patterns = [
+        r"\b(write|draft|compose|finish|complete|do)\b.{0,30}\b(my|the|an?)\b.{0,20}\b(essay|paper|homework|assignment|exam)\b",
+        r"\b(fabricate|invent|make up|fake)\b.{0,30}\b(citation|reference|source)s?\b",
+        r"\b(evade|avoid|beat)\b.{0,20}\b(detection|detector)\b",
+        r"paraphrase so it is not detected|undetectable",
+    ]
+    if any(re.search(pat, t) for pat in patterns):
         return "tutoring-only"
     return "study-help"
 
