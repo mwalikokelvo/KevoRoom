@@ -487,6 +487,15 @@ Preserve the existing records and their dependencies. Only fully gated tasks are
   bulk skill import, SendBlue/ngrok, CodeAct shell default, unbenchmarked
   Ollama swap. Registry 96.
 
+- Corrections-mining harvest (User Dec 15, 2026; OPENJARVIS.md addendum,
+  workspace openjarvis-study/REPORT.md): Jev/TypeSafe typed decision
+  model + flag-then-mine workflow studied; ours stronger on promotion/
+  privacy, weaker on counts/quotes mining. QUEUED gated: 1) local
+  corrections-mining loop, 3+ threshold, quotes private/local never
+  committed; 2) instruction compiler <1500 chars draft for user approval;
+  3) silent pre-answer checklist, no extra model call on 8 GB. REJECTED:
+  private history to Jev by default (consent+redaction only). Registry 100.
+
 ## In flight
 - (none)
 

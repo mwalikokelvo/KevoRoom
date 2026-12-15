@@ -2509,6 +2509,111 @@
    "reuse_candidates": [],
    "source": "OpenJarvis harvest Dec 15 2026 (KevoRoom OPENJARVIS.md; workspace openjarvis-study/REPORT.md)",
    "status": "rejected"
+  },
+  {
+   "allocation": [
+    "AnF",
+    "shared"
+   ],
+   "capability": "Corrections-mining loop: local classifier flags wrong chats, 3+ pattern threshold with counts and private quotes (Kevo/AnF second-brain)",
+   "date": "2026-12-15",
+   "evidence": "Video workflow cheap classifier flags too-verbose/wrong/made-user-repeat, expensive model reads only flagged, patterns 3+ with quotes/counts; ours memory+alignment synthesis+.learn gate stronger on promotion/privacy, weaker on systematic counts/quotes mining; Jev cloud history upload rejected",
+   "gate": {
+    "check": "Fixture histories flag verbose/wrong/repeat; patterns below 3 suppressed; quotes stored private/local only, never in repo/bundle test; no network egress",
+    "examples": [
+     "too verbose",
+     "got it wrong",
+     "made user repeat"
+    ],
+    "interview": {
+     "note": "User directed harvest Dec 15 2026; local-first, no cloud history upload, no Jev signup/key; interview at build",
+     "status": "clear"
+    },
+    "outcome": "Local mining surfaces correction patterns in 3+ chats with counts and evidence quotes, zero history leaves device",
+    "research": [
+     "OPENJARVIS.md corrections-mining addendum Dec 15 2026"
+    ]
+   },
+   "next_action": "Local classifier/instant heuristics first on second-brain inbox; expensive-model pass only on flagged, local or already-approved lane",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "AnFBooks/AnFSpanish correction mining later"
+   ],
+   "source": "Corrections-mining harvest Dec 15 2026 (KevoRoom OPENJARVIS.md addendum; workspace openjarvis-study/REPORT.md)",
+   "status": "queued"
+  },
+  {
+   "allocation": [
+    "shared",
+    "AnF"
+   ],
+   "capability": "Instruction compiler: under-1500-char draft from mined patterns, user approval before applying (shared)",
+   "date": "2026-12-15",
+   "evidence": "Latent-space custom instructions <1500 chars from mined patterns; promotion discipline ours: .learn gate evidence+PR+green CI+review, human-only AGENTS unchanged",
+   "gate": {
+    "check": "Draft length enforced; each line traces to pattern count; nothing applies without approval record; rejected drafts never re-proposed unchanged",
+    "examples": [
+     "<1500 char custom instructions"
+    ],
+    "interview": {
+     "note": "User directed harvest Dec 15 2026; local-first, no cloud history upload, no Jev signup/key; interview at build",
+     "status": "clear"
+    },
+    "outcome": "Mined patterns compile to a <1500-char instruction draft the user approves, edits or rejects before it applies anywhere",
+    "research": [
+     "OPENJARVIS.md corrections-mining addendum Dec 15 2026"
+    ]
+   },
+   "next_action": "Draft-only compiler feeding existing .learn promotion; no auto-apply",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "KevoRoom partner instruction drafts"
+   ],
+   "source": "Corrections-mining harvest Dec 15 2026 (KevoRoom OPENJARVIS.md addendum; workspace openjarvis-study/REPORT.md)",
+   "status": "queued"
+  },
+  {
+   "allocation": [
+    "AnF",
+    "shared"
+   ],
+   "capability": "Silent pre-answer checklist, no extra model call on 8GB (AnF)",
+   "date": "2026-12-15",
+   "evidence": "Silent pre-answer check in video workflow; extra model call unaffordable under 8.3GB generation paging, checklist form keeps the win at zero inference cost",
+   "gate": {
+    "check": "Checklist runs deterministic/instant; latency overhead measured near-zero; fixture verbose/repeat cases caught; device UNVERIFIED until laptop proof",
+    "examples": [
+     "silent pre-answer check"
+    ],
+    "interview": {
+     "note": "User directed harvest Dec 15 2026; local-first, no cloud history upload, no Jev signup/key; interview at build",
+     "status": "clear"
+    },
+    "outcome": "Before answering, a silent checklist (length, repeat-risk, known corrections) shapes the reply without another model call",
+    "research": [
+     "OPENJARVIS.md corrections-mining addendum Dec 15 2026"
+    ]
+   },
+   "next_action": "Checklist in AnF reply path first, fed by approved instruction draft",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "KevoRoom partner reply checklist"
+   ],
+   "source": "Corrections-mining harvest Dec 15 2026 (KevoRoom OPENJARVIS.md addendum; workspace openjarvis-study/REPORT.md)",
+   "status": "queued"
+  },
+  {
+   "allocation": [
+    "shared"
+   ],
+   "capability": "Sending private chat history to Jev/TypeSafe cloud by default",
+   "date": "2026-12-15",
+   "evidence": "Jev typed Choice/Score/Noul ~130ms $0.042/M input free output, key required, history sent to cloud API privacy cost, 32k state limit, no-fine-tune claim unverifiable locally; local classifier/heuristic route queued instead",
+   "next_action": "none by default; optional only with explicit user consent + redaction, scoped per export",
+   "owner": "kevo",
+   "reuse_candidates": [],
+   "source": "Corrections-mining harvest Dec 15 2026 (KevoRoom OPENJARVIS.md addendum; workspace openjarvis-study/REPORT.md)",
+   "status": "rejected"
   }
  ],
  "note": "Seeded from real studies/reports/queues in ~/workspace. Evidence cites PRs/reports; anything not device-proven is marked UNVERIFIED. Statuses: learned/queued/built/proven/failed/rejected.",
