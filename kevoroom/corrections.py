@@ -57,14 +57,14 @@ def flag_chats(chats):
         for msg in chat.get("messages") or []:
             if not isinstance(msg, dict) or msg.get("role") != "user":
                 continue
-            text = str(msg.get("text") or "")
+            text = redact(str(msg.get("text") or ""))  # redact before snippet cut
             for cat, pats in _COMPILED.items():
                 m = next((p.search(text) for p in pats if p.search(text)), None)
                 if m and cat not in cats:
                     cats.add(cat)
                     lo, hi = max(0, m.start()-40), m.end()+40
                     quotes.append({"category": cat,
-                                   "quote": redact(text[lo:hi])[:MAX_QUOTE]})
+                                   "quote": text[lo:hi][:MAX_QUOTE]})
         if cats:
             flagged.append({"chat_id": str(chat.get("id") or ""),
                             "categories": sorted(cats), "quotes": quotes})
