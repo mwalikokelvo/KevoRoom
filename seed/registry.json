@@ -2281,6 +2281,234 @@
    ],
    "source": "AgenticSkills harvest Dec 14-15 2026 (workspace agentic-skills-study/REPORT.md)",
    "status": "learned"
+  },
+  {
+   "allocation": [
+    "AnF"
+   ],
+   "capability": "Morning digest preset: sections, spoken, cache/history, good-morning trigger, local TTS only (AnF)",
+   "date": "2026-12-15",
+   "evidence": "OpenJarvis morning_digest scheduled spoken briefing email/calendar/health/news; cloud TTS default rejected, kokoro-style local only; AnF wake slice + briefing exist, preset/cache/history/trigger are the gap",
+   "gate": {
+    "check": "Fixture sections render+speak offline; cache hit on repeat; history lists past digests; zero cloud TTS calls; device UNVERIFIED until laptop proof",
+    "examples": [
+     "good-morning trigger",
+     "sectioned spoken briefing"
+    ],
+    "interview": {
+     "note": "User directed harvest Dec 15 2026; mechanisms only, original implementation, no install/spending/keys; interview at build",
+     "status": "clear"
+    },
+    "outcome": "One good-morning trigger speaks a cached sectioned digest (email/calendar/health/news) with history, fully local TTS",
+    "research": [
+     "OPENJARVIS.md mechanism study Dec 15 2026"
+    ]
+   },
+   "next_action": "Build preset on wake/briefing slice; local TTS only, sections user-toggleable at build interview",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "AnFSpanish morning 10 later"
+   ],
+   "source": "OpenJarvis harvest Dec 15 2026 (KevoRoom OPENJARVIS.md; workspace openjarvis-study/REPORT.md)",
+   "status": "queued"
+  },
+  {
+   "allocation": [
+    "AnF",
+    "shared"
+   ],
+   "capability": "Per-call cost/energy/latency dashboard, local-only, no leaderboard (AnF)",
+   "date": "2026-12-15",
+   "evidence": "OpenJarvis per-call tokens/latency/GPU energy + cloud-equivalent $ dashboard; Supabase leaderboard/giveaway rejected; AnF generation paging bottleneck needs this evidence",
+   "gate": {
+    "check": "Calls logged with tokens+latency; energy labelled estimate/not-measurable honestly; no network egress test; screenshot proof",
+    "examples": [
+     "Intelligence Per Watt framing",
+     "cloud-equivalent $ view"
+    ],
+    "interview": {
+     "note": "User directed harvest Dec 15 2026; mechanisms only, original implementation, no install/spending/keys; interview at build",
+     "status": "clear"
+    },
+    "outcome": "Every local call records tokens/latency/energy estimate locally; dashboard shows cost-equivalent and slow calls, nothing leaves device",
+    "research": [
+     "OPENJARVIS.md mechanism study Dec 15 2026"
+    ]
+   },
+   "next_action": "Instrument AnF call path first; local store only, no leaderboard, no telemetry upload",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "KevoRoom partner cost view"
+   ],
+   "source": "OpenJarvis harvest Dec 15 2026 (KevoRoom OPENJARVIS.md; workspace openjarvis-study/REPORT.md)",
+   "status": "queued"
+  },
+  {
+   "allocation": [
+    "AnF",
+    "KevoRoom",
+    "shared"
+   ],
+   "capability": "Doctor and data-boundary scan UI (AnF+KevoRoom)",
+   "date": "2026-12-15",
+   "evidence": "OpenJarvis jarvis doctor health + host/data-boundary scans, loopback default; AnF first-run gate checks readiness, ongoing doctor/boundary UI is the gap",
+   "gate": {
+    "check": "Scan flags non-loopback bind and vault-in-bundle fixtures; healthy state green; no fabricated checks; screenshot desktop+mobile",
+    "examples": [
+     "jarvis doctor",
+     "data-boundary scan"
+    ],
+    "interview": {
+     "note": "User directed harvest Dec 15 2026; mechanisms only, original implementation, no install/spending/keys; interview at build",
+     "status": "clear"
+    },
+    "outcome": "One doctor screen reports health, binds, data boundaries and fixes in plain words",
+    "research": [
+     "OPENJARVIS.md mechanism study Dec 15 2026"
+    ]
+   },
+   "next_action": "Shared scan core, AnF screen first, KevoRoom reuse",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "AnFBooks/AnFSpanish doctor later"
+   ],
+   "source": "OpenJarvis harvest Dec 15 2026 (KevoRoom OPENJARVIS.md; workspace openjarvis-study/REPORT.md)",
+   "status": "queued"
+  },
+  {
+   "allocation": [
+    "shared",
+    "AnF",
+    "KevoRoom"
+   ],
+   "capability": "Scheduler SQLite pause/resume/logs for monitors (shared)",
+   "date": "2026-12-15",
+   "evidence": "OpenJarvis SQLite once/interval/cron scheduler, 60s daemon poll, pause/resume/logs, optional not default-wired; KevoRoom automation recipes built, monitor-grade pause/resume/log history is the gap",
+   "gate": {
+    "check": "Once/interval/cron fixtures fire once; pause stops, resume continues; logs persist across restart; missed-run policy explicit",
+    "examples": [
+     "monitor_operative schedule",
+     "pause/resume/logs"
+    ],
+    "interview": {
+     "note": "User directed harvest Dec 15 2026; mechanisms only, original implementation, no install/spending/keys; interview at build",
+     "status": "clear"
+    },
+    "outcome": "Monitors run on persisted schedules with pause/resume and run logs, surviving restart",
+    "research": [
+     "OPENJARVIS.md mechanism study Dec 15 2026"
+    ]
+   },
+   "next_action": "Extend automation core; daemon opt-in, never default-wired silently",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "AnF wake/leave-by monitors"
+   ],
+   "source": "OpenJarvis harvest Dec 15 2026 (KevoRoom OPENJARVIS.md; workspace openjarvis-study/REPORT.md)",
+   "status": "queued"
+  },
+  {
+   "allocation": [
+    "AnF"
+   ],
+   "capability": "Hardware-tier init presets (AnF)",
+   "date": "2026-12-15",
+   "evidence": "OpenJarvis jarvis init hardware detect -> engine/model tiers, 2b starter/4b minimal/9b guide; AnF 8.3GB laptop 4B pinned residency + first-run gate exist, named tier presets are the gap",
+   "gate": {
+    "check": "Tier table fixtures for 8GB/integrated vs larger; preset applies engine+model+context together; measured latency recorded, UNVERIFIED until laptop proof",
+    "examples": [
+     "2b starter, 4b minimal, 9b guide tiers"
+    ],
+    "interview": {
+     "note": "User directed harvest Dec 15 2026; mechanisms only, original implementation, no install/spending/keys; interview at build",
+     "status": "clear"
+    },
+    "outcome": "Init detects hardware and offers named tiers with honest RAM/latency expectations; 8GB tier never promises 9b",
+    "research": [
+     "OPENJARVIS.md mechanism study Dec 15 2026"
+    ]
+   },
+   "next_action": "Preset table into first-run gate; no Ollama swap without queued same-model benchmark",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "AnFBooks offline brain tiers"
+   ],
+   "source": "OpenJarvis harvest Dec 15 2026 (KevoRoom OPENJARVIS.md; workspace openjarvis-study/REPORT.md)",
+   "status": "queued"
+  },
+  {
+   "allocation": [
+    "shared",
+    "AnF",
+    "KevoRoom"
+   ],
+   "capability": "Guardrails secret/PII scan pre/post, warn/redact/block (shared)",
+   "date": "2026-12-15",
+   "evidence": "OpenJarvis Guardrails secret/PII/file-policy scan warn/redact/block, default-deny shared/server; registry secret scanner exists, pre/post model+tool scan is the gap",
+   "gate": {
+    "check": "Fixture secrets/PII blocked or redacted pre/post; false-positive rate measured; block never silently sends; audit log local",
+    "examples": [
+     "warn/redact/block modes"
+    ],
+    "interview": {
+     "note": "User directed harvest Dec 15 2026; mechanisms only, original implementation, no install/spending/keys; interview at build",
+     "status": "clear"
+    },
+    "outcome": "Secrets/PII are caught before send and after generation with warn/redact/block policy per surface",
+    "research": [
+     "OPENJARVIS.md mechanism study Dec 15 2026"
+    ]
+   },
+   "next_action": "Shared scanner core; default-deny for shared/server surfaces",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "AnFBooks/AnFSpanish shared scan"
+   ],
+   "source": "OpenJarvis harvest Dec 15 2026 (KevoRoom OPENJARVIS.md; workspace openjarvis-study/REPORT.md)",
+   "status": "queued"
+  },
+  {
+   "allocation": [
+    "shared",
+    "AnF"
+   ],
+   "capability": "Trace energy/latency benchmarks into .learn promotion (shared)",
+   "date": "2026-12-15",
+   "evidence": "OpenJarvis trace/cost telemetry local by default; .learn promotion gate already exists in AnF, energy/latency fields in traces are the gap; PostHog rejected",
+   "gate": {
+    "check": "Trace schema test with new fields; promotion report shows benchmark delta; no external telemetry; old traces still readable",
+    "examples": [
+     "Intelligence Per Watt in traces"
+    ],
+    "interview": {
+     "note": "User directed harvest Dec 15 2026; mechanisms only, original implementation, no install/spending/keys; interview at build",
+     "status": "clear"
+    },
+    "outcome": "Traces carry latency/energy/token benchmarks so .learn promotion weighs cost, all local",
+    "research": [
+     "OPENJARVIS.md mechanism study Dec 15 2026"
+    ]
+   },
+   "next_action": "Add fields to trace writer + promotion report; local only",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "KevoRoom partner traces"
+   ],
+   "source": "OpenJarvis harvest Dec 15 2026 (KevoRoom OPENJARVIS.md; workspace openjarvis-study/REPORT.md)",
+   "status": "queued"
+  },
+  {
+   "allocation": [
+    "shared"
+   ],
+   "capability": "OpenJarvis curl|bash install, cloud TTS default, leaderboard/giveaway, PostHog, bulk skill import, SendBlue/ngrok channel, CodeAct shell default, Ollama replacing llama.cpp unbenchmarked",
+   "date": "2026-12-15",
+   "evidence": "irm|iex + curl|bash install risk; cloud TTS default vs local-first; Supabase leaderboard name/email; PostHog Enter/Y dark-ish consent 365d; Hermes/OpenClaw 13.7k bulk import supply-chain risk; SendBlue+ngrok third-party channel; CodeAct shell default unsafe; Python+Ollama+9b fits 8.3GB RAM no better, same-model Ollama test already queued",
+   "next_action": "none; mechanisms harvested gated, stack not adopted",
+   "owner": "kevo",
+   "reuse_candidates": [],
+   "source": "OpenJarvis harvest Dec 15 2026 (KevoRoom OPENJARVIS.md; workspace openjarvis-study/REPORT.md)",
+   "status": "rejected"
   }
  ],
  "note": "Seeded from real studies/reports/queues in ~/workspace. Evidence cites PRs/reports; anything not device-proven is marked UNVERIFIED. Statuses: learned/queued/built/proven/failed/rejected.",

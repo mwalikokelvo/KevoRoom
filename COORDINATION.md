@@ -475,6 +475,18 @@ Preserve the existing records and their dependencies. Only fully gated tasks are
   REJECTED OpenBrowser, 21st code pulls, treg adoption, go-agent,
   superpowers wholesale, find-skills autonomy. Registry 86.
 
+- OpenJarvis harvest (User Dec 15, 2026; study OPENJARVIS.md, workspace
+  openjarvis-study/REPORT.md; mechanisms only, no install/code copied):
+  Apache-2.0 local-agent stack duplicates much of AnF Kevo and its
+  Python+Ollama+9b presets fit 8.3 GB RAM no better. QUEUED gated:
+  1) morning digest preset local-TTS; 2) per-call cost/energy/latency
+  dashboard local-only; 3) doctor/data-boundary scan UI; 4) scheduler
+  SQLite pause/resume/logs; 5) hardware-tier init presets; 6) guardrails
+  secret/PII pre/post; 7) trace energy/latency into .learn. REJECTED:
+  curl|bash install, cloud TTS default, leaderboard/giveaway, PostHog,
+  bulk skill import, SendBlue/ngrok, CodeAct shell default, unbenchmarked
+  Ollama swap. Registry 96.
+
 ## In flight
 - (none)
 
