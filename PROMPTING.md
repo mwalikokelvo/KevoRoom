@@ -87,3 +87,21 @@ UNVERIFIED where unproven.
   research-first before read-aloud changes.
 - AnFSpanish: lesson taste examples from credible sources; interview
   User on dialect/level before content rounds.
+
+## Prompt compiler (Master Prompt video, Dec 15 2026)
+Structure mined, claims UNVERIFIED: 4D deconstruct / diagnose /
+develop / deliver; auto complexity (simple -> BASIC, complex or
+professional -> DETAIL, override either way); platform adapters
+for ChatGPT (markdown), Claude (XML tags), Gemini and other
+(plain sections); DETAIL asks clarifying questions for missing
+outcome / pass-fail check / research / example and delivers
+nothing until answered (interview first); BASIC fills plain
+defaults labelled as assumptions. Delivered spec is concise
+(<=1500 chars), outcome + validation scenario + research +
+example, pressure/massive input rejected by the same validator.
+Memory note: do not save optimization sessions to memory —
+`compile_prompt` returns `save_to_memory: false` and stores
+nothing. Tool: `compile_prompt` in `kevoroom/prompting.py`,
+exposed via dispatch. Validation scenarios are distinct from
+context (10x AI-native prompting video, same day): the check
+field names scenarios to prove, not implementation steps.
