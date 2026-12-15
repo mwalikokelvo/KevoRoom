@@ -44,9 +44,10 @@ def classify_action(title):
             if re.search(rf"\b({words})\b", title, re.I)]
     if not hits:
         return "read"
-    # "read the email" / "check the order": noun, not an action, unless
-    # a real approval verb is also present.
-    if _READ_FIRST.search(title) and hits == ["send"]:
+    # "read the email": noun, not an action. A send verb anywhere
+    # ("read the draft and send it") still parks in confirm.
+    if _READ_FIRST.search(title) and hits == ["send"] and not re.search(
+            r"\b(send\w*|sent|text\w*|repl\w+|forward\w*)\b", title, re.I):
         return "read"
     return hits[0]
 
