@@ -1,0 +1,5 @@
+#!/bin/sh
+# Guard pilot: catastrophic rules block, warn/shadow never block a commit.
+root=$(git rev-parse --show-toplevel) || exit 0
+if command -v python3 >/dev/null 2>&1; then py=python3; else py=python; fi
+exec "$py" "$root/guard/guard.py" --staged

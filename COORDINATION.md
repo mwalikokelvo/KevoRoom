@@ -537,3 +537,14 @@ Preserve the existing records and their dependencies. Only fully gated tasks are
 - Deployment host choice, seven-day soak start, off-machine backup
   location, webhook secret provisioning, live partner joins, anything
   installed on the user's laptop.
+
+## Guard pilot + rollout queue (Dec 15, 2026)
+- KevoRoom pilot: `guard/` 25-rule manifest, shadow-first, catastrophic-
+  only blocking (secrets/name/unsafe models/wildcard bind/scripted
+  release/direct main), deterministic whitespace autofix, reversible
+  `core.hooksPath` installer, CI mirror + PR metrics, 4-file CONTEXT
+  hierarchy. See GUARD.md. No release.
+- Rollout queue after pilot metrics prove out: 1) AnFSpanish,
+  2) AnFBooks (voice-pack/model rules first-class), 3) AnF split into
+  audit/dedup/prune/context/hooks/metrics PRs. Each shadow-first;
+  promotion to blocking needs clean metrics + user approval.
