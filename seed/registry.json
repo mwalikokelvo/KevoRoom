@@ -3200,6 +3200,218 @@
    ],
    "source": "Completeness audit Dec 15 2026 (TwinText remainder)",
    "status": "queued"
+  },
+  {
+   "allocation": [
+    "shared",
+    "KevoRoom",
+    "AnF",
+    "AnFBooks",
+    "AnFSpanish"
+   ],
+   "capability": "Workflow sweeps for repeatable landing and audit rounds (deterministic multi-agent orchestration, human merge gate kept)",
+   "date": "2026-12-15",
+   "evidence": "Queued Dec 15 2026 from capability-max audit; no sweep built or run yet, UNVERIFIED",
+   "gate": {
+    "check": "Dry run covers every open pull request in the named repo exactly once, reports green or red with links, flags name-rule and secret issues, and merges nothing by itself; merges still go one at a time, green, independently reviewed",
+    "examples": [
+     "Landing sweep: three open pull requests, one evidence row each, merge order proposed",
+     "Audit sweep: registry stranded, stale and duplicate rows in one table"
+    ],
+    "interview": {
+     "note": "Clear from user direction Dec 15 2026 to apply underused Kevo capabilities to the apps and queue, multitasking lanes simultaneous and none capped; no new interview claimed, pilot taste choices stay with the user at build time",
+     "status": "clear"
+    },
+    "outcome": "A repeatable sweep definition in code: fan out review, checks and harvest over a named set of pull requests or repos, collect one evidence table, and stop at the merge gate",
+    "research": [
+     "Registry harvest loop and landing rules in registry and coordination docs, read Dec 15 2026",
+     "Open pull request queue shape on Dec 15 2026: parallel lanes landing, building, studying and releasing at once"
+    ]
+   },
+   "next_action": "Write one landing sweep and one audit sweep spec; dry-run landing sweep on one repo and compare coverage and time against the manual round",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "registry harvest sweep",
+    "release-readiness sweep",
+    "study harvest sweep"
+   ],
+   "source": "Capability-max audit Dec 15 2026: underused Kevo capabilities applied to apps/queue (CAPABILITY_MAX.md)",
+   "status": "queued"
+  },
+  {
+   "allocation": [
+    "shared",
+    "KevoRoom",
+    "AnF",
+    "AnFBooks",
+    "AnFSpanish"
+   ],
+   "capability": "Visual-grounding UI proof in the review gate (locate, count and box screen elements on desktop and mobile screenshots)",
+   "date": "2026-12-15",
+   "evidence": "Queued Dec 15 2026 from capability-max audit; proof step not yet wired into reviews, UNVERIFIED",
+   "gate": {
+    "check": "Review fails when a screenshot is missing, the primary action cannot be located exactly once per screen, or counted elements disagree with the claimed layout; user real-device judgement still decides taste",
+    "examples": [
+     "One primary button located on the home screen, competing buttons counted",
+     "Mobile screenshot with no element boxed outside the viewport"
+    ],
+    "interview": {
+     "note": "Clear from user direction Dec 15 2026 to apply underused Kevo capabilities to the apps and queue, multitasking lanes simultaneous and none capped; no new interview claimed, pilot taste choices stay with the user at build time",
+     "status": "clear"
+    },
+    "outcome": "Every UI review carries grounded proof: desktop and mobile screenshots with the primary action, navigation and any overflow or overlap located and counted, not eyeballed",
+    "research": [
+     "UI quality gate Dec 13 2026: no UI done without desktop and mobile screenshot proof",
+     "Clear call-to-action audit already queued in the registry, Dec 15 2026"
+    ]
+   },
+   "next_action": "Add the visual-proof checklist to the review template and run it on the next UI pull request in any app",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "clear call-to-action audit",
+    "unslop UI checklist gate",
+    "screenshot proof for every UI round"
+   ],
+   "source": "Capability-max audit Dec 15 2026: underused Kevo capabilities applied to apps/queue (CAPABILITY_MAX.md)",
+   "status": "queued"
+  },
+  {
+   "allocation": [
+    "shared",
+    "AnF",
+    "KevoRoom"
+   ],
+   "capability": "Transcribe and spoken driving briefs (voice note in to gated task, short spoken queue brief out, hands-free)",
+   "date": "2026-12-15",
+   "evidence": "Queued Dec 15 2026 from capability-max audit; no brief recorded or heard yet, UNVERIFIED",
+   "gate": {
+    "check": "Transcript keeps names, numbers and negations intact on a test set; brief stays under two minutes spoken; nothing sends, merges, releases or spends on voice alone, confirm step required",
+    "examples": [
+     "Voice note becomes a queued task with outcome and check attached",
+     "Spoken brief names the one decision waiting and nothing else urgent"
+    ],
+    "interview": {
+     "note": "Clear from user direction Dec 15 2026 to apply underused Kevo capabilities to the apps and queue, multitasking lanes simultaneous and none capped; no new interview claimed, pilot taste choices stay with the user at build time",
+     "status": "clear"
+    },
+    "outcome": "The user speaks a note and gets a gated task in the room; the user asks while driving and hears a short brief: what landed, what waits on the user, one decision at most",
+    "research": [
+     "Hands-free driving mode and spoken morning digest already queued in the registry, Dec 15 2026",
+     "Transcribe-recordings and spoken-audio skills: chunked local transcription with checkpoints, voice-note limits by language"
+    ]
+   },
+   "next_action": "Draft the brief format from a real queue snapshot, then a parked-car listening test by the user before any driving use",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "hands-free driving mode",
+    "morning digest spoken preset",
+    "dictation filler cleanup"
+   ],
+   "source": "Capability-max audit Dec 15 2026: underused Kevo capabilities applied to apps/queue (CAPABILITY_MAX.md)",
+   "status": "queued"
+  },
+  {
+   "allocation": [
+    "KevoRoom",
+    "shared"
+   ],
+   "capability": "Hooks for event-driven CI and queue updates instead of polling (dedupe, rate-limit stop, no merge authority)",
+   "date": "2026-12-15",
+   "evidence": "Queued Dec 15 2026 from capability-max audit; no hook wired yet, UNVERIFIED",
+   "gate": {
+    "check": "Pilot shows event-to-lane latency and provider call count before and after; duplicate events change nothing twice; a rate-limit response stops that provider lane; hooks never merge, release or spend",
+    "examples": [
+     "Green CI event moves a pull request to review-ready within a minute",
+     "Same event delivered twice leaves one queue row, not two"
+    ],
+    "interview": {
+     "note": "Clear from user direction Dec 15 2026 to apply underused Kevo capabilities to the apps and queue, multitasking lanes simultaneous and none capped; no new interview claimed, pilot taste choices stay with the user at build time",
+     "status": "clear"
+    },
+    "outcome": "CI completion, pull request and queue events wake the right lane at once; polling remains only as a slow safety net with a stated interval",
+    "research": [
+     "Gate merge queue and scheduler entries already in the registry, Dec 15 2026",
+     "Hooks versus cron distinction: event-driven wake on arrival, clock-driven wake on schedule"
+    ]
+   },
+   "next_action": "Inventory current polling loops, then pilot one hook on CI completion and measure latency and call count against polling",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "gate merge queue",
+    "scheduler pause and resume",
+    "urgency states and timers"
+   ],
+   "source": "Capability-max audit Dec 15 2026: underused Kevo capabilities applied to apps/queue (CAPABILITY_MAX.md)",
+   "status": "queued"
+  },
+  {
+   "allocation": [
+    "KevoRoom",
+    "shared"
+   ],
+   "capability": "Artifact live queue dashboard (read-only first: registry, lanes, pull requests and waiting decisions in one durable page)",
+   "date": "2026-12-15",
+   "evidence": "Queued Dec 15 2026 from capability-max audit; no dashboard built yet, UNVERIFIED",
+   "gate": {
+    "check": "Every number traces to a named source with an updated-at time; stale data says so plainly; read-only version 1 changes nothing in any repo; no secrets or personal memory on the page",
+    "examples": [
+     "Phone glance answers what is running and what waits on the user",
+     "A stale source shows its age instead of a confident wrong number"
+    ],
+    "interview": {
+     "note": "Clear from user direction Dec 15 2026 to apply underused Kevo capabilities to the apps and queue, multitasking lanes simultaneous and none capped; no new interview claimed, pilot taste choices stay with the user at build time",
+     "status": "clear"
+    },
+    "outcome": "One durable dashboard the user revisits: lanes running, pull requests by state, registry counts, and decisions waiting on the user, each with a freshness time",
+    "research": [
+     "Ask bar, saved views and parallel lanes already built in KevoRoom, registry Dec 15 2026",
+     "Artifact route suits a page the user keeps and revisits, unlike a transient chat card"
+    ]
+   },
+   "next_action": "Spec the read-only version 1 data sources and stale-data label, then build the smallest page the user can open from the phone",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "ask bar and saved views",
+    "parallel task lanes",
+    "registry audit"
+   ],
+   "source": "Capability-max audit Dec 15 2026: underused Kevo capabilities applied to apps/queue (CAPABILITY_MAX.md)",
+   "status": "queued"
+  },
+  {
+   "allocation": [
+    "shared",
+    "AnF",
+    "KevoRoom"
+   ],
+   "capability": "Device-data grounding for names, contacts and calendar dates before drafting or scheduling (cached, minimal, never bundled)",
+   "date": "2026-12-15",
+   "evidence": "Queued Dec 15 2026 from capability-max audit; grounding step not yet in templates, UNVERIFIED",
+   "gate": {
+    "check": "Test tasks show the grounded source for each name and date; ambiguous matches ask the user; only fields the task needs are read; device data never enters any app install, repo or seed",
+    "examples": [
+     "A reminder uses the calendar event time, not a remembered guess",
+     "Two contacts with one name produce a question, not a silent pick"
+    ],
+    "interview": {
+     "note": "Clear from user direction Dec 15 2026 to apply underused Kevo capabilities to the apps and queue, multitasking lanes simultaneous and none capped; no new interview claimed, pilot taste choices stay with the user at build time",
+     "status": "clear"
+    },
+    "outcome": "Before a draft, reminder or schedule is proposed, names, contact details and dates are grounded in cached device contacts and calendar, with ambiguity shown instead of guessed",
+    "research": [
+     "Device-data skill: cached contacts and calendar search without contacting the device, Dec 15 2026",
+     "Voice calendar and email actions already queued in the registry with confirm-before-send"
+    ]
+   },
+   "next_action": "Add the grounding checklist to brief and drafting templates; test it on the next scheduling or drafting task and count corrections avoided",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "voice calendar and email actions",
+    "morning digest preset",
+    "wake and leave-by slice"
+   ],
+   "source": "Capability-max audit Dec 15 2026: underused Kevo capabilities applied to apps/queue (CAPABILITY_MAX.md)",
+   "status": "queued"
   }
  ],
  "note": "Seeded from real studies/reports/queues in ~/workspace. Evidence cites PRs/reports; anything not device-proven is marked UNVERIFIED. Statuses: learned/queued/built/proven/failed/rejected.",

@@ -25,7 +25,7 @@ anything previously found when a good use appears elsewhere.
 - `add_rule` / `list_rules` — corrections-as-rules: the user's correction
   saved once, applied everywhere.
 
-Seed: `seed/registry.json` in this repo (100 capabilities, 12 rules,
+Seed: `seed/registry.json` in this repo (126 capabilities, 12 rules,
 Dec 15 2026; human index in `~/workspace/capability-registry/`).
 Every `queued`/`built` entry carries a real Prompt Pyramid gate spec
 (outcome/check/research/interview/examples, reconstructed Dec 13 from
@@ -67,3 +67,8 @@ Three-tier AI harvest Dec 15, 2026: registry 110 -> 114 (4 queued gated:
 shared router, FreeLLMAPI BYO-key Tier A/B labels, AnFBooks + AnFSpanish
 assistant slices). User: bring up when ready and amazing materialized
 idea — trigger criteria in THREE_TIER_AI.md, not a build start.
+
+Capability-max harvest Dec 15, 2026: registry 120 -> 126 (6 queued
+gated: workflow sweeps, visual-grounding UI proof, transcribe/spoken
+driving briefs, hooks vs polling, artifact queue dashboard,
+device-data grounding). See CAPABILITY_MAX.md.
