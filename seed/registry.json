@@ -2256,15 +2256,29 @@
    ],
    "capability": "Craft Anything clean-room study loop concepts",
    "date": "2026-12-14",
-   "evidence": "storytold/craft-anything MIT/Apache-2.0, 52,807 stars/10,419 forks (inflated-looking), early alpha Rust, nightly releases; inspect-compare-refine loop + approval cards useful, cloning targets rejected",
-   "next_action": "Borrow check-against-original + approval-card concepts for own-app proof; never clone proprietary look/code, no install without vetting alpha",
+   "evidence": "Thin core kevoroom/corrections.py check_against_original: similarity+token-overlap proof harness, scores only, tests; no proprietary clone/install",
+   "next_action": "Use as proof step in UI rounds with screenshot proof; approval cards stay human",
    "owner": "kevo",
    "reuse_candidates": [
     "AnF competitor study",
     "AnFBooks competitor study"
    ],
    "source": "AgenticSkills harvest Dec 14-15 2026 (workspace agentic-skills-study/REPORT.md)",
-   "status": "learned"
+   "status": "built",
+   "gate": {
+    "outcome": "Own-app builds prove originality against studied originals before Done",
+    "check": "tests green; near-copy fixture too_close, original fixture pass; texts never stored/echoed",
+    "examples": [
+     "check-against-original proof"
+    ],
+    "research": [
+     "AgenticSkills harvest Dec 14-15 2026; completeness audit doc Dec 15"
+    ],
+    "interview": {
+     "note": "Clear: user directed harvest; mechanisms only, never clone proprietary look/code",
+     "status": "clear"
+    }
+   }
   },
   {
    "allocation": [
@@ -2444,7 +2458,7 @@
    ],
    "capability": "Guardrails secret/PII scan pre/post, warn/redact/block (shared)",
    "date": "2026-12-15",
-   "evidence": "OpenJarvis Guardrails secret/PII/file-policy scan warn/redact/block, default-deny shared/server; registry secret scanner exists, pre/post model+tool scan is the gap",
+   "evidence": "Thin core kevoroom/corrections.py scan_guardrails reusing optimizer redaction: block/warn/pass, kind+line findings never echo, tests; surface wiring UNVERIFIED",
    "gate": {
     "check": "Fixture secrets/PII blocked or redacted pre/post; false-positive rate measured; block never silently sends; audit log local",
     "examples": [
@@ -2459,13 +2473,13 @@
      "OPENJARVIS.md mechanism study Dec 15 2026"
     ]
    },
-   "next_action": "Shared scanner core; default-deny for shared/server surfaces",
+   "next_action": "Wire pre/post on shared/server surfaces default-deny; encoded-secret limits documented",
    "owner": "kevo",
    "reuse_candidates": [
     "AnFBooks/AnFSpanish shared scan"
    ],
    "source": "OpenJarvis harvest Dec 15 2026 (KevoRoom OPENJARVIS.md; workspace openjarvis-study/REPORT.md)",
-   "status": "queued"
+   "status": "built"
   },
   {
    "allocation": [
@@ -2517,7 +2531,7 @@
    ],
    "capability": "Corrections-mining loop: local classifier flags wrong chats, 3+ pattern threshold with counts and private quotes (Kevo/AnF second-brain)",
    "date": "2026-12-15",
-   "evidence": "Video workflow cheap classifier flags too-verbose/wrong/made-user-repeat, expensive model reads only flagged, patterns 3+ with quotes/counts; ours memory+alignment synthesis+.learn gate stronger on promotion/privacy, weaker on systematic counts/quotes mining; Jev cloud history upload rejected; built kevoroom/corrections.py + tests/test_corrections.py mock data, CORRECTIONS.md",
+   "evidence": "Thin core kevoroom/corrections.py mine_corrections: local heuristics, distinct-text counts, >=3 threshold, redacted patterns, tests; inbox wiring/live chats UNVERIFIED",
    "gate": {
     "check": "Fixture histories flag verbose/wrong/repeat; patterns below 3 suppressed; quotes stored private/local only, never in repo/bundle test; no network egress",
     "examples": [
@@ -2869,7 +2883,7 @@
    ],
    "capability": "Three-tier AI shared core router (local / BYO-key cloud / real Claude)",
    "date": "2026-12-15",
-   "evidence": "Local 4B pages 230-566s under real load Dec 13; 35B MoE smallest quant 21.27GB rejected Dec 15; user runs FreeLLMAPI+keys on laptop powering Claude/Mausbot as test bench Dec 15; design THREE_TIER_AI.md; UNVERIFIED until trigger criteria met",
+   "evidence": "Built in AnFBooks #140 + AnFSpanish #72 merged Dec 15 2026; AnF #431 open mergeable, checks running at audit; device/live-provider UNVERIFIED",
    "gate": {
     "check": "Offline/no-key fresh install passes core journeys; routing log names serving tier/provider honestly; confirm-before-send on every tier",
     "examples": [
@@ -2887,14 +2901,14 @@
      "FreeLLMAPI study Dec 15 2026 (workspace freellmapi-study/REPORT.md)"
     ]
    },
-   "next_action": "Wait for trigger criteria in THREE_TIER_AI.md; then propose first slice with evidence",
+   "next_action": "Land AnF #431 green one-at-a-time; device + live Tier A proof; never cross-tier failover fixture",
    "owner": "kevo",
    "reuse_candidates": [
     "AnF companion escalation",
     "KevoRoom tier/cost evidence"
    ],
    "source": "User direction Dec 15 2026; KevoRoom THREE_TIER_AI.md",
-   "status": "queued"
+   "status": "built"
   },
   {
    "allocation": [
@@ -2902,7 +2916,7 @@
    ],
    "capability": "FreeLLMAPI BYO-key cloud tier with Tier A/B privacy labels, never cross failover",
    "date": "2026-12-15",
-   "evidence": "FreeLLMAPI MIT, loopback Docker 127.0.0.1:3001, keys AES-256-GCM beside DB, personal-experimentation disclaimer; Tier A private-ok Groq/Cerebras/OpenRouter-opt-out, Tier B public-only Gemini/Mistral/NVIDIA train-or-eval terms (Dec 15 study); realistic few-key tokens tens of millions not billions",
+   "evidence": "Tier A/B labels + never-cross-failover shipped in AnFBooks #140, AnFSpanish #72; AnF #431 in flight; live provider terms/keys UNVERIFIED",
    "gate": {
     "check": "Exhaustion fixture: Tier A caps out -> degrade local/honest error, zero Tier B requests; label/chips match payload; fresh install has no keys and works local-only; loopback bind verified",
     "examples": [
@@ -2919,13 +2933,13 @@
      "BYOM endpoint honesty labels queued Dec 13 (extends to shared)"
     ]
    },
-   "next_action": "Prove Tier A chain on laptop test bench; re-verify provider terms at proposal",
+   "next_action": "Re-verify provider terms at live use; exhaustion fixture on device",
    "owner": "kevo",
    "reuse_candidates": [
     "All apps assistant slices"
    ],
    "source": "User Dec 15 2026 has FreeLLMAPI+keys on laptop; KevoRoom THREE_TIER_AI.md",
-   "status": "queued"
+   "status": "built"
   },
   {
    "allocation": [
@@ -2933,7 +2947,7 @@
    ],
    "capability": "AnFBooks assistant slice: ask about this book/passage (shared core)",
    "date": "2026-12-15",
-   "evidence": "Design THREE_TIER_AI.md; book text is private library so local/Tier A only, never Tier B; UNVERIFIED, gated behind three-tier trigger criteria",
+   "evidence": "AnFBooks #140 merged Dec 15 2026: ask about this book, local extractive default, Tier A opt-in; device UNVERIFIED",
    "gate": {
     "check": "Fixture book Q&A cited to passage; network log shows local/Tier A only; works offline local-only degraded honestly",
     "examples": [
@@ -2950,13 +2964,13 @@
      "THREE_TIER_AI.md Dec 15 2026"
     ]
    },
-   "next_action": "Candidate first slice when trigger criteria met; interview at build",
+   "next_action": "User device look; offline local-only proof",
    "owner": "kevo",
    "reuse_candidates": [
     "Second-brain cited answers"
    ],
    "source": "Three-tier design Dec 15 2026; KevoRoom THREE_TIER_AI.md",
-   "status": "queued"
+   "status": "built"
   },
   {
    "allocation": [
@@ -2964,7 +2978,7 @@
    ],
    "capability": "AnFSpanish assistant slice: explain sentence / correct writing (shared core)",
    "date": "2026-12-15",
-   "evidence": "Design THREE_TIER_AI.md; learner text private by default so local/Tier A only, never Tier B; UNVERIFIED, gated behind three-tier trigger criteria",
+   "evidence": "AnFSpanish #72 merged Dec 15 2026: explain sentence, local default, BYO-key by privacy tier; device UNVERIFIED",
    "gate": {
     "check": "Fixture explanations correct on graded sentences; network log local/Tier A only; offline local-only degraded honestly",
     "examples": [
@@ -2981,14 +2995,14 @@
      "THREE_TIER_AI.md Dec 15 2026"
     ]
    },
-   "next_action": "Slice after shared core proven in first app; interview at build",
+   "next_action": "User device look; offline local-only proof",
    "owner": "kevo",
    "reuse_candidates": [
     "Kato Lomb graded path",
     "Dictation feedback"
    ],
    "source": "Three-tier design Dec 15 2026; KevoRoom THREE_TIER_AI.md",
-   "status": "queued"
+   "status": "built"
   },
   {
    "allocation": [
@@ -2997,7 +3011,7 @@
    ],
    "capability": "Agent-review optimizer: stale instruction detector, exact diffs, safe auto-fix vs approval class, audit log",
    "date": "2026-12-15",
-   "evidence": "Thin core kevoroom/optimizer.py + tests; overnight scheduled run and UI UNVERIFIED",
+   "evidence": "KevoRoom #48 detector/safe-vs-approval + #49 overnight runner, held proposals UI, redacted audit merged Dec 15 2026; live overnight over real bot files UNVERIFIED",
    "gate": {
     "check": "tests/test_optimizer.py green in CI; pricing held, safe applied, audit entries present",
     "examples": [
@@ -3014,7 +3028,7 @@
      "corrections-mining queue"
     ]
    },
-   "next_action": "Scheduled overnight run over live bot files + held-proposals UI",
+   "next_action": "Live overnight run over real bot files + held-proposals UI device proof; audit redaction spot-check",
    "owner": "kevo",
    "reuse_candidates": [
     "AnF second-brain lint"
@@ -3067,6 +3081,21 @@
    "capability": "Clean-core strangler audit all apps (module map, duplication, sprawl, spec checks, slice order, least-code deletions)",
    "date": "2026-12-15",
    "evidence": "User Dec 15: keep in mind, tell when best position; full rewrite rejected, strangler slice-by-slice behind pass/fail; CLEAN_CORE_AUDIT.md",
+   "gate": {
+    "check": "Report approved by user before code moves; later slices green checks plus independent review plus same behaviour checks, net lines shrink; trigger criteria all hold first",
+    "examples": [
+     "Tier router duplicated across apps",
+     "toolbox and UI tokens as shared core"
+    ],
+    "interview": {
+     "note": "Clear: user Dec 15 keep in mind, tell when best position; no rewrite yet",
+     "status": "clear"
+    },
+    "outcome": "Read-only audit report per app: module map, duplication, sprawl hotspots, spec checks, strangler slice order, least-code deletions, shared-core candidates",
+    "research": [
+     "clean-core audit doc Dec 15 2026"
+    ]
+   },
    "next_action": "Gated: audit read-only only when ALL triggers hold (landing current, spec coverage, vision slices stable, device baseline, no release pending, queue stable); report+slice order for user approval before code moves; do not start rewrite yet",
    "owner": "kevo",
    "reuse_candidates": [
@@ -3075,22 +3104,102 @@
     "shared UI tokens"
    ],
    "source": "User direction Dec 15 2026",
-   "status": "queued",
+   "status": "queued"
+  },
+  {
+   "allocation": [
+    "KevoRoom",
+    "AnF",
+    "shared"
+   ],
+   "capability": "Explore gallery: private team mini-apps/templates, fork/live remix with lineage, prompt-as-spec, share scopes, data-class copy rules, pre-share secret/PII scan",
+   "date": "2026-12-15",
+   "evidence": "Thin core kevoroom/explore.py + tests/test_explore.py 10 tests; UI wiring/live team use UNVERIFIED",
    "gate": {
-    "outcome": "Read-only audit report per app: module map, duplication, sprawl hotspots, spec checks, strangler slice order, least-code deletions, shared-core candidates",
-    "check": "Report approved by user before code moves; later slices green checks plus independent review plus same behaviour checks, net lines shrink; trigger criteria all hold first",
-    "research": [
-     "clean-core audit doc Dec 15 2026"
+    "check": "tests green; private by default; owner toggle beats featuring, no downgrade resurrection; secret/PII blocks share+remix; saved data team+public/team class only, comments/uploads/docs never copy",
+    "examples": [
+     "Make your own tracker, add approval stage",
+     "Show on Explore off removes from gallery"
     ],
     "interview": {
-     "note": "Clear: user Dec 15 keep in mind, tell when best position; no rewrite yet",
+     "note": "Clear: user sent Claude Explore video Dec 15 2026, then asked mine deeper; private team only, no public tab",
      "status": "clear"
     },
-    "examples": [
-     "Tier router duplicated across apps",
-     "toolbox and UI tokens as shared core"
+    "outcome": "Team finds, forks and remixes mini-apps/templates safely with lineage, ranking and moderation",
+    "research": [
+     "Anthropic Help Center Explore article verified Dec 15 2026",
+     "EXPLORE.md deeper mining: fork/live, prompt-as-spec, ranking, onboarding, versioning, data-class, analytics privacy, moderation, lineage, starter prompts"
     ]
-   }
+   },
+   "next_action": "Wire gallery into KevoRoom UI/API + AnF mini-app launcher; screenshot proof; persist + link-token expiry",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "AnF mini-apps",
+    "marketplace catalogue",
+    "prompt/recipe library"
+   ],
+   "source": "Claude Explore video Dec 15 2026",
+   "status": "built"
+  },
+  {
+   "allocation": [
+    "AnFSpanish"
+   ],
+   "capability": "Graded A1/A2/B1 stories library with questions and glossary (TwinText pattern, original content)",
+   "date": "2026-12-15",
+   "evidence": "AnFSpanish #68 stories, #69 listen-all fix, #70 home loop/cards/analytics, #72 explain merged Dec 15 2026; 2021 novel text not bundled; device UNVERIFIED",
+   "gate": {
+    "outcome": "Learner reads/listens graded stories at level with questions, glossary, home loop",
+    "check": "verify-graded-stories + verify-home-loop green in CI; device UNVERIFIED until user look",
+    "examples": [
+     "A1 story with glossary",
+     "listen-all across level switch"
+    ],
+    "research": [
+     "TwinText/Viaje a Madrid examples Dec 15 2026; original content only"
+    ],
+    "interview": {
+     "note": "Clear: user chose graded stories first Dec 15 2026; novel text must not be bundled",
+     "status": "clear"
+    }
+   },
+   "next_action": "User device look + release on tap; remainder queued separately",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "AnFBooks graded shelf"
+   ],
+   "source": "TwinText study Dec 15 2026",
+   "status": "built"
+  },
+  {
+   "allocation": [
+    "AnFSpanish"
+   ],
+   "capability": "Stories remainder: per-story download/offline state, recommendations, games from own words",
+   "date": "2026-12-15",
+   "evidence": "Audit Dec 15 2026: #68-#70 shipped library/listen/home/cards/analytics; offline state, suggested-next and own-words games not evidenced in merged PRs",
+   "gate": {
+    "outcome": "Learner sees downloaded/offline state per story, gets level-fit suggestions, plays games built from own saved words",
+    "check": "Offline fixture: downloaded story opens with network off, state honest; suggestions level-fit; game words only from learner list; screenshot proof",
+    "examples": [
+     "downloaded badge + offline open",
+     "game from my words"
+    ],
+    "research": [
+     "AnFSpanish #68/#70 merged scope; completeness audit doc Dec 15"
+    ],
+    "interview": {
+     "note": "Clear: remainder of user-chosen graded-stories direction Dec 15 2026; interview at build",
+     "status": "clear"
+    }
+   },
+   "next_action": "Build offline state first, then suggestions, then own-words games",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "AnFBooks offline packs"
+   ],
+   "source": "Completeness audit Dec 15 2026 (TwinText remainder)",
+   "status": "queued"
   }
  ],
  "note": "Seeded from real studies/reports/queues in ~/workspace. Evidence cites PRs/reports; anything not device-proven is marked UNVERIFIED. Statuses: learned/queued/built/proven/failed/rejected.",
