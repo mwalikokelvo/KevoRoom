@@ -1580,10 +1580,10 @@ class Room:
     def pill_safety_check(self, actor):
         from .pill import safety_check
         with self.lock: return safety_check(self, actor)
-    def pill_confirm(self, actor, approve=True):
+    def pill_confirm(self, actor, approve=None):
         from .pill import confirm
         with self.lock: return confirm(self, actor, approve)
-    def pill_finish_lane(self, actor, lane_id, ok=True):
+    def pill_finish_lane(self, actor, lane_id, ok=None):
         from .pill import finish_lane
         with self.lock: return finish_lane(self, actor, lane_id, ok)
     def pill_stop_lane(self, actor, lane_id):
