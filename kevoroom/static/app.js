@@ -1345,7 +1345,7 @@ function optimizerCard(p) {
     if (!confirm("Approve this exact patch? It is not applied here; you apply it in the source repo.")) return;
     try {
       const out = await api("optimizer_decide", {proposal_id: p.id, approve: true});
-      setStatus("Approved. Patch ready to apply via branch + PR.");
+      setStatus("Approved. Patch: " + out.patch.replace(/\n/g, " "));
       await load();
     } catch (e) { setStatus(e.message); }
   });
