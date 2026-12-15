@@ -58,7 +58,8 @@ class ParseSpokenCommand(unittest.TestCase):
         self.assertEqual(got["reason"], "invalid_wake_time")
 
     def test_malformed_wake_never_sets_wrong_alarm(self):
-        for text in ("wake me at 7:5", "wake me at 100",
+        for text in ("wake me at 7:5", "wake me at 100", "wake me at 7.5",
+                     "wake me at 7 30", "wake me at 7amx",
                      "wake me at 7 and wake me at 25",
                      "wake me at 7 and wake me at 8"):
             got = parse_spoken_command(text)
