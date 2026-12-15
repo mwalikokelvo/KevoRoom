@@ -1,0 +1,66 @@
+import unittest
+
+from kevoroom.hands_free import parse_spoken_command, spoken_summary
+
+
+class ParseSpokenCommand(unittest.TestCase):
+    def test_vision_sentence_splits_task_and_wake(self):
+        got = parse_spoken_command(
+            "Kevo, tell Muse to build the next Spanish slice and wake me at 7")
+        self.assertEqual(got["kind"], "queue_task")
+        self.assertEqual(got["target"], "muse")
+        self.assertEqual(got["title"], "build the next Spanish slice")
+        # A spoken sentence is intake only until the gate is attached.
+        self.assertEqual(got["gate_status"], "proposed")
+        self.assertTrue(got["needs_gate"])
+        self.assertFalse(got["claimable"])
+        self.assertFalse(got["applied"])
+        self.assertEqual(got["local_actions"],
+                         [{"action": "set_wake", "hour": 7, "minute": 0,
+                           "owner": "anf_local"}])
+
+    def test_wake_only_stays_local(self):
+        got = parse_spoken_command("wake me at 6:30 am")
+        self.assertEqual(got["kind"], "local_action")
+        self.assertIsNone(got["room"])
+        self.assertEqual(got["local_actions"][0]["hour"], 6)
+        self.assertEqual(got["local_actions"][0]["minute"], 30)
+
+    def test_voice_approval_never_applies_itself(self):
+        got = parse_spoken_command("approve the Spanish release")
+        self.assertEqual(got["kind"], "decision_intent")
+        self.assertEqual(got["decision"], "approve")
+        self.assertTrue(got["requires_owner_confirmation"])
+        self.assertFalse(got["applied"])
+
+    def test_status_is_read_only(self):
+        got = parse_spoken_command("what's happening")
+        self.assertEqual(got["kind"], "status_query")
+        self.assertTrue(got["read_only"])
+
+    def test_secret_like_text_is_refused(self):
+        got = parse_spoken_command("tell Muse the api key is abc123")
+        self.assertEqual(got["kind"], "refused")
+        self.assertTrue(got["do_not_post"])
+
+    def test_unknown_lands_as_unclaimable_intake(self):
+        got = parse_spoken_command("the stories feel too easy at B1")
+        self.assertEqual(got["kind"], "intake_note")
+        self.assertFalse(got["claimable"])
+
+
+class SpokenSummary(unittest.TestCase):
+    def test_blocked_asks_for_one_word_decision(self):
+        line = spoken_summary({"title": "Spanish release",
+                               "status": "blocked",
+                               "reason": "waiting on your release tap"})
+        self.assertIn("approve or reject", line)
+
+    def test_done_names_evidence(self):
+        line = spoken_summary({"title": "Home loop", "status": "merged",
+                               "evidence": "PR 70, checks green"})
+        self.assertEqual(line, "Home loop: done, PR 70, checks green.")
+
+
+if __name__ == "__main__":
+    unittest.main()
