@@ -43,3 +43,23 @@ curl|bash / irm|iex install, cloud TTS default, leaderboard/giveaway,
 PostHog, bulk skill import, SendBlue/ngrok channel, CodeAct shell
 default, replacing llama.cpp with Ollama without benchmark (same-model
 test already queued).
+
+## Addendum: corrections-mining video (Dec 15, 2026)
+
+"There was never a Jarvis": Jev = TypeSafe decision model, typed
+Choice/Score/Noul probabilities, no prose, ~130 ms, $0.042/M input
+tokens free output, key required, history to cloud API (privacy cost),
+32k state limit, claimed no fine-tuning on customer data. Workflow:
+export history, cheap classifier flags wrong chats (too verbose / wrong
+/ made user repeat), expensive model reads only flagged, patterns in 3+
+chats with quotes/counts, latent-space instructions <1500 chars, silent
+pre-answer check. Ours (memory + nightly alignment synthesis + .learn
+gate evidence/PR/CI/review + second-brain compile/lint/provenance) is
+stronger on promotion/privacy, weaker on systematic counts/quotes mining.
+
+QUEUED gated: 1) corrections-mining loop local classifier/instant
+heuristics first, 3+ threshold counts+quotes, quotes private/local never
+bundled/committed; 2) instruction compiler <1500 chars draft for user
+approval; 3) silent pre-answer checklist, no extra model call on 8 GB.
+REJECTED: sending private history to Jev by default (optional only with
+explicit consent + redaction). Registry 96 -> 100.
