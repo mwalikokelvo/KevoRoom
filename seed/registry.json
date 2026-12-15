@@ -2517,7 +2517,7 @@
    ],
    "capability": "Corrections-mining loop: local classifier flags wrong chats, 3+ pattern threshold with counts and private quotes (Kevo/AnF second-brain)",
    "date": "2026-12-15",
-   "evidence": "Video workflow cheap classifier flags too-verbose/wrong/made-user-repeat, expensive model reads only flagged, patterns 3+ with quotes/counts; ours memory+alignment synthesis+.learn gate stronger on promotion/privacy, weaker on systematic counts/quotes mining; Jev cloud history upload rejected",
+   "evidence": "Video workflow cheap classifier flags too-verbose/wrong/made-user-repeat, expensive model reads only flagged, patterns 3+ with quotes/counts; ours memory+alignment synthesis+.learn gate stronger on promotion/privacy, weaker on systematic counts/quotes mining; Jev cloud history upload rejected; built kevoroom/corrections.py + tests/test_corrections.py mock data, CORRECTIONS.md",
    "gate": {
     "check": "Fixture histories flag verbose/wrong/repeat; patterns below 3 suppressed; quotes stored private/local only, never in repo/bundle test; no network egress",
     "examples": [
@@ -2534,13 +2534,13 @@
      "OPENJARVIS.md corrections-mining addendum Dec 15 2026"
     ]
    },
-   "next_action": "Local classifier/instant heuristics first on second-brain inbox; expensive-model pass only on flagged, local or already-approved lane",
+   "next_action": "Wire AnF reply path + on-device history source; live mining UNVERIFIED",
    "owner": "kevo",
    "reuse_candidates": [
     "AnFBooks/AnFSpanish correction mining later"
    ],
    "source": "Corrections-mining harvest Dec 15 2026 (KevoRoom OPENJARVIS.md addendum; workspace openjarvis-study/REPORT.md)",
-   "status": "queued"
+   "status": "built"
   },
   {
    "allocation": [
@@ -2549,7 +2549,7 @@
    ],
    "capability": "Instruction compiler: under-1500-char draft from mined patterns, user approval before applying (shared)",
    "date": "2026-12-15",
-   "evidence": "Latent-space custom instructions <1500 chars from mined patterns; promotion discipline ours: .learn gate evidence+PR+green CI+review, human-only AGENTS unchanged",
+   "evidence": "Latent-space custom instructions <1500 chars from mined patterns; promotion discipline ours: .learn gate evidence+PR+green CI+review, human-only AGENTS unchanged; built kevoroom/corrections.py + tests/test_corrections.py mock data, CORRECTIONS.md",
    "gate": {
     "check": "Draft length enforced; each line traces to pattern count; nothing applies without approval record; rejected drafts never re-proposed unchanged",
     "examples": [
@@ -2564,13 +2564,13 @@
      "OPENJARVIS.md corrections-mining addendum Dec 15 2026"
     ]
    },
-   "next_action": "Draft-only compiler feeding existing .learn promotion; no auto-apply",
+   "next_action": "Wire AnF reply path + on-device history source; live mining UNVERIFIED",
    "owner": "kevo",
    "reuse_candidates": [
     "KevoRoom partner instruction drafts"
    ],
    "source": "Corrections-mining harvest Dec 15 2026 (KevoRoom OPENJARVIS.md addendum; workspace openjarvis-study/REPORT.md)",
-   "status": "queued"
+   "status": "built"
   },
   {
    "allocation": [
@@ -2579,7 +2579,7 @@
    ],
    "capability": "Silent pre-answer checklist, no extra model call on 8GB (AnF)",
    "date": "2026-12-15",
-   "evidence": "Silent pre-answer check in video workflow; extra model call unaffordable under 8.3GB generation paging, checklist form keeps the win at zero inference cost",
+   "evidence": "Silent pre-answer check in video workflow; extra model call unaffordable under 8.3GB generation paging, checklist form keeps the win at zero inference cost; built kevoroom/corrections.py + tests/test_corrections.py mock data, CORRECTIONS.md",
    "gate": {
     "check": "Checklist runs deterministic/instant; latency overhead measured near-zero; fixture verbose/repeat cases caught; device UNVERIFIED until laptop proof",
     "examples": [
@@ -2594,13 +2594,13 @@
      "OPENJARVIS.md corrections-mining addendum Dec 15 2026"
     ]
    },
-   "next_action": "Checklist in AnF reply path first, fed by approved instruction draft",
+   "next_action": "Wire AnF reply path + on-device history source; live mining UNVERIFIED",
    "owner": "kevo",
    "reuse_candidates": [
     "KevoRoom partner reply checklist"
    ],
    "source": "Corrections-mining harvest Dec 15 2026 (KevoRoom OPENJARVIS.md addendum; workspace openjarvis-study/REPORT.md)",
-   "status": "queued"
+   "status": "built"
   },
   {
    "allocation": [
@@ -3067,6 +3067,21 @@
    "capability": "Clean-core strangler audit all apps (module map, duplication, sprawl, spec checks, slice order, least-code deletions)",
    "date": "2026-12-15",
    "evidence": "User Dec 15: keep in mind, tell when best position; full rewrite rejected, strangler slice-by-slice behind pass/fail; CLEAN_CORE_AUDIT.md",
+   "gate": {
+    "check": "Report approved by user before code moves; later slices green checks plus independent review plus same behaviour checks, net lines shrink; trigger criteria all hold first",
+    "examples": [
+     "Tier router duplicated across apps",
+     "toolbox and UI tokens as shared core"
+    ],
+    "interview": {
+     "note": "Clear: user Dec 15 keep in mind, tell when best position; no rewrite yet",
+     "status": "clear"
+    },
+    "outcome": "Read-only audit report per app: module map, duplication, sprawl hotspots, spec checks, strangler slice order, least-code deletions, shared-core candidates",
+    "research": [
+     "clean-core audit doc Dec 15 2026"
+    ]
+   },
    "next_action": "Gated: audit read-only only when ALL triggers hold (landing current, spec coverage, vision slices stable, device baseline, no release pending, queue stable); report+slice order for user approval before code moves; do not start rewrite yet",
    "owner": "kevo",
    "reuse_candidates": [
@@ -3075,22 +3090,7 @@
     "shared UI tokens"
    ],
    "source": "User direction Dec 15 2026",
-   "status": "queued",
-   "gate": {
-    "outcome": "Read-only audit report per app: module map, duplication, sprawl hotspots, spec checks, strangler slice order, least-code deletions, shared-core candidates",
-    "check": "Report approved by user before code moves; later slices green checks plus independent review plus same behaviour checks, net lines shrink; trigger criteria all hold first",
-    "research": [
-     "clean-core audit doc Dec 15 2026"
-    ],
-    "interview": {
-     "note": "Clear: user Dec 15 keep in mind, tell when best position; no rewrite yet",
-     "status": "clear"
-    },
-    "examples": [
-     "Tier router duplicated across apps",
-     "toolbox and UI tokens as shared core"
-    ]
-   }
+   "status": "queued"
   }
  ],
  "note": "Seeded from real studies/reports/queues in ~/workspace. Evidence cites PRs/reports; anything not device-proven is marked UNVERIFIED. Statuses: learned/queued/built/proven/failed/rejected.",
