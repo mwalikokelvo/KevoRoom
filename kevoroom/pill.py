@@ -23,10 +23,10 @@ LABELS = {"idle": "Talk or type", "listening": "Listening",
           "safety-check": "Checking for safety", "acting": "Acting",
           "confirm": "Needs your approval"}
 _ACTION_WORDS = (
-    ("send", r"send\w*|sent|text\w*|repl\w+|forward\w*|mail\w*|post\w*"),
+    ("send", r"send\w*|sent|text\w*|repl\w+|forward\w*|e?mail\w*|messag\w*|post\w*"),
     ("pay", r"pay\w*|paid|buy\w*|bought|order\w*|purchas\w*|checkout|"
-            r"transfer\w*|wire|donat\w*|subscrib\w*|book\w*"),
-    ("delete", r"delet\w*|remov\w*|eras\w*|wipe|trash|purge"),
+            r"transfer\w*|wir\w*|donat\w*|subscrib\w*|book\w*|checking out"),
+    ("delete", r"delet\w*|remov\w*|eras\w*|wip\w*|trash\w*|purg\w*"),
     ("release", r"releas\w*|publish\w*|merg\w*|deploy\w*|ship\w*|"
                 r"launch\w*|push\w*"),
     ("spend", r"spend\w*|spent"),
@@ -34,9 +34,10 @@ _ACTION_WORDS = (
 _READ_FIRST = re.compile(
     r"^(read|check|show|open|list|what|how|play|build|test)\b", re.I)
 _BARE_SECRET_RE = re.compile(
-    r"\b(pin|otp|one[- ]time code|verification code)\b[^0-9]{0,12}\d"
+    r"\b(pin|otp|code|one[- ]time code|verification code)\b[^0-9]{0,12}\d"
+    r"|\b(pin|otp|code)\d+\b|\b\d{4,8}\b[^.]{0,20}\b(pin|otp|code)\b"
     r"|\b(?:\d[ -]?){13,19}\b", re.I)
-_BACKGROUND_RE = re.compile(r"\b(build|compile|test|render|export)\b", re.I)
+_BACKGROUND_RE = re.compile(r"^(build|compile|test|render|export)\b", re.I)
 
 
 def classify_action(title):
@@ -44,10 +45,11 @@ def classify_action(title):
             if re.search(rf"\b({words})\b", title, re.I)]
     if not hits:
         return "read"
-    # "read the email": noun, not an action. A send verb anywhere
-    # ("read the draft and send it") still parks in confirm.
-    if _READ_FIRST.search(title) and hits == ["send"] and not re.search(
-            r"\b(send\w*|sent|text\w*|repl\w+|forward\w*)\b", title, re.I):
+    # Single read-first clause: approval word is a noun ("read the
+    # email", "check my payment", "build the release notes"). A second
+    # clause ("read the draft and send it") still parks in confirm.
+    if _READ_FIRST.search(title) and not re.search(
+            r"\b(and|then)\b", title, re.I):
         return "read"
     return hits[0]
 
