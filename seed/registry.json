@@ -2883,7 +2883,7 @@
    ],
    "capability": "Three-tier AI shared core router (local / BYO-key cloud / real Claude)",
    "date": "2026-12-15",
-   "evidence": "Built in AnFBooks #140 + AnFSpanish #72 merged Dec 15 2026; AnF #431 open mergeable, checks running at audit; device/live-provider UNVERIFIED",
+   "evidence": "Built in AnFBooks #140 + AnFSpanish #72 + AnF #431, all merged Dec 15 2026; device/live-provider UNVERIFIED",
    "gate": {
     "check": "Offline/no-key fresh install passes core journeys; routing log names serving tier/provider honestly; confirm-before-send on every tier",
     "examples": [
@@ -2901,7 +2901,7 @@
      "FreeLLMAPI study Dec 15 2026 (workspace freellmapi-study/REPORT.md)"
     ]
    },
-   "next_action": "Land AnF #431 green one-at-a-time; device + live Tier A proof; never cross-tier failover fixture",
+   "next_action": "Device + live Tier A proof; never cross-tier failover fixture",
    "owner": "kevo",
    "reuse_candidates": [
     "AnF companion escalation",
@@ -2916,7 +2916,7 @@
    ],
    "capability": "FreeLLMAPI BYO-key cloud tier with Tier A/B privacy labels, never cross failover",
    "date": "2026-12-15",
-   "evidence": "Tier A/B labels + never-cross-failover shipped in AnFBooks #140, AnFSpanish #72; AnF #431 in flight; live provider terms/keys UNVERIFIED",
+   "evidence": "Tier A/B labels + never-cross-failover shipped in AnFBooks #140, AnFSpanish #72, AnF #431 merged; live provider terms/keys UNVERIFIED",
    "gate": {
     "check": "Exhaustion fixture: Tier A caps out -> degrade local/honest error, zero Tier B requests; label/chips match payload; fresh install has no keys and works local-only; loopback bind verified",
     "examples": [
