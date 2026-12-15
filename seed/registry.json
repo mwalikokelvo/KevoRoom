@@ -3075,7 +3075,14 @@
     "shared UI tokens"
    ],
    "source": "User direction Dec 15 2026",
-   "status": "queued"
+   "status": "queued",
+   "gate": {
+    "outcome": "Read-only audit report per app: module map, duplication, sprawl hotspots, spec pass/fail checks, strangler slice order, least-code deletions, shared-core candidates",
+    "pass_fail": "Report approved by user before any code moves; each later slice green CI + independent review + same behaviour checks, net lines shrink",
+    "research": "CLEAN_CORE_AUDIT.md trigger criteria; module/churn/duplication evidence gathered at audit time",
+    "interview": "User Dec 15 2026: keep in mind, tell when best position; triggers all-must-hold in CLEAN_CORE_AUDIT.md",
+    "examples": "Tier router, toolbox, UI tokens duplicated across apps as shared-core candidates"
+   }
   }
  ],
  "note": "Seeded from real studies/reports/queues in ~/workspace. Evidence cites PRs/reports; anything not device-proven is marked UNVERIFIED. Statuses: learned/queued/built/proven/failed/rejected.",
