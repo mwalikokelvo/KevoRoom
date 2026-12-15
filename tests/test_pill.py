@@ -99,9 +99,14 @@ class PillStates(unittest.TestCase):
                       "ship it", "push to main", "spending the budget",
                       "deleting the file", "publishing the post"):
             self.assertNotEqual(classify_action(title), "read", title)
-        for title in ("read the draft and send it", "build the app and text her"):
-            self.assertEqual(classify_action(title), "send", title)
-        for title in ("read the email", "play music", "build the app"):
+        for title in ("read the draft and send it", "build the app and text her",
+                      "email her", "message her", "wiping the drive",
+                      "trashing the files", "wiring the money"):
+            self.assertNotEqual(classify_action(title), "read", title)
+        for title in ("read the email", "play music", "build the app",
+                      "check my payment", "show deleted files",
+                      "list releases", "build the release notes",
+                      "read the order confirmation"):
             self.assertEqual(classify_action(title), "read", title)
 
     def test_listen_while_acting_barge_in_and_consent_reset(self):
@@ -117,10 +122,17 @@ class PillStates(unittest.TestCase):
         self.assertFalse(p.snapshot()["consent"])
 
     def test_bare_secret_refused_not_stored(self):
-        p = PillBoard()
-        with self.assertRaises(ValueError):
-            p.submit("my pin is 1234")
-        self.assertEqual(p.snapshot()["lanes"], [])
+        for title in ("my pin is 1234", "code is 123456",
+                      "1234 is my pin", "pin1234"):
+            p = PillBoard()
+            with self.assertRaises(ValueError):
+                p.submit(title)
+            self.assertEqual(p.snapshot()["lanes"], [])
+
+    def test_background_only_leading_verb(self):
+        p = PillBoard(); p.submit("delete the test files"); p.safety_check()
+        snap = p.confirm(True)
+        self.assertEqual(snap["lanes"][0]["kind"], "foreground")
 
     def test_ui_wiring_present(self):
         html = (STATIC / "index.html").read_text(encoding="utf-8")
