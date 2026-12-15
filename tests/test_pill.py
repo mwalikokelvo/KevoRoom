@@ -99,6 +99,8 @@ class PillStates(unittest.TestCase):
                       "ship it", "push to main", "spending the budget",
                       "deleting the file", "publishing the post"):
             self.assertNotEqual(classify_action(title), "read", title)
+        for title in ("read the draft and send it", "build the app and text her"):
+            self.assertEqual(classify_action(title), "send", title)
         for title in ("read the email", "play music", "build the app"):
             self.assertEqual(classify_action(title), "read", title)
 
