@@ -3077,11 +3077,19 @@
    "source": "User direction Dec 15 2026",
    "status": "queued",
    "gate": {
-    "outcome": "Read-only audit report per app: module map, duplication, sprawl hotspots, spec pass/fail checks, strangler slice order, least-code deletions, shared-core candidates",
-    "pass_fail": "Report approved by user before any code moves; each later slice green CI + independent review + same behaviour checks, net lines shrink",
-    "research": "CLEAN_CORE_AUDIT.md trigger criteria; module/churn/duplication evidence gathered at audit time",
-    "interview": "User Dec 15 2026: keep in mind, tell when best position; triggers all-must-hold in CLEAN_CORE_AUDIT.md",
-    "examples": "Tier router, toolbox, UI tokens duplicated across apps as shared-core candidates"
+    "outcome": "Read-only audit report per app: module map, duplication, sprawl hotspots, spec checks, strangler slice order, least-code deletions, shared-core candidates",
+    "check": "Report approved by user before code moves; later slices green CI + independent review + same behaviour checks, net lines shrink; triggers in CLEAN_CORE_AUDIT.md all hold first",
+    "research": [
+     "CLEAN_CORE_AUDIT.md Dec 15 2026"
+    ],
+    "interview": {
+     "note": "Clear: user Dec 15 keep in mind, tell when best position; no rewrite yet",
+     "status": "clear"
+    },
+    "examples": [
+     "Tier router duplicated across apps",
+     "toolbox and UI tokens as shared core"
+    ]
    }
   }
  ],
