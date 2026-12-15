@@ -175,3 +175,17 @@ existing gates):
 Verdict: registry stays 108. Slices 1, 5, 6, 7 acceptance criteria
 sharpened above; slice order unchanged. Rejected still: cloud desktop
 stream, paid listening quota, checkout/send without explicit confirm.
+
+## Multitask addendum (video, Dec 15, 2026)
+
+Parallel lanes in one session: music playing, app building in the
+background, email, photo and game in the foreground. Pill reads
+"Still building..." while the background build continues; each action
+shows a checking-for-safety state; "approve for me" is offered per
+action. Lessons vs slices: (1) visible parallel lanes with per-lane
+status, background never hidden behind foreground (sharpens slice 1
+pill + slice 3 driving); (2) safety-check indicator is a named state
+before acting, not a spinner (slice 6); (3) approve-for-me is a
+per-lane revocable grant and never covers send/pay/delete/release/
+spend (slice 7 confirm). Built thin core kevoroom/lanes.py + tests;
+UI wiring and live lanes UNVERIFIED.
