@@ -383,12 +383,26 @@ def _optimizer_overnight(room, owner, environ=None):
     src_dir = env.get("KEVOROOM_OPTIMIZER_SOURCES", "")
     if not src_dir:
         return {"ran": False, "reason": "not configured"}
-    from .optimizer import optimizer_tick
+    from .optimizer import _ensure, optimizer_tick, should_run
+    _ensure(room)
+    row = room.db.execute("SELECT MAX(started) FROM optimizer_runs").fetchone()
+    if not should_run(row[0] if row else None):
+        return {"ran": False, "reason": "not due"}
+    base = Path(src_dir).resolve()
     sources = []
-    for path in sorted(Path(src_dir).glob("*")):
-        if path.is_file() and path.suffix.lower() in (".md", ".txt"):
-            sources.append({"name": path.name,
-                            "text": path.read_text(errors="replace")[:500_000]})
+    for path in sorted(base.glob("*"))[:100]:
+        if path.is_symlink() or not path.is_file():
+            continue
+        if path.suffix.lower() not in (".md", ".txt"):
+            continue
+        if base not in path.resolve().parents:
+            continue
+        with path.open("rb") as fh:
+            raw = fh.read(500_001)
+        if len(raw) > 500_000:
+            continue
+        sources.append({"name": path.name,
+                        "text": raw.decode("utf-8", "replace")})
     if not sources:
         return {"ran": False, "reason": "no sources"}
     safe = [k.strip() for k in
