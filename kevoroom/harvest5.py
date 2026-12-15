@@ -7,6 +7,9 @@ lesson). Deterministic, local, no network in this module.
 """
 import re
 import xml.etree.ElementTree as ET
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
+from urllib.parse import urlparse
 
 # --- Follow list: safe feed parsing -------------------------------------
 # Security lessons: reject DTD/entities, cap size, https links only.
@@ -20,7 +23,10 @@ def parse_feed(xml_text, source_id):
         raise ValueError("feed too large")
     if "<!DOCTYPE" in xml_text or "<!ENTITY" in xml_text:
         raise ValueError("DTD/entities refused")
-    root = ET.fromstring(xml_text)
+    try:
+        root = ET.fromstring(xml_text)
+    except ET.ParseError as e:
+        raise ValueError(f"malformed feed: {e}") from e
     items = []
     for el in root.iter():
         tag = el.tag.rsplit("}", 1)[-1]
@@ -30,12 +36,15 @@ def parse_feed(xml_text, source_id):
         for child in el:
             ctag = child.tag.rsplit("}", 1)[-1]
             if ctag == "link":
-                fields["link"] = child.get("href") or (child.text or "")
+                rel = child.get("rel")
+                if rel in (None, "alternate"):
+                    fields["link"] = child.get("href") or (child.text or "")
             elif ctag in ("title", "id", "guid", "published", "updated", "pubDate"):
                 fields[ctag] = (child.text or "").strip()
         link = fields.get("link", "").strip()
-        if not link.startswith("https://"):
-            continue  # official https only; no proxy/scrape routes
+        u = urlparse(link)
+        if u.scheme != "https" or not u.hostname or u.username or u.password:
+            continue  # official https only; no credential-host tricks
         items.append({
             "source": source_id,
             "id": fields.get("id") or fields.get("guid") or link,
@@ -49,7 +58,16 @@ def parse_feed(xml_text, source_id):
         if it["id"] not in seen:
             seen.add(it["id"])
             out.append(it)
-    return sorted(out, key=lambda i: i["date"], reverse=True)
+    def when(i):
+        d = i["date"]
+        try:
+            return datetime.fromisoformat(d.replace("Z", "+00:00"))
+        except ValueError:
+            try:
+                return parsedate_to_datetime(d)
+            except (TypeError, ValueError):
+                return datetime.min.replace(tzinfo=timezone.utc)
+    return sorted(out, key=when, reverse=True)
 
 
 def opml_export(sources):
@@ -99,7 +117,12 @@ def study_request_mode(text):
     """Academic integrity: graded-work writing -> tutoring, never drafting."""
     t = text.lower()
     graded = ("write my essay", "write my paper", "do my homework",
-              "answer my exam", "write the assignment")
+              "answer my exam", "write the assignment", "draft my paper",
+              "write an essay for me", "write a paper for me",
+              "draft an essay", "complete my assignment",
+              "fabricate a citation", "make up a citation",
+              "fake a reference", "evade detection",
+              "paraphrase so it is not detected", "undetectable")
     if any(p in t for p in graded):
         return "tutoring-only"
     return "study-help"
@@ -121,8 +144,8 @@ def validate_lesson(lesson):
         for claim in s.get("claims", []):
             if not claim.get("citation"):
                 problems.append(f"scene {i}: claim without citation")
-        if "<script" in s.get("html", "").lower():
-            problems.append(f"scene {i}: raw script refused")
+        if s.get("html"):
+            problems.append(f"scene {i}: raw HTML refused (render structured scenes only)")
     cap = lesson.get("budget_cap")
     est = lesson.get("estimated_cost", 0)
     if cap is not None and est > cap:

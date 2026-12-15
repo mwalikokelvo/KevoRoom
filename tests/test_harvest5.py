@@ -61,5 +61,27 @@ class Harvest5Test(unittest.TestCase):
         self.assertEqual(len(probs), 3)
 
 
+    def test_review_fixes(self):
+        evil = ATOM.replace("https://www.youtube.com/watch?v=abc",
+                            "https://www.youtube.com@evil.example/x")
+        self.assertEqual(parse_feed(evil, "c"), [])
+        with self.assertRaises(ValueError):
+            parse_feed("<feed><unclosed>", "c")
+        self.assertEqual(study_request_mode("draft my paper"),
+                         "tutoring-only")
+        self.assertEqual(study_request_mode("fabricate a citation"),
+                         "tutoring-only")
+        bad = {"scenes": [{"kind": "explain",
+                           "html": "<img onerror=alert(1)>"}]}
+        self.assertTrue(validate_lesson(bad))
+        rss = ("<rss><channel>"
+               "<item><title>old</title><link>https://x/1</link>"
+               "<pubDate>Wed, 02 Dec 2026 10:00:00 GMT</pubDate></item>"
+               "<item><title>new</title><link>https://x/2</link>"
+               "<pubDate>Tue, 15 Dec 2026 10:00:00 GMT</pubDate></item>"
+               "</channel></rss>")
+        self.assertEqual(parse_feed(rss, "c")[0]["title"], "new")
+
+
 if __name__ == "__main__":
     unittest.main()

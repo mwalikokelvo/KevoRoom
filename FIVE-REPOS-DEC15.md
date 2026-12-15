@@ -30,8 +30,8 @@ daily restarts. Harvest legitimate only: local subscriptions without
 account, chronological Atom/RSS inbox, OPML import/export, delete-your-
 data. AnF: follow briefing, open officially with ads. AnFSpanish:
 teacher new-lesson inbox. AnFBooks: author/blog/podcast RSS.
-KevoRoom: optional notifications. Security: anchored hosts, SSRF guard,
-no arbitrary proxy fetch, entity refusal (built in core).
+KevoRoom: optional notifications. Security in core: https-only, credential-host refusal, entity refusal,
+size cap. Fetch-layer SSRF/anchored-host guard is queued with app slices.
 
 ## OpenMAIC — THU-MAIC/OpenMAIC — ideas only, gated
 47,489 stars, MIT now (AGPL before v0.3.0; LGPL package inside),
@@ -49,7 +49,8 @@ chapter study companion (own books only), KevoRoom classroom room
 v3.24.6, solo-maintained. Hooks/scripts, network citation resolvers,
 paid Claude pipeline ~$3-7/paper. Whole-paper drafting mode rejected
 for graded work. Harvest: checkpoints, claim-source ledger (built),
-citation existence checks, provenance passport, devil's-advocate review.
+citation existence checks (queued; core validates shape only, never
+trusts self-declared verified), provenance passport, devil's-advocate review.
 AnF Study Desk main; AnFBooks source cards; KevoRoom review room;
 AnFSpanish later. Integrity: tutoring allowed, writing graded work /
 fabricating citations / detection evasion refused in code mode.
