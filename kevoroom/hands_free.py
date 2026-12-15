@@ -26,9 +26,13 @@ from __future__ import annotations
 
 import re
 
-_SECRET_RE = re.compile(
-    r"(api[_ -]?key|access[_ -]?token|password|passwd|secret|private[_ -]?key"
-    r"|bearer\s+[A-Za-z0-9._-]{8,}|gh[pousr]_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9]{16,})",
+from .core import SECRET_RE as _ROOM_SECRET_RE
+
+# Broader spoken-label words on top of the room's shared scanner — one
+# scanner, never a weaker second copy.
+_LABEL_RE = re.compile(
+    r"\b(api[_ -]?key|access[_ -]?token|password|passwd|secret|token"
+    r"|private[_ -]?key)\b",
     re.IGNORECASE,
 )
 _WAKE_RE = re.compile(
@@ -39,7 +43,7 @@ _TELL_RE = re.compile(
     re.IGNORECASE,
 )
 _DECISION_RE = re.compile(
-    r"^(approve|reject|yes to|no to)\b\s*(?:the\s+)?(.+)$", re.IGNORECASE
+    r"^(approve|reject|yes to|no to)\b\s*(?:the\s+)?(.*)$", re.IGNORECASE
 )
 _STATUS_RE = re.compile(
     r"^(what'?s (?:happening|the status)|status|any (?:news|updates?|results?)"
@@ -54,10 +58,12 @@ def _clean(text: str) -> str:
     return text.rstrip(".!")
 
 
-def _wake_action(match: re.Match) -> dict:
+def _wake_action(match: re.Match) -> dict | None:
     hour = int(match.group(1))
     minute = int(match.group(2) or 0)
     meridiem = (match.group(3) or "").lower()
+    if minute > 59 or hour > 23 or (meridiem and not 1 <= hour <= 12):
+        return None
     if meridiem == "pm" and hour < 12:
         hour += 12
     if meridiem == "am" and hour == 12:
@@ -72,14 +78,19 @@ def parse_spoken_command(text: str) -> dict:
     cleaned = _clean(text)
     if not cleaned:
         return {"kind": "refused", "reason": "empty", "applied": False}
-    if _SECRET_RE.search(cleaned):
+    if _LABEL_RE.search(cleaned) or _ROOM_SECRET_RE.search(cleaned):
         return {"kind": "refused", "reason": "secret_like_text",
                 "do_not_post": True, "applied": False}
 
     local_actions = []
     wake = _WAKE_RE.search(cleaned)
     if wake:
-        local_actions.append(_wake_action(wake))
+        action = _wake_action(wake)
+        if action is None:
+            return {"kind": "refused", "reason": "invalid_wake_time",
+                    "clarify": "That wake time does not exist. Say it again?",
+                    "applied": False}
+        local_actions.append(action)
         cleaned = _WAKE_RE.sub("", cleaned)
         cleaned = re.sub(r"\s+and\s*$", "", cleaned.strip(" ,"))
         cleaned = cleaned.strip(" ,")
@@ -108,7 +119,8 @@ def parse_spoken_command(text: str) -> dict:
         return {
             "kind": "decision_intent",
             "decision": "approve" if verb in ("approve", "yes to") else "reject",
-            "subject": decision.group(2).strip(),
+            "subject": decision.group(2).strip() or None,
+            "needs_decision_binding": True,
             "requires_owner_confirmation": True,
             "applied": False,
             "local_actions": local_actions,
