@@ -21,3 +21,25 @@ Thin core: `kevoroom/optimizer.py` (`review`, `apply_safe`, `classify`),
 tests in `tests/test_optimizer.py`. Queued remainder: scheduled
 overnight run over live bot instruction files, KevoRoom UI for held
 proposals, canonical-values source from registry/corrections.
+
+## Remainder (built)
+
+- **Overnight runner** (`overnight_run` / `optimizer_tick`): read-only
+  sources, proposals only, nothing applied, fingerprint-deduped.
+  Scheduler wiring: set `KEVOROOM_OPTIMIZER_SOURCES` to a directory of
+  bot instruction `.md`/`.txt` files (read-only); optional
+  `KEVOROOM_OPTIMIZER_SAFE_KEYS=model,tone`. Runs once daily at/after
+  02:00 local via the existing scheduler. Unset = disabled.
+- **Canonical-values source**: correction rules from the registry store
+  (`key: value` rules) plus corrections-mining patterns with count >= 3,
+  merged under any explicit canonical map.
+- **Held-proposals UI/API**: `optimizer_proposals`, `optimizer_decide`,
+  `optimizer_audit`, `optimizer_run`. UI section lists held/ready
+  proposals with exact diffs; approving records the decision and
+  returns the patch to apply in the source repo via branch + PR.
+  KevoRoom never edits bot instruction files.
+- **Persisted redacted audit**: `optimizer_runs`, `optimizer_proposals`,
+  `optimizer_audit` tables; tokens, keys, emails and long hex are
+  redacted before persistence.
+- Approval class is never auto-applied, including after approval here:
+  application happens in the source repo under its own review gate.

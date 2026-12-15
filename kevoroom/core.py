@@ -1547,6 +1547,23 @@ class Room:
         from .registry import list_rules
         with self.lock: return list_rules(self, actor)
 
+    # -- agent-review optimizer remainder (see optimizer.py) --------------
+    def optimizer_run(self, actor, sources, canonical=None, safe_keys=None,
+                      today="", corrections=None):
+        from .optimizer import overnight_run
+        with self.lock:
+            return overnight_run(self, actor, sources, canonical,
+                                 safe_keys or (), today, corrections)
+    def optimizer_proposals(self, actor, status=None):
+        from .optimizer import list_proposals
+        with self.lock: return list_proposals(self, actor, status)
+    def optimizer_decide(self, actor, proposal_id, approve=True):
+        from .optimizer import decide_proposal
+        with self.lock: return decide_proposal(self, actor, proposal_id, approve)
+    def optimizer_audit(self, actor, limit=100):
+        from .optimizer import list_audit
+        with self.lock: return list_audit(self, actor, limit)
+
     # -- extension-point validators (interfaces only, no bloat) ----------------
     @staticmethod
     def validate_marketplace_manifest(m):

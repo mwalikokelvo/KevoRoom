@@ -53,7 +53,7 @@ function fill(id, items, empty, total) {
 }
 function clearDashboard() {
   generation += 1;
-  ["needs", "flight", "blocked", "done", "presence", "recipes", "catalogue", "moderation", "activity", "partner-table", "counts", "work-view", "routines", "notifications", "git-repos", "lanes", "board", "seats", "integrations", "gate", "assists"].forEach((id) => $(id).replaceChildren());
+  ["needs", "flight", "blocked", "done", "presence", "recipes", "catalogue", "moderation", "activity", "partner-table", "counts", "work-view", "routines", "notifications", "git-repos", "lanes", "board", "seats", "integrations", "gate", "assists", "optimizer"].forEach((id) => $(id).replaceChildren());
   $("summary").textContent = "Sign in to see what needs you.";
   $("live-state").textContent = "Live updates off until sign-in.";
   $("digest").textContent = "No digest loaded yet.";
@@ -253,7 +253,7 @@ async function askRoom(raw, announce = true, scroll = true) {
   const lower = q.toLowerCase();
   const jumps = {automation:"automation-h", catalogue:"catalogue-h",
                  marketplace:"catalogue-h", moderation:"moderation-h",
-                 public:"moderation-h", emergency:"stop-h", stop:"stop-h"};
+                 public:"moderation-h", optimizer:"optimizer-h", emergency:"stop-h", stop:"stop-h"};
   if (jumps[lower]) {
     activeView = "all"; askQuery = ""; activeAsk = "";
     renderViews(lastDashboard); applySearch(); scrollToId(jumps[lower]);
@@ -328,6 +328,7 @@ async function load(quiet = false) {
     }
     applySearch();
     await loadRecipes(gen);
+    await loadOptimizer(gen);
     await loadCatalogue(gen);
     if (!quiet) setStatus("Loaded " + new Date(d.generated_at * 1000).toLocaleTimeString() + ".");
     $("live-state").textContent = "Live \u00b7 updated " +
@@ -1299,7 +1300,7 @@ $("tb-check").addEventListener("click", async () => {
     work:["work-h","board-h","routines-h","notifications-h"],
     partners:["presence-h","seats-h","integrations-h","digest-h"],
     code:["lanes-h","gate-h"],
-    more:["teachback-h","automation-h","catalogue-h","moderation-h","stop-h"]};
+    more:["teachback-h","automation-h","catalogue-h","moderation-h","optimizer-h","stop-h"]};
   const owner={}; Object.entries(groups).forEach(([g,ids])=>ids.forEach(id=>owner[id]=g));
   function show(group){
     document.querySelectorAll("main section").forEach(s=>{
@@ -1322,3 +1323,39 @@ $("tb-check").addEventListener("click", async () => {
     window.scrollTo({top:sec.getBoundingClientRect().top+window.scrollY-190,behavior:"instant"});};
     jump(); requestAnimationFrame(jump);}
 })();
+
+async function loadOptimizer(gen) {
+  try {
+    const out = await api("optimizer_proposals");
+    if (gen !== generation) return;
+    const open = out.proposals.filter((p) => p.status === "held" || p.status === "ready_safe");
+    fill("optimizer", open.map(optimizerCard),
+         "No held proposals. Overnight review is clean.", open.length);
+  } catch (e) { /* optimizer optional until first run */ }
+}
+function optimizerCard(p) {
+  const c = el("article", "", "card");
+  c.append(el("h3", p.file + ":" + p.line + " \u2014 " +
+              (p.status === "held" ? "held for approval" : "safe, ready")));
+  c.append(el("p", p.reason, "meta"));
+  const pre = el("pre", p.diff); c.append(pre);
+  const row = el("div", "", "row");
+  const ok = el("button", "Approve patch"); ok.type = "button";
+  ok.addEventListener("click", async () => {
+    if (!confirm("Approve this exact patch? It is not applied here; you apply it in the source repo.")) return;
+    try {
+      const out = await api("optimizer_decide", {proposal_id: p.id, approve: true});
+      setStatus("Approved. Patch: " + out.patch.replace(/\n/g, " "));
+      await load();
+    } catch (e) { setStatus(e.message); }
+  });
+  const no = el("button", "Reject", "secondary"); no.type = "button";
+  no.addEventListener("click", async () => {
+    try {
+      await api("optimizer_decide", {proposal_id: p.id, approve: false});
+      setStatus("Proposal rejected."); await load();
+    } catch (e) { setStatus(e.message); }
+  });
+  row.append(ok, no); c.append(row);
+  return c;
+}

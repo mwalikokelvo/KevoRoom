@@ -57,6 +57,8 @@ TOOLS = ["whoami", "inbox", "post", "claim_task", "heartbeat_claim", "release_cl
          "runner_release_locks", "runner_start_run", "runner_run_heartbeat",
          "runner_finish_run", "registry_add", "registry_list", "registry_update",
          "harvest_check", "registry_audit", "add_rule", "list_rules",
+         "optimizer_run", "optimizer_proposals", "optimizer_decide",
+         "optimizer_audit",
          "attach_prompt_gate", "validate_prompt_gate",
          "teachback_start", "teachback_check"]
 
@@ -305,6 +307,16 @@ def _dispatch(room, token, method, args):
         "add_rule": lambda: room.add_rule(
             actor, args["rule"], args.get("source", "")),
         "list_rules": lambda: room.list_rules(actor),
+        "optimizer_run": lambda: room.optimizer_run(
+            actor, args.get("sources"), args.get("canonical"),
+            args.get("safe_keys"), args.get("today", ""),
+            args.get("corrections")),
+        "optimizer_proposals": lambda: room.optimizer_proposals(
+            actor, args.get("status")),
+        "optimizer_decide": lambda: room.optimizer_decide(
+            actor, args["proposal_id"], args.get("approve", True)),
+        "optimizer_audit": lambda: room.optimizer_audit(
+            actor, args.get("limit", 100)),
     }
     if method not in fn: raise ValueError(f"unknown method {method}")
     return fn[method]()
@@ -356,11 +368,47 @@ def start_scheduler(room, interval_seconds, stop_event=None):
                     owner = room._agent(row[0])
                     room.automation_tick(owner)
                     room.routines_tick(owner)
+                    _optimizer_overnight(room, owner)
             except Exception:
                 pass  # tick failures are audited inside automation; never kill server
     thread = threading.Thread(target=loop, daemon=True, name="kevoroom-scheduler")
     thread.start()
     return thread, stop_event
+
+def _optimizer_overnight(room, owner, environ=None):
+    """Overnight optimizer: read-only bot instruction files from
+    KEVOROOM_OPTIMIZER_SOURCES (a directory of .md/.txt), proposals
+    only. Unset = disabled. Never writes the sources."""
+    env = os.environ if environ is None else environ
+    src_dir = env.get("KEVOROOM_OPTIMIZER_SOURCES", "")
+    if not src_dir:
+        return {"ran": False, "reason": "not configured"}
+    from .optimizer import _ensure, optimizer_tick, should_run
+    _ensure(room)
+    row = room.db.execute("SELECT MAX(started) FROM optimizer_runs").fetchone()
+    if not should_run(row[0] if row else None):
+        return {"ran": False, "reason": "not due"}
+    base = Path(src_dir).resolve()
+    sources = []
+    for path in sorted(base.glob("*"))[:100]:
+        if path.is_symlink() or not path.is_file():
+            continue
+        if path.suffix.lower() not in (".md", ".txt"):
+            continue
+        if base not in path.resolve().parents:
+            continue
+        with path.open("rb") as fh:
+            raw = fh.read(500_001)
+        if len(raw) > 500_000:
+            continue
+        sources.append({"name": path.name,
+                        "text": raw.decode("utf-8", "replace")})
+    if not sources:
+        return {"ran": False, "reason": "no sources"}
+    safe = [k.strip() for k in
+            env.get("KEVOROOM_OPTIMIZER_SAFE_KEYS", "").split(",") if k.strip()]
+    with room.lock:
+        return optimizer_tick(room, owner, sources, safe_keys=safe)
 
 def make_handler(room, limiter=None):
     limiter = limiter or RateLimiter()
