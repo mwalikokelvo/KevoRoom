@@ -59,6 +59,9 @@ TOOLS = ["whoami", "inbox", "post", "claim_task", "heartbeat_claim", "release_cl
          "harvest_check", "registry_audit", "add_rule", "list_rules",
          "optimizer_run", "optimizer_proposals", "optimizer_decide",
          "optimizer_audit",
+         "pill_snapshot", "pill_listen", "pill_stop_listening", "pill_submit",
+         "pill_safety_check", "pill_confirm", "pill_finish_lane",
+         "pill_stop_lane", "pill_kill",
          "attach_prompt_gate", "validate_prompt_gate",
          "teachback_start", "teachback_check"]
 
@@ -317,6 +320,18 @@ def _dispatch(room, token, method, args):
             actor, args["proposal_id"], args.get("approve", True)),
         "optimizer_audit": lambda: room.optimizer_audit(
             actor, args.get("limit", 100)),
+        "pill_snapshot": lambda: room.pill_snapshot(actor),
+        "pill_listen": lambda: room.pill_listen(
+            actor, args.get("mode", "push_to_talk"), args.get("consent", False)),
+        "pill_stop_listening": lambda: room.pill_stop_listening(actor),
+        "pill_submit": lambda: room.pill_submit(
+            actor, args.get("title", ""), args.get("kind"), args.get("action")),
+        "pill_safety_check": lambda: room.pill_safety_check(actor),
+        "pill_confirm": lambda: room.pill_confirm(actor, args.get("approve", True)),
+        "pill_finish_lane": lambda: room.pill_finish_lane(
+            actor, args["lane_id"], args.get("ok", True)),
+        "pill_stop_lane": lambda: room.pill_stop_lane(actor, args["lane_id"]),
+        "pill_kill": lambda: room.pill_kill(actor),
     }
     if method not in fn: raise ValueError(f"unknown method {method}")
     return fn[method]()
