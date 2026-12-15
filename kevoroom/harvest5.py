@@ -65,7 +65,8 @@ def parse_feed(xml_text, source_id):
             return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
         except ValueError:
             try:
-                return parsedate_to_datetime(d)
+                dt = parsedate_to_datetime(d)
+                return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
             except (TypeError, ValueError):
                 return datetime.min.replace(tzinfo=timezone.utc)
     return sorted(out, key=when, reverse=True)

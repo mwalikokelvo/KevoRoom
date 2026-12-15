@@ -92,6 +92,13 @@ class Harvest5Test(unittest.TestCase):
                  "<published>2026-12-15T10:00:00</published></entry>"
                  "</feed>")
         self.assertEqual(len(parse_feed(mixed, "c")), 1)
+        rss2 = ("<rss><channel>"
+                "<item><title>naive</title><link>https://x/1</link>"
+                "<pubDate>Tue, 15 Dec 2026 10:00:00</pubDate></item>"
+                "<item><title>aware</title><link>https://x/2</link>"
+                "<pubDate>Wed, 02 Dec 2026 10:00:00 GMT</pubDate></item>"
+                "</channel></rss>")
+        self.assertEqual(parse_feed(rss2, "c")[0]["title"], "naive")
 
 
 if __name__ == "__main__":
