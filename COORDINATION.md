@@ -227,7 +227,7 @@ Dec. 14, 2026 — rank is the claim order within this repo, subject to the share
 
 ### 4. Hands-free Kevo room API wiring (User vision, Dec. 15)
 - Outcome: `POST /api/hands_free` (owner credential only) accepts one spoken-command text, classifies it with `kevoroom/hands_free.py` (slice 1, landed with HANDS_FREE_KEVO.md), and routes it: build request → Proposed intake task (unclaimable until gate attached), decision intent → pending decision that records nothing without device owner confirmation, status query → spoken-summary lines from room state. Audit-logged.
-- Pass/fail: contract tests — ungated spoken task cannot be claimed; voice approve without owner confirmation changes no decision; secret-like text refused and never stored; status lines match room state.
+- Pass/fail: contract tests — ungated spoken task cannot be claimed; voice approve without owner confirmation changes no decision; a spoken subject binds to a pending decision only on an exact single match (unmatched/ambiguous records nothing, asks clarification); secret-like text refused and never stored, audit log excludes raw refused text and local actions (AnF classifies locally first, server re-runs as defense-in-depth); status lines match room state.
 - Research: HANDS_FREE_KEVO.md (allocation, security boundaries); WORK.md decisions/runs; ADAPTERS.md token rules.
 - Interview: Direction clear Dec. 15; chatty-vs-quiet read-back is a build-time taste call.
 - Real example/taste: "Kevo, tell Muse to build the next Spanish slice and wake me at 7" while driving.
