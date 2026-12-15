@@ -328,6 +328,26 @@
     <button id="stop" class="danger" type="button">Pause all agents</button>
   </section>
 </main>
+<div id="pill" data-state="idle" role="region" aria-label="Kevo listening pill">
+  <span id="pill-dot" aria-hidden="true"></span>
+  <div class="pill-main">
+    <p class="pill-line"><strong id="pill-label">Talk or type</strong>
+    <span id="pill-text" aria-live="polite">Talk or type</span></p>
+    <ul id="pill-lanes" aria-label="Parallel task lanes"></ul>
+    <div class="pill-row">
+      <button id="pill-talk" type="button" aria-pressed="false">Talk</button>
+      <label class="sr-only" for="pill-input">Type a command</label>
+      <input id="pill-input" type="text" autocomplete="off"
+             placeholder="Talk or type \u2014 try: build the app, then play music">
+      <button id="pill-go" type="button" class="secondary">Go</button>
+      <button id="pill-confirm" type="button" hidden>Confirm</button>
+      <button id="pill-reject" type="button" class="secondary" hidden>Reject</button>
+      <button id="pill-kill" type="button" class="pill-stop">Stop</button>
+    </div>
+    <p class="pill-note meta">Push-to-talk. Nothing recorded while idle.
+    Send/pay/delete/release/spend always wait for your confirm.</p>
+  </div>
+</div>
 <dialog id="drawer" aria-labelledby="drawer-title">
   <div class="drawer-head">
     <h2 id="drawer-title">Conversation</h2>
