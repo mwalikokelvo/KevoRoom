@@ -189,3 +189,16 @@ before acting, not a spinner (slice 6); (3) approve-for-me is a
 per-lane revocable grant and never covers send/pay/delete/release/
 spend (slice 7 confirm). Built thin core kevoroom/lanes.py + tests;
 UI wiring and live lanes UNVERIFIED.
+
+## Slice 1 + lanes UI wiring (Dec 15, 2026)
+
+Built in KevoRoom: `kevoroom/pill.py` state machine
+(idle/listening/safety-check/acting/confirm) over `lanes.py`, owner-only
+room actions `pill_snapshot/listen/stop_listening/submit/safety_check/
+confirm/finish_lane/stop_lane/kill`, fixed pill UI with talk-or-type in
+one surface, per-lane status with Done/Stop, confirm/reject only in
+confirm state, Stop kill switch always visible. Push-to-talk default;
+always-listen needs explicit consent; nothing recorded in idle;
+approval class parks in confirm; barge-in stops foreground, background
+keeps running. Browser mic uses SpeechRecognition where available with
+typed fallback; real-device mic + AnF pill reuse UNVERIFIED.

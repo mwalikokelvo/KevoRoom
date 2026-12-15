@@ -330,3 +330,37 @@ input[type="checkbox"]{accent-color:var(--green)}
 .topbar :focus-visible,.hero :focus-visible{outline-color:#f2b705}
 body.contrast .timeline-item::before{border-left-color:#fff}
 body.contrast .graph-edge{stroke:#ffff00}
+
+/* Listening pill + parallel lanes (Skydive slice 1) */
+#pill{position:fixed;left:50%;transform:translateX(-50%);bottom:1rem;z-index:40;
+  width:min(46rem,94vw);display:flex;gap:.8rem;align-items:flex-start;
+  background:var(--green,#0b3d2e);color:#f7f1e3;border:2px solid var(--gold,#b8860b);
+  border-radius:1.6rem;padding:.8rem 1rem;box-shadow:0 24px 60px rgba(0,0,0,.45)}
+#pill-dot{flex:0 0 auto;width:1.1rem;height:1.1rem;border-radius:50%;margin-top:.35rem;
+  background:#9ca3af;border:2px solid #f7f1e3}
+#pill[data-state="idle"] #pill-dot{background:#9ca3af}
+#pill[data-state="listening"] #pill-dot{background:#fb7185;box-shadow:0 0 0 .45rem rgba(251,113,133,.35)}
+#pill[data-state="safety-check"] #pill-dot{background:#f2b705;box-shadow:0 0 0 .45rem rgba(242,183,5,.3)}
+#pill[data-state="acting"] #pill-dot{background:#5eead4;box-shadow:0 0 0 .45rem rgba(94,234,212,.3)}
+#pill[data-state="confirm"]{border-color:#fb7185}
+#pill[data-state="confirm"] #pill-dot{background:#fb7185}
+.pill-main{flex:1;min-width:0}
+.pill-line{margin:0;display:flex;flex-wrap:wrap;gap:.6rem;align-items:baseline}
+#pill-label{text-transform:uppercase;letter-spacing:.08em;font-size:.85em;color:#f2b705}
+#pill-lanes{list-style:none;margin:.45rem 0;padding:0;display:flex;flex-wrap:wrap;gap:.4rem}
+#pill-lanes li{border:1px solid rgba(247,241,227,.5);border-radius:999px;
+  padding:.15rem .6rem;font-size:.88em;display:flex;gap:.45rem;align-items:center}
+#pill-lanes button{min-height:2.75rem;padding:.05rem .5rem;border-radius:999px;font-size:.85em}
+.pill-row{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
+.pill-row input{flex:1;min-width:10rem;background:#fff;color:#10201a}
+.pill-row button{min-height:2.8rem}
+#pill .pill-stop{background:#fb7185;border-color:#fb7185;color:#2b050b}
+.pill-note{margin:.4rem 0 0;color:#e9e2cd}
+body.contrast #pill{background:#000;color:#fff;border-color:#ffff00}
+body.contrast #pill-label,body.contrast .pill-note{color:#ffff00}
+#pill button.secondary{background:rgba(247,241,227,.14);color:#f7f1e3;
+  border-color:rgba(247,241,227,.7)}
+body{padding-bottom:15rem}
+#pill{max-height:62vh;overflow:auto}
+@media (max-width:640px){#pill{bottom:.5rem;padding:.65rem .75rem;border-radius:1.2rem}
+  .pill-note{font-size:.85em}}

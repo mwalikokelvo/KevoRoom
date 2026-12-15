@@ -2635,7 +2635,7 @@
    ],
    "capability": "Listening pill/status with consent states and kill switch (AnF)",
    "date": "2026-12-15",
-   "evidence": "Skydive vision harvest Dec 15 2026: user vision voice-first control; Skydive Mac-only $100+/mo shared weekly quota, cloud desktop streaming, confirm-before-send/delete; AnF gap map in SKYDIVE.md",
+   "evidence": "Skydive vision harvest Dec 15 2026: user vision voice-first control; Skydive Mac-only $100+/mo shared weekly quota, cloud desktop streaming, confirm-before-send/delete; AnF gap map in SKYDIVE.md; KevoRoom pill UI built Dec 15 2026 (idle/listening/safety-check/acting/confirm, kill switch, screenshot proof); AnF reuse + device mic UNVERIFIED",
    "gate": {
     "check": "Screenshot proof desktop+mobile; stop halts capture instantly; no recording in idle proven by test; device UNVERIFIED until laptop proof",
     "examples": [
@@ -2650,7 +2650,7 @@
      "SKYDIVE.md Dec 15 2026"
     ]
    },
-   "next_action": "Pill in AnF companion first, reuse wake slice states",
+   "next_action": "Reuse KevoRoom pill states in AnF; laptop mic proof",
    "owner": "kevo",
    "reuse_candidates": [
     "KevoRoom status pill"
@@ -3044,7 +3044,7 @@
    ],
    "capability": "Parallel task lanes: visible foreground/background status, safety-check state, per-lane approve-for-me",
    "date": "2026-12-15",
-   "evidence": "Thin core kevoroom/lanes.py + tests/test_lanes.py; UI wiring/live lanes UNVERIFIED",
+   "evidence": "kevoroom/lanes.py + pill.py UI wiring (fixed pill, per-lane status, confirm, kill switch); tests test_lanes/test_pill; real-device UNVERIFIED",
    "gate": {
     "check": "tests green; background visible under foreground; approve-for-me never covers send/pay/delete/release/spend",
     "examples": [
@@ -3060,7 +3060,7 @@
      "SKYDIVE.md multitask addendum Dec 15 2026"
     ]
    },
-   "next_action": "Wire lanes snapshot into KevoRoom UI + AnF pill; screenshot proof",
+   "next_action": "User real-device look; reuse pill in AnF",
    "owner": "kevo",
    "reuse_candidates": [
     "listening pill",
@@ -3448,7 +3448,7 @@
   },
   {
    "date": "2026-12-13",
-   "rule": "Prompt Pyramid FOREVER gate (Dec 13 2026): everything passes through \u2014 outcome + pass/fail check, research-first evidence, interview when unclear, real examples/taste before building; massive prompts/ALL CAPS/think-hard pressure rejected as substitutes in Ask, task creation, PR checklist and registry harvest",
+   "rule": "Prompt Pyramid FOREVER gate (Dec 13 2026): everything passes through — outcome + pass/fail check, research-first evidence, interview when unclear, real examples/taste before building; massive prompts/ALL CAPS/think-hard pressure rejected as substitutes in Ask, task creation, PR checklist and registry harvest",
    "source": "User Dec 13 2026"
   },
   {
@@ -3467,7 +3467,7 @@
   },
   {
    "date": "2026-12-13",
-   "rule": "Local-AI safety (Dec 13 video): right-size the model (smallest that does the task); local != safe if exposed \u2014 bind 127.0.0.1 only, never 0.0.0.0/LAN, Ollama expose off, remote via HTTPS tunnel/proxy to localhost; model weights data-only .gguf/.safetensors (+ears .onnx) with pinned SHA-256, pickle-family (.pkl/.pt/.pth/.bin/.ckpt/.joblib), executables and archives refused, trust_remote_code always OFF; free tokens but RAM/battery/heat real, honest RAM tiers (<16GB escalation can page/slow, 8GB = small always-on brain)",
+   "rule": "Local-AI safety (Dec 13 video): right-size the model (smallest that does the task); local != safe if exposed — bind 127.0.0.1 only, never 0.0.0.0/LAN, Ollama expose off, remote via HTTPS tunnel/proxy to localhost; model weights data-only .gguf/.safetensors (+ears .onnx) with pinned SHA-256, pickle-family (.pkl/.pt/.pth/.bin/.ckpt/.joblib), executables and archives refused, trust_remote_code always OFF; free tokens but RAM/battery/heat real, honest RAM tiers (<16GB escalation can page/slow, 8GB = small always-on brain)",
    "source": "User video Dec 13 2026; audit AnF #399, KevoRoom #29, OmniRoute loopback fix"
   },
   {
