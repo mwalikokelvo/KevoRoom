@@ -2989,6 +2989,38 @@
    ],
    "source": "Three-tier design Dec 15 2026; KevoRoom THREE_TIER_AI.md",
    "status": "queued"
+  },
+  {
+   "allocation": [
+    "KevoRoom",
+    "shared"
+   ],
+   "capability": "Agent-review optimizer: stale instruction detector, exact diffs, safe auto-fix vs approval class, audit log",
+   "date": "2026-12-15",
+   "evidence": "Thin core kevoroom/optimizer.py + tests; overnight scheduled run and UI UNVERIFIED",
+   "gate": {
+    "check": "tests/test_optimizer.py green in CI; pricing held, safe applied, audit entries present",
+    "examples": [
+     "old pricing held for approval",
+     "duplicate line auto-removed"
+    ],
+    "interview": {
+     "note": "Clear from record: user sent optimization-agent video Dec 15 2026; safe auto-correct, pricing/permissions wait approval",
+     "status": "clear"
+    },
+    "outcome": "Overnight review finds stale agent instructions, exact diffs prepared, safe class auto-corrected, approval class held, audit logged",
+    "research": [
+     ".learn promotion gate",
+     "corrections-mining queue"
+    ]
+   },
+   "next_action": "Scheduled overnight run over live bot files + held-proposals UI",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "AnF second-brain lint"
+   ],
+   "source": "Optimization-agent video Dec 15 2026",
+   "status": "built"
   }
  ],
  "note": "Seeded from real studies/reports/queues in ~/workspace. Evidence cites PRs/reports; anything not device-proven is marked UNVERIFIED. Statuses: learned/queued/built/proven/failed/rejected.",
