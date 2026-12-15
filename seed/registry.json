@@ -3021,6 +3021,40 @@
    ],
    "source": "Optimization-agent video Dec 15 2026",
    "status": "built"
+  },
+  {
+   "allocation": [
+    "KevoRoom",
+    "AnF",
+    "shared"
+   ],
+   "capability": "Parallel task lanes: visible foreground/background status, safety-check state, per-lane approve-for-me",
+   "date": "2026-12-15",
+   "evidence": "Thin core kevoroom/lanes.py + tests/test_lanes.py; UI wiring/live lanes UNVERIFIED",
+   "gate": {
+    "check": "tests green; background visible under foreground; approve-for-me never covers send/pay/delete/release/spend",
+    "examples": [
+     "Still building while music plays",
+     "checking for safety before send"
+    ],
+    "interview": {
+     "note": "Clear: user multitasking rule Dec 15 2026, all lanes simultaneous, none capped",
+     "status": "clear"
+    },
+    "outcome": "All lanes run simultaneously with honest per-lane status; safety check named; approval class always waits owner",
+    "research": [
+     "SKYDIVE.md multitask addendum Dec 15 2026"
+    ]
+   },
+   "next_action": "Wire lanes snapshot into KevoRoom UI + AnF pill; screenshot proof",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "listening pill",
+    "driving mode",
+    "optimizer held proposals"
+   ],
+   "source": "Skydive multitask video Dec 15 2026",
+   "status": "built"
   }
  ],
  "note": "Seeded from real studies/reports/queues in ~/workspace. Evidence cites PRs/reports; anything not device-proven is marked UNVERIFIED. Statuses: learned/queued/built/proven/failed/rejected.",
