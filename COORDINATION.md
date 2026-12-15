@@ -225,6 +225,27 @@ Dec. 14, 2026 — rank is the claim order within this repo, subject to the share
 - Interview: No interview needed: Display-only first slice, no billing, model selection, execution or permissions changes.
 - Real example/taste: Same accent-hint brief in two synthetic walk-throughs; emphasis on evidence, not winner styling.
 
+### 4. Hands-free Kevo room API wiring (User vision, Dec. 15)
+- Outcome: `POST /api/hands_free` (owner credential only) accepts one spoken-command text, classifies it with `kevoroom/hands_free.py` (slice 1, landed with HANDS_FREE_KEVO.md), and routes it: build request → Proposed intake task (unclaimable until gate attached), decision intent → pending decision that records nothing without device owner confirmation, status query → spoken-summary lines from room state. Audit-logged.
+- Pass/fail: contract tests — ungated spoken task cannot be claimed; voice approve without owner confirmation changes no decision; a spoken subject binds to a pending decision only on an exact single match (unmatched/ambiguous records nothing, asks clarification); secret-like text refused and never stored, audit log excludes raw refused text and local actions (AnF classifies locally first, server re-runs as defense-in-depth); status lines match room state.
+- Research: HANDS_FREE_KEVO.md (allocation, security boundaries); WORK.md decisions/runs; ADAPTERS.md token rules.
+- Interview: Direction clear Dec. 15; chatty-vs-quiet read-back is a build-time taste call.
+- Real example/taste: "Kevo, tell Muse to build the next Spanish slice and wake me at 7" while driving.
+
+### 5. AnF hands-free wiring (after wake slice lands)
+- Outcome: AnF ears transcript splits locally — wake/alarm executes on-device at once, command text goes to the room API, confirmation/status spoken back; offline outbox with honest "saved, will send" reply.
+- Pass/fail: device proof under real load, no local-model call in hearing/routing path; room unreachable still sets wake and never claims delivery.
+- Research: HANDS_FREE_KEVO.md; DICTATION.md ears audit; AnF wake/leave-by slice (push blocked on user go-ahead — do not build on it until it lands or the user clears it).
+- Interview: Wake word vs single-tap while driving — ask at build time.
+- Real example/taste: User driving, hands on wheel, one sentence starts a build and sets tomorrow's wake.
+
+### 6. Hands-free loop proof with Muse check-in
+- Outcome: One real spoken task travels the whole loop — intake, gate attached, claim, build, evidence, spoken result — and one spoken decision is confirmed on the phone.
+- Pass/fail: Room records + PR evidence + user hears the result; anything unproven stays UNVERIFIED, no release/spending by voice alone.
+- Research: ADAPTERS.md check-in contract; GATE.md merge queue.
+- Interview: Pick the first real task with the user.
+- Real example/taste: Next Spanish slice requested from the road, result read aloud at the next stop.
+
 ### Capacity and review notes (Dec. 14)
 
 #37 removes the release as a queue blocker; the 0.1.67 release itself still needs laptop proof and the user's tap. Teach-back core is done in #31. Do not build another engine or mark any app slice shipped from that allocation note. Reuse the existing registry and queue; the ranked list below is for a small UI and review-support slice, not expanded hosting or automatic agent execution. No local dictation execution, deployment choice, or live joins from this queue.
