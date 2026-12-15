@@ -107,3 +107,19 @@ class OptimizerRemainderTest(unittest.TestCase):
         self.assertTrue(should_run(None, datetime(2026, 12, 15, 3)))
         ts = datetime(2026, 12, 15, 3).timestamp()
         self.assertFalse(should_run(ts, datetime(2026, 12, 15, 4)))
+
+class OptimizerReviewFixTest(unittest.TestCase):
+    def test_redaction_shapes(self):
+        from kevoroom.optimizer import redact
+        for line in ("access_token: abc123", "client_secret: xyz",
+                     "private_key: -----", "password is hunter2",
+                     "deadbeef" * 5, "DEADBEEF" * 5,
+                     "https://hooks.example/webhook/abc"):
+            out = redact(line)
+            for secret in ("abc123", "xyz", "hunter2", "deadbeef", "DEADBEEF"):
+                self.assertNotIn(secret, out, line)
+    def test_string_corrections_below_threshold_ignored(self):
+        from kevoroom.optimizer import canonical_from_corrections
+        self.assertEqual(canonical_from_corrections(["tone: short"]), {})
+        with self.assertRaises(ValueError):
+            canonical_from_corrections({"tone": "short"})
