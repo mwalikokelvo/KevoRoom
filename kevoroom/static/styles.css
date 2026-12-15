@@ -364,3 +364,10 @@ body{padding-bottom:15rem}
 #pill{max-height:62vh;overflow:auto}
 @media (max-width:640px){#pill{bottom:.5rem;padding:.65rem .75rem;border-radius:1.2rem}
   .pill-note{font-size:.85em}}
+
+#pill button{background:#f2b705;border-color:#f2b705;color:#2b1d02}
+#pill button.secondary{background:rgba(247,241,227,.14);color:#f7f1e3;
+  border-color:rgba(247,241,227,.7)}
+#pill .pill-stop{background:#fb7185;border-color:#fb7185;color:#2b050b}
+#pill :focus-visible{outline:3px solid #f2b705;outline-offset:2px}
+body.contrast #pill button{background:#ffff00;border-color:#ffff00;color:#000}
