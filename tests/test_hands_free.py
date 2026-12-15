@@ -46,7 +46,7 @@ class ParseSpokenCommand(unittest.TestCase):
     def test_room_scanner_shapes_are_refused(self):
         for text in ("tell Muse github_pat_abc123def456",
                      "my token is abc12345",
-                     "tell Muse AKIA1234567890ABCDEF",
+                     "tell Muse AKIA1234567890ABCDEF",  # guard:allow G01 fake fixture
                      "tell Muse eyJaaaaaaaaaa.bbbbbbbbbb.cccccccccc"):
             got = parse_spoken_command(text)
             self.assertEqual(got["kind"], "refused", text)

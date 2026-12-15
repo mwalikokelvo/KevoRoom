@@ -1,0 +1,11 @@
+#!/bin/sh
+# Guard pilot: never push directly to main; main moves by merged PR only.
+while read -r _local_ref _local_sha remote_ref _remote_sha; do
+  case "$remote_ref" in
+    refs/heads/main)
+      echo "guard G06 direct-main: push to a branch and open a PR" >&2
+      exit 1
+      ;;
+  esac
+done
+exit 0

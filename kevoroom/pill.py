@@ -1,0 +1,243 @@
+"""Listening pill + parallel lanes UI wiring (Skydive slice 1).
+
+State machine over lanes.LaneBoard: idle / listening / safety-check /
+acting / confirm, one surface for voice and typed fallback, kill
+switch always available. Push-to-talk is the default; always-listen
+needs explicit consent and is never the stored default. Nothing is
+recorded in idle (``recording`` is True only in listening), approval
+class actions (send/pay/delete/release/spend) park in confirm, and a
+barge-in submit stops the foreground lane while background lanes keep
+running. In-memory per room process; AnF owns real ears/voice, this
+is the room-side status surface. Owner only.
+"""
+
+from __future__ import annotations
+
+import re
+
+from .hands_free import parse_spoken_command
+from .lanes import APPROVAL_CLASS, LaneBoard
+
+STATES = ("idle", "listening", "safety-check", "acting", "confirm")
+LABELS = {"idle": "Talk or type", "listening": "Listening",
+          "safety-check": "Checking for safety", "acting": "Acting",
+          "confirm": "Needs your approval"}
+_ACTION_WORDS = (
+    ("send", r"send\w*|sent|text\w*|repl\w+|forward\w*|e?mail\w*|messag\w*|post\w*"),
+    ("pay", r"pay\w*|paid|buy\w*|bought|order\w*|purchas\w*|checkout|"
+            r"transfer\w*|wir\w*|donat\w*|subscrib\w*|book\w*|checking out"),
+    ("delete", r"delet\w*|remov\w*|eras\w*|wip\w*|trash\w*|purg\w*"),
+    ("release", r"releas\w*|publish\w*|merg\w*|deploy\w*|ship\w*|"
+                r"launch\w*|push\w*"),
+    ("spend", r"spend\w*|spent"),
+)
+_READ_FIRST = re.compile(
+    r"^(read|check|show|open|list|what|how|play|build|test)\b", re.I)
+_BARE_SECRET_RE = re.compile(
+    r"\b(pin|otp|code|one[- ]time code|verification code)\b[^0-9]{0,12}\d"
+    r"|\b(pin|otp|code)\d+\b|\b\d{4,8}\b[^.]{0,20}\b(pin|otp|code)\b"
+    r"|\b(?:\d[ -]?){13,19}\b", re.I)
+_BACKGROUND_RE = re.compile(r"^(build|compile|test|render|export)\b", re.I)
+
+
+def classify_action(title):
+    hits = [action for action, words in _ACTION_WORDS
+            if re.search(rf"\b({words})\b", title, re.I)]
+    if not hits:
+        return "read"
+    # Single read-first clause: approval word is a noun ("read the
+    # email", "check my payment", "build the release notes"). A second
+    # clause ("read the draft and send it") still parks in confirm.
+    if _READ_FIRST.search(title) and not re.search(
+            r"\b(and|then)\b", title, re.I):
+        return "read"
+    return hits[0]
+
+
+class PillBoard:
+    def __init__(self):
+        self.board = LaneBoard()
+        self.state = "idle"
+        self.mode = "push_to_talk"
+        self.consent = False
+        self._seq = 0
+        self._current = None
+
+    # -- listening ---------------------------------------------------
+    def listen(self, mode="push_to_talk", consent=False):
+        if mode not in ("push_to_talk", "always"):
+            raise ValueError(f"bad listening mode: {mode}")
+        if mode == "always" and consent is not True:
+            raise ValueError("always-listen needs explicit consent")
+        if self.state in ("safety-check", "confirm"):
+            raise ValueError(f"cannot listen while {self.state}")
+        self.mode, self.consent = mode, bool(consent)
+        self.state = "listening"
+        return self.snapshot()
+
+    def stop_listening(self):
+        self.mode, self.consent = "push_to_talk", False
+        if self.state == "listening":
+            self._sync()
+        return self.snapshot()
+
+    # -- command flow --------------------------------------------------
+    def submit(self, title, kind=None, action=None):
+        title = " ".join(str(title or "").split())
+        if not title:
+            raise ValueError("empty command")
+        parsed = parse_spoken_command(title)
+        if parsed["kind"] == "refused" or _BARE_SECRET_RE.search(title):
+            raise ValueError(
+                f"refused ({parsed.get('reason', 'secret_like_text')}); "
+                "nothing posted or stored")
+        if self.state in ("safety-check", "confirm"):
+            raise ValueError(f"finish the {self.state} step first, or stop")
+        # Validate before mutating: explicit action/kind may only upgrade
+        # into the approval class / background, never downgrade past it.
+        if kind is not None and kind not in ("foreground", "background"):
+            raise ValueError(f"bad lane kind: {kind}")
+        if action is not None and not isinstance(action, str):
+            raise ValueError("action must be a string")
+        classified = classify_action(title)
+        explicit = (action or "").strip().lower()
+        effective = classified if classified in APPROVAL_CLASS else (
+            explicit if explicit in APPROVAL_CLASS else classified)
+        derived_kind = ("background" if _BACKGROUND_RE.search(title)
+                        else "foreground")
+        kind = derived_kind if kind == "background" and \
+            derived_kind == "foreground" else (kind or derived_kind)
+        # Barge-in from lane state, not pill state: listening must not
+        # mask a running foreground lane.
+        for lane in self.board.snapshot()["lanes"]:
+            if lane["kind"] == "foreground" and lane["status"] == "running":
+                self.board.stop(lane["id"])
+        self.mode, self.consent = "push_to_talk", False
+        self._seq += 1
+        lane_id = f"lane-{self._seq}"
+        self.board.add(lane_id, title, kind, effective)
+        self.board.start(lane_id)  # queued -> checking_safety, never unchecked
+        self._current = lane_id
+        self.state = "safety-check"
+        return self.snapshot()
+
+    def safety_check(self):
+        if self.state != "safety-check" or not self._current:
+            raise ValueError("no safety check in progress")
+        lane = self._lane(self._current)
+        ok = lane["action"] not in APPROVAL_CLASS
+        self.board.safety_result(
+            self._current, ok,
+            "" if ok else f"{lane['action']} needs your approval")
+        self.state = "acting" if ok else "confirm"
+        return self.snapshot()
+
+    def confirm(self, approve=None):
+        if not isinstance(approve, bool):
+            raise ValueError("approve must be a boolean")
+        if self.state != "confirm" or not self._current:
+            raise ValueError("nothing waiting for confirmation")
+        if approve:
+            self.board.approve(self._current)
+        else:
+            self.board.stop(self._current)
+        self._current = None
+        self._sync()
+        return self.snapshot()
+
+    def finish_lane(self, lane_id, ok=None):
+        if not isinstance(ok, bool):
+            raise ValueError("ok must be a boolean")
+        self.board.finish(lane_id, ok)
+        self._sync()
+        return self.snapshot()
+
+    def stop_lane(self, lane_id):
+        self.board.stop(lane_id)
+        if lane_id == self._current:
+            self._current = None
+        self._sync()
+        return self.snapshot()
+
+    def kill(self):
+        """Kill switch: stop every live lane, back to idle, consent reset."""
+        stopped = []
+        for lane in self.board.snapshot()["lanes"]:
+            if lane["status"] not in ("done", "failed", "stopped"):
+                self.board.stop(lane["id"])
+                stopped.append(lane["id"])
+        self.state, self.mode, self.consent, self._current = (
+            "idle", "push_to_talk", False, None)
+        return {**self.snapshot(), "stopped": stopped}
+
+    # -- snapshot --------------------------------------------------------
+    def _lane(self, lane_id):
+        return next(l for l in self.board.snapshot()["lanes"]
+                    if l["id"] == lane_id)
+
+    def _sync(self):
+        lanes = self.board.snapshot()["lanes"]
+        if any(l["status"] == "waiting_approval" for l in lanes):
+            self.state = "confirm"
+        elif any(l["status"] == "checking_safety" for l in lanes):
+            self.state = "safety-check"
+        elif any(l["status"] == "running" for l in lanes):
+            self.state = "acting"
+        else:
+            self.state = "idle"
+            self.mode, self.consent = "push_to_talk", False
+
+    def snapshot(self):
+        snap = self.board.snapshot()
+        text = snap["pill"]
+        if self.state == "listening" and text == "Talk or type":
+            text = "Listening\u2026 talk or type"
+        return {"state": self.state, "label": LABELS[self.state],
+                "pill": text, "lanes": snap["lanes"],
+                "mode": self.mode, "consent": self.consent,
+                "recording": self.state == "listening",
+                "typed_fallback": True, "kill_switch": True}
+
+
+def _board(room, actor):
+    room._require_owner(actor)
+    board = getattr(room, "_pill_board", None)
+    if board is None:
+        board = room._pill_board = PillBoard()
+    return board
+
+
+def snapshot(room, actor):
+    return _board(room, actor).snapshot()
+
+
+def listen(room, actor, mode="push_to_talk", consent=False):
+    return _board(room, actor).listen(mode, consent)
+
+
+def stop_listening(room, actor):
+    return _board(room, actor).stop_listening()
+
+
+def submit(room, actor, title, kind=None, action=None):
+    return _board(room, actor).submit(title, kind, action)
+
+
+def safety_check(room, actor):
+    return _board(room, actor).safety_check()
+
+
+def confirm(room, actor, approve=None):
+    return _board(room, actor).confirm(approve)
+
+
+def finish_lane(room, actor, lane_id, ok=None):
+    return _board(room, actor).finish_lane(lane_id, ok)
+
+
+def stop_lane(room, actor, lane_id):
+    return _board(room, actor).stop_lane(lane_id)
+
+
+def kill(room, actor):
+    return _board(room, actor).kill()

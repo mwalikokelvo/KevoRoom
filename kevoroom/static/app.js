@@ -329,6 +329,7 @@ async function load(quiet = false) {
     applySearch();
     await loadRecipes(gen);
     await loadOptimizer(gen);
+    await loadPill(gen);
     await loadCatalogue(gen);
     if (!quiet) setStatus("Loaded " + new Date(d.generated_at * 1000).toLocaleTimeString() + ".");
     $("live-state").textContent = "Live \u00b7 updated " +
@@ -1359,3 +1360,138 @@ function optimizerCard(p) {
   row.append(ok, no); c.append(row);
   return c;
 }
+
+// Listening pill + parallel lanes (Skydive slice 1). Voice and typed
+// fallback are one surface; approval class parks in confirm; Stop is
+// the kill switch and always works.
+let pillState = "idle";
+let pillRecognition = null;
+let pillGen = 0;
+let pillTimer = null;
+let pillTalkPending = false;
+function renderPill(snap) {
+  if (!snap) return;
+  const prevPillState = pillState;
+  pillState = snap.state;
+  if (snap.state !== "listening" && pillRecognition) {
+    const rec = pillRecognition; pillRecognition = null; rec.stop();
+  }
+  $("pill").dataset.state = snap.state;
+  $("pill-label").textContent = snap.label;
+  $("pill-text").textContent = snap.pill;
+  $("pill-talk").setAttribute("aria-pressed", String(snap.state === "listening"));
+  $("pill-talk").textContent = snap.state === "listening" ? "Listening\u2026" : "Talk";
+  const busy = snap.state === "safety-check" || snap.state === "confirm";
+  $("pill-talk").disabled = busy; $("pill-go").disabled = busy;
+  $("pill-input").disabled = busy;
+  if (snap.state === "confirm" && prevPillState !== "confirm")
+    $("pill-confirm").focus();
+  $("pill-confirm").hidden = snap.state !== "confirm";
+  $("pill-reject").hidden = snap.state !== "confirm";
+  const list = $("pill-lanes"); list.replaceChildren();
+  const live = (snap.lanes || []).filter(
+    (l) => !["done", "failed", "stopped"].includes(l.status));
+  if (!live.length) list.append(el("li", "No lanes running"));
+  live.forEach((lane) => {
+    const li = el("li", lane.title + " \u00b7 " + lane.kind + " \u00b7 " +
+                  lane.status.replace(/_/g, " "));
+    if (lane.status === "running") {
+      const done = el("button", "Done", "secondary"); done.type = "button";
+      done.addEventListener("click", () => pillCall("pill_finish_lane",
+        {lane_id: lane.id, ok: true}));
+      const stop = el("button", "Stop lane", "secondary"); stop.type = "button";
+      stop.addEventListener("click", () => pillCall("pill_stop_lane",
+        {lane_id: lane.id}));
+      li.append(done, stop);
+    }
+    list.append(li);
+  });
+}
+async function pillCall(method, args) {
+  const gen = pillGen;
+  try {
+    const snap = await api(method, args);
+    if (gen !== pillGen) return null;  // stale response after kill/stop
+    renderPill(snap); return snap;
+  } catch (e) { setStatus(e.message); return null; }
+}
+async function loadPill(gen) {
+  try {
+    const snap = await api("pill_snapshot");
+    if (gen === undefined || gen === generation) renderPill(snap);
+  } catch (e) { /* pill stays idle until sign-in */ }
+}
+async function pillSubmit(title) {
+  if (!title.trim()) return false;
+  const gen = pillGen;
+  try {
+    renderPill(await api("pill_submit", {title}));
+    // Safety-check is a named visible state, not a spinner. Timer is
+    // generation-bound: kill/resubmit can never check the wrong lane.
+    clearTimeout(pillTimer);
+    pillTimer = setTimeout(() => {
+      if (gen === pillGen) pillCall("pill_safety_check");
+    }, 650);
+    return true;
+  } catch (e) { setStatus(e.message); return false; }
+}
+$("pill-go").addEventListener("click", async () => {
+  const title = $("pill-input").value;
+  if (await pillSubmit(title)) $("pill-input").value = "";
+});
+$("pill-input").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") $("pill-go").click();
+});
+$("pill-confirm").addEventListener("click",
+  () => pillCall("pill_confirm", {approve: true}));
+$("pill-reject").addEventListener("click",
+  () => pillCall("pill_confirm", {approve: false}));
+$("pill-kill").addEventListener("click", () => {
+  pillGen += 1; clearTimeout(pillTimer);
+  if (pillRecognition) { pillRecognition.stop(); pillRecognition = null; }
+  pillCall("pill_kill");
+});
+$("pill-talk").addEventListener("click", async () => {
+  if (pillState === "listening") {
+    pillGen += 1;  // a final transcript after manual stop is ignored
+    if (pillRecognition) { pillRecognition.stop(); pillRecognition = null; }
+    pillCall("pill_stop_listening"); return;
+  }
+  if (pillRecognition || pillTalkPending) return;
+  pillTalkPending = true;
+  const gen = pillGen;
+  const snap = await pillCall("pill_listen", {mode: "push_to_talk"});
+  pillTalkPending = false;
+  if (!snap || snap.state !== "listening" || gen !== pillGen) {
+    if (gen !== pillGen) pillCall("pill_stop_listening");
+    return;  // mic never outruns server or a kill during the await
+  }
+  const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Rec) {
+    setStatus("Mic speech not available in this browser \u2014 type instead.");
+    await pillCall("pill_stop_listening");
+    $("pill-input").focus(); return;
+  }
+  const rec = new Rec();
+  pillRecognition = rec;
+  rec.lang = "en-US"; rec.interimResults = false;
+  rec.onresult = (e) => {
+    if (gen === pillGen && pillRecognition === rec)
+      pillSubmit(e.results[0][0].transcript);
+  };
+  rec.onerror = () => {
+    setStatus("Mic stopped \u2014 type instead.");
+    if (gen === pillGen && pillState === "listening")
+      pillCall("pill_stop_listening");
+  };
+  rec.onend = () => {
+    if (pillRecognition === rec) pillRecognition = null;
+    if (gen === pillGen && pillState === "listening")
+      pillCall("pill_stop_listening");
+  };
+  try { rec.start(); } catch (e) {
+    if (pillRecognition === rec) pillRecognition = null;
+    setStatus("Mic could not start \u2014 type instead.");
+    pillCall("pill_stop_listening");
+  }
+});
