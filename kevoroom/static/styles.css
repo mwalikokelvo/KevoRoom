@@ -350,7 +350,7 @@ body.contrast .graph-edge{stroke:#ffff00}
 #pill-lanes{list-style:none;margin:.45rem 0;padding:0;display:flex;flex-wrap:wrap;gap:.4rem}
 #pill-lanes li{border:1px solid rgba(247,241,227,.5);border-radius:999px;
   padding:.15rem .6rem;font-size:.88em;display:flex;gap:.45rem;align-items:center}
-#pill-lanes button{min-height:1.9rem;padding:.05rem .5rem;border-radius:999px;font-size:.85em}
+#pill-lanes button{min-height:2.75rem;padding:.05rem .5rem;border-radius:999px;font-size:.85em}
 .pill-row{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
 .pill-row input{flex:1;min-width:10rem;background:#fff;color:#10201a}
 .pill-row button{min-height:2.8rem}
@@ -358,5 +358,9 @@ body.contrast .graph-edge{stroke:#ffff00}
 .pill-note{margin:.4rem 0 0;color:#e9e2cd}
 body.contrast #pill{background:#000;color:#fff;border-color:#ffff00}
 body.contrast #pill-label,body.contrast .pill-note{color:#ffff00}
+#pill button.secondary{background:rgba(247,241,227,.14);color:#f7f1e3;
+  border-color:rgba(247,241,227,.7)}
+body{padding-bottom:15rem}
+#pill{max-height:62vh;overflow:auto}
 @media (max-width:640px){#pill{bottom:.5rem;padding:.65rem .75rem;border-radius:1.2rem}
-  .pill-note{display:none}}
+  .pill-note{font-size:.85em}}
