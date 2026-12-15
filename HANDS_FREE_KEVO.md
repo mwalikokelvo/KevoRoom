@@ -47,7 +47,7 @@ rest is gated queue in COORDINATION.md — nothing here is wired live yet.
 | Piece | Owner | Why |
 |---|---|---|
 | Ears (wake word, VAD, ASR), voice out (TTS), alarm/wake/escalation | **AnF local** | Already shipped/built there; must work offline, instantly, with no model in the path. Never forked into other apps. |
-| Spoken-command classification (this slice) | **KevoRoom shared core** (`kevoroom/hands_free.py`) | Pure, testable, one copy; AnF sends text, room decides what kind of intent it is. |
+| Spoken-command classification (this slice) | **KevoRoom shared core** (`kevoroom/hands_free.py`), run **locally in AnF first**, re-run server-side | Pure, testable, one copy. Local-first is what keeps wake times and refused secret-like text off the wire; the server re-run is defense-in-depth, never the first classifier. |
 | Task queue, Prompt Pyramid gate, decisions, runs, status | **KevoRoom** | Already enforced in code (WORK.md, prompting gate, decisions). |
 | Building, reviewing, merging | **Muse / partners** via adapter check-in | Existing contract (ADAPTERS.md); holder never blocks; merge only green + independent review, one at a time. |
 | Morning loop surfaces | AnFSpanish / AnFBooks later | Thin slices reusing AnF alarm/voice core + room status; no second alarm or queue. |
@@ -58,9 +58,13 @@ rest is gated queue in COORDINATION.md — nothing here is wired live yet.
 1. **Hear** (AnF, on-device): keyword "Kevo" → ASR text. No audio or
    transcript leaves the device except the classified command text the
    user meant for the room.
-2. **Split** (deterministic): wake/alarm parts execute locally at once
-   and are confirmed aloud ("Wake set for 7"). Build requests go to
-   the room as **Proposed intake** — a spoken sentence is never
+2. **Split** (deterministic, in AnF before anything is sent): wake/alarm
+   parts execute locally at once, are stripped from the command, and
+   are confirmed aloud ("Wake set for 7"); secret-like text is refused
+   on-device and never transmitted. Only the remaining command text
+   goes to the room, which re-runs the same parser and never stores
+   local actions or raw refused text (audit log included). Build
+   requests land as **Proposed intake** — a spoken sentence is never
    claimable until outcome + check + research + examples are attached
    (by Muse from context, or by asking the user one question at a
    time). Local brain may phrase the read-back; it never routes,
@@ -104,8 +108,11 @@ rest is gated queue in COORDINATION.md — nothing here is wired live yet.
 1. **Done with this doc:** `kevoroom/hands_free.py` deterministic
    parser + `spoken_summary` + tests. Not wired to server or AnF.
 2. Room API wiring: `POST /api/hands_free` (owner credential) →
-   intake task / decision intent / status lines; audit-logged;
-   contract tests. No AnF change.
+   intake task / decision intent / status lines; server re-runs the
+   parser, strips/never stores local actions, audit log excludes raw
+   refused text; a spoken decision binds to a pending decision only
+   when the subject matches exactly one — unmatched or ambiguous
+   records nothing and asks clarification. Contract tests. No AnF change.
 3. AnF wiring: ears transcript → split locally (wake executes) →
    send command text → speak confirmation/status; offline outbox.
    Collides with in-flight AnF voice/wake work — build only after the
