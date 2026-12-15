@@ -62,3 +62,8 @@ Boundaries (no piracy/paywall bypass, vault never bundled, federation and
 laptop installs need the user's go-ahead) are unchanged in each gate.
 
 Skydive harvest Dec 15, 2026: registry 100 -> 108 (7 queued gated voice-control slices + 1 rejected cloud-streaming). See SKYDIVE.md.
+
+Three-tier AI harvest Dec 15, 2026: registry 110 -> 114 (4 queued gated:
+shared router, FreeLLMAPI BYO-key Tier A/B labels, AnFBooks + AnFSpanish
+assistant slices). User: bring up when ready and amazing materialized
+idea — trigger criteria in THREE_TIER_AI.md, not a build start.
