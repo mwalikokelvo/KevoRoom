@@ -324,12 +324,11 @@ def _dispatch(room, token, method, args):
         "pill_listen": lambda: room.pill_listen(
             actor, args.get("mode", "push_to_talk"), args.get("consent", False)),
         "pill_stop_listening": lambda: room.pill_stop_listening(actor),
-        "pill_submit": lambda: room.pill_submit(
-            actor, args.get("title", ""), args.get("kind"), args.get("action")),
+        "pill_submit": lambda: room.pill_submit(actor, args.get("title", "")),
         "pill_safety_check": lambda: room.pill_safety_check(actor),
-        "pill_confirm": lambda: room.pill_confirm(actor, args.get("approve", True)),
+        "pill_confirm": lambda: room.pill_confirm(actor, args.get("approve")),
         "pill_finish_lane": lambda: room.pill_finish_lane(
-            actor, args["lane_id"], args.get("ok", True)),
+            actor, args["lane_id"], args.get("ok")),
         "pill_stop_lane": lambda: room.pill_stop_lane(actor, args["lane_id"]),
         "pill_kill": lambda: room.pill_kill(actor),
     }
