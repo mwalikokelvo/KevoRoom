@@ -72,3 +72,9 @@ Capability-max harvest Dec 15, 2026: registry 120 -> 126 (6 queued
 gated: workflow sweeps, visual-grounding UI proof, transcribe/spoken
 driving briefs, hooks vs polling, artifact queue dashboard,
 device-data grounding). See CAPABILITY_MAX.md.
+
+Guard pilot (Dec 15, 2026): KevoRoom first — 25-rule manifest in
+`guard/rules.json`, shadow -> warn -> block ladder, catastrophic-only
+blocking, CI mirror with PR metrics, 4-file CONTEXT hierarchy.
+Rollout queued: AnFSpanish, then AnFBooks, then AnF split
+(audit/dedup/prune/context/hooks/metrics). See GUARD.md.
