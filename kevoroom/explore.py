@@ -1,27 +1,29 @@
 """Private Explore gallery — mini-apps/templates, remix, share safety.
 
-Claude Explore lesson (Anthropic Help Center, verified Dec 15 2026):
-Everyone / Your-org tabs, featured + labels, "Make your own" private
-copy with "Based on" attribution, remix by prompt, share scopes
-(invited / org / link), owner "Show on Explore" toggle, and copy
-rules — files yes, saved data org-only, comments/uploads/docs no.
+Claude Explore lessons (Anthropic Help Center, verified Dec 15 2026),
+private-team adaptation: no public Everyone tab, no public links
+leaving the room. Pure state machine, stdlib only. Wiring layer must
+bind ``actor``/``viewer`` to authenticated identities and supply the
+real team ``members`` set; this core enforces rules given those.
 
-KevoRoom adaptation is private-team only: no public Everyone tab, no
-public links leaving the room. Pure state machine, stdlib only.
-Rules encoded here:
-
-- Items start private; nothing shows in the gallery until the owner
-  both shares (invited/team/link) and turns on show_on_explore.
-  Only the owner toggles show_on_explore; featured needs owner/admin
-  and a team/link share, and never overrides show_on_explore off.
-- Remix ("make your own") = private copy of files, attribution kept
-  ("based_on" + original author), prompt recorded for the builder
-  lane. Saved data copies only for team-scope originals; comments,
-  uploads and docs never copy. Original is never mutated.
-- Pre-share / pre-remix safety check names who made it, what it asks
-  for (declared inputs/permissions), where info goes (declared
-  destinations), and scans files+saved data for secrets/PII. A failed
-  scan blocks sharing wider than private — no tap-past.
+- Private by default; owner-only share + Show-on-Explore toggle;
+  featuring (owner/admin) never overrides toggle-off or a downgrade.
+- Remix = fork: private copy, attribution chain preserved, prompt-as
+  -spec stored with the artifact, starter prompts carried. Live-shared
+  mode instead shares saved data by reference, named as such.
+- Copy rules by data class: files yes; saved data only team-scope and
+  data_class public/team (private/secret never copy); comments,
+  uploads, doc-kind never copy.
+- Safety check before share/remix scans every broadcast field (names,
+  labels, asks, destinations, author, invited, lineage, prompts,
+  comments, uploads) for secrets/PII, findings by kind only, and
+  blocks on failure. Declared asks/destinations are labelled
+  declared-unverified (no cross-check against file contents).
+- Discovery: featured first, then aggregate ranking (remixes, hearts,
+  views) — counts only, no per-viewer analytics stored.
+- Versioning: owner bumps version; forks record base version and get
+  a divergence notice when the source moves ahead. Moderation:
+  report + admin remove-from-gallery, curation audit trail.
 """
 
 from __future__ import annotations
@@ -33,13 +35,22 @@ from .core import SECRET_RE
 
 SCOPES = ("private", "invited", "team", "link")
 _KINDS = ("mini_app", "template", "dashboard", "tracker", "doc")
-_NO_COPY_KINDS = frozenset({"doc"})  # docs/sheets/etc. from others
+_DATA_CLASSES = ("public", "team", "private", "secret")
 _EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
-_PHONE_RE = re.compile(r"(?<!\d)(?:\+\d{1,3}[\s-]?)?(?:\(\d{3}\)|\d{3})[\s.-]\d{3}[\s.-]\d{4}(?!\d)")
+_PHONE_RE = re.compile(
+    r"(?<!\d)(?:\+\d{7,15}|(?:\(\d{3}\)|\d{3})[\s.-]\d{3}[\s.-]\d{4})(?!\d)")
 
 
-def _scan_texts(texts):
-    """Return finding kinds only — never echo the secret/PII itself."""
+def _str_list(name, value):
+    if value is None:
+        return []
+    if isinstance(value, str) or not isinstance(value, (list, tuple)) \
+            or not all(isinstance(v, str) for v in value):
+        raise ValueError(f"{name} must be a list of strings")
+    return list(value)
+
+
+def _scan(texts):
     findings = []
     for text in texts:
         text = str(text)
@@ -54,43 +65,64 @@ def _scan_texts(texts):
 
 class ExploreItem:
     def __init__(self, item_id, title, author, kind="mini_app",
-                 files=None, saved_data=None, comments=None,
-                 uploads=None, labels=None, asks=None,
-                 destinations=None, based_on=None):
+                 files=None, saved_data=None, comments=None, uploads=None,
+                 labels=None, asks=None, destinations=None, lineage=None,
+                 spec_prompt="", starter_prompts=None,
+                 data_class="team", data_mode="fork", version=1,
+                 base_version=None):
+        if not isinstance(title, str) or not isinstance(author, str):
+            raise ValueError("title/author must be strings")
         if kind not in _KINDS:
             raise ValueError(f"bad kind: {kind}")
+        if data_class not in _DATA_CLASSES:
+            raise ValueError(f"bad data_class: {data_class}")
+        if data_mode not in ("fork", "live"):
+            raise ValueError(f"bad data_mode: {data_mode}")
         self.id, self.title, self.author, self.kind = item_id, title, author, kind
-        self.files = dict(files or {})
-        self.saved_data = copy.deepcopy(saved_data)
-        self.comments = list(comments or [])
-        self.uploads = list(uploads or [])
-        self.labels = list(labels or [])
-        self.asks = list(asks or [])              # inputs/permissions it requests
-        self.destinations = list(destinations or [])  # where info goes
-        self.based_on = based_on                  # {id, author} attribution
-        self.scope = "private"
-        self.invited = []
-        self.show_on_explore = False
-        self.featured = False
-        self.remix_prompt = ""
+        self.files = copy.deepcopy(dict(files or {}))
+        self.saved_data = saved_data if data_mode == "live" \
+            else copy.deepcopy(saved_data)
+        self.comments = copy.deepcopy(list(comments or []))
+        self.uploads = copy.deepcopy(list(uploads or []))
+        self.labels = _str_list("labels", labels)
+        self.asks = _str_list("asks", asks)
+        self.destinations = _str_list("destinations", destinations)
+        self.lineage = copy.deepcopy(list(lineage or []))  # [{id,author}...]
+        self.spec_prompt = spec_prompt
+        self.starter_prompts = _str_list("starter_prompts", starter_prompts)
+        self.data_class, self.data_mode = data_class, data_mode
+        self.version, self.base_version = version, base_version
+        self.scope, self.invited, self.link_token = "private", [], ""
+        self.show_on_explore = self.featured = False
+        self.views = self.hearts = self.remixes = 0  # aggregate only
+        self.reports = []
+
+    @property
+    def based_on(self):
+        return self.lineage[-1] if self.lineage else None
 
     def to_dict(self):
-        return {"id": self.id, "title": self.title, "author": self.author,
-                "kind": self.kind, "labels": list(self.labels),
-                "scope": self.scope, "invited": list(self.invited),
-                "show_on_explore": self.show_on_explore,
-                "featured": self.featured, "based_on": self.based_on,
-                "asks": list(self.asks),
-                "destinations": list(self.destinations)}
+        return copy.deepcopy({
+            "id": self.id, "title": self.title, "author": self.author,
+            "kind": self.kind, "labels": self.labels, "scope": self.scope,
+            "invited": self.invited, "show_on_explore": self.show_on_explore,
+            "featured": self.featured, "based_on": self.based_on,
+            "lineage": self.lineage, "asks": self.asks,
+            "destinations": self.destinations,
+            "spec_prompt": self.spec_prompt,
+            "starter_prompts": self.starter_prompts,
+            "data_class": self.data_class, "data_mode": self.data_mode,
+            "version": self.version, "base_version": self.base_version,
+            "views": self.views, "hearts": self.hearts,
+            "remixes": self.remixes})
 
 
 class ExploreGallery:
-    """Private team gallery. ``admins`` may feature/remove, never
-    override an owner's show_on_explore=off."""
-
-    def __init__(self, admins=()):
+    def __init__(self, admins=(), members=()):
         self._items = {}
         self.admins = set(admins)
+        self.members = set(members)
+        self.audit = []
 
     def add(self, item_id, title, author, **kw):
         if item_id in self._items:
@@ -105,43 +137,56 @@ class ExploreGallery:
         except KeyError:
             raise ValueError(f"unknown item: {item_id}") from None
 
-    def safety_check(self, item_id):
-        """Who made it, what it asks, where info goes, secret/PII scan."""
-        item = self._get(item_id)
-        texts = [item.title, *item.files.values(),
-                 str(item.saved_data or "")]
-        findings = _scan_texts(texts)
-        return {"item": item.id, "made_by": item.author,
-                "asks": list(item.asks),
-                "destinations": list(item.destinations),
-                "findings": findings, "ok": not findings}
+    def _can_open(self, item, actor, link_token=""):
+        return actor == item.author or actor in self.admins or (
+            item.scope == "team" and actor in self.members) or (
+            item.scope == "invited" and actor in item.invited) or (
+            item.scope == "link" and link_token
+            and link_token == item.link_token)
 
-    def share(self, item_id, actor, scope, invited=()):
+    def safety_check(self, item_id, actor, link_token=""):
+        item = self._get(item_id)
+        if not self._can_open(item, actor, link_token):
+            raise ValueError("not allowed to inspect this item")
+        texts = [item.title, item.author, *item.files.keys(),
+                 *item.files.values(), str(item.saved_data or ""),
+                 *item.labels, *item.asks, *item.destinations,
+                 *item.invited, str(item.lineage), item.spec_prompt,
+                 *item.starter_prompts, *item.comments, *item.uploads]
+        findings = _scan(texts)
+        return {"item": item.id, "made_by": item.author,
+                "asks_declared_unverified": list(item.asks),
+                "destinations_declared_unverified": list(item.destinations),
+                "data_class": item.data_class, "findings": findings,
+                "ok": not findings}
+
+    def share(self, item_id, actor, scope, invited=(), link_token=""):
         item = self._get(item_id)
         if actor != item.author:
             raise ValueError("only the owner shares")
         if scope not in SCOPES:
             raise ValueError(f"bad scope: {scope}")
-        if scope != "private":
-            check = self.safety_check(item_id)
-            if not check["ok"]:
-                raise ValueError(
-                    f"safety check failed ({', '.join(check['findings'])}); "
-                    "remove secrets/PII before sharing")
-        item.scope = scope
-        item.invited = list(invited) if scope == "invited" else []
-        if scope in ("private", "invited"):
-            item.featured = False
+        invited = _str_list("invited", invited)
+        if scope != "private" and not self.safety_check(item_id, actor)["ok"]:
+            raise ValueError("safety check failed; remove secrets/PII first")
+        if scope == "link" and not link_token:
+            raise ValueError("link scope needs a link token")
+        item.scope, item.invited = scope, invited if scope == "invited" else []
+        item.link_token = link_token if scope == "link" else ""
+        if scope in ("private", "invited"):  # downgrade: no resurrection
+            item.show_on_explore = item.featured = False
+        self.audit.append({"action": "share", "item": item_id,
+                           "actor": actor, "scope": scope})
         return item.to_dict()
 
     def set_show_on_explore(self, item_id, actor, show):
         item = self._get(item_id)
         if actor != item.author:
             raise ValueError("only the owner toggles Show on Explore")
-        if show and item.scope in ("private", "invited"):
-            raise ValueError("share with team/link before showing on Explore")
-        if show and not self.safety_check(item_id)["ok"]:
-            raise ValueError("safety check failed; not shown on Explore")
+        if show and item.scope not in ("team", "link"):
+            raise ValueError("share with team/link before showing")
+        if show and not self.safety_check(item_id, actor)["ok"]:
+            raise ValueError("safety check failed; not shown")
         item.show_on_explore = bool(show)
         if not show:
             item.featured = False
@@ -151,47 +196,103 @@ class ExploreGallery:
         item = self._get(item_id)
         if actor != item.author and actor not in self.admins:
             raise ValueError("only owner/admin features")
-        if featured and not item.show_on_explore:
-            raise ValueError("cannot feature: Show on Explore is off")
+        if featured and (not item.show_on_explore
+                         or item.scope not in ("team", "link")):
+            raise ValueError("cannot feature: not shown on Explore")
         item.featured = bool(featured)
+        self.audit.append({"action": "feature" if featured else "unfeature",
+                           "item": item_id, "actor": actor})
         return item.to_dict()
 
     def gallery(self, viewer, label=None):
-        """Team tab: featured first, then the rest; labels filter.
-        Invited/private items never appear here."""
+        if viewer not in self.members and viewer not in self.admins:
+            raise ValueError("gallery is team-only")
         visible = [i for i in self._items.values()
                    if i.show_on_explore and i.scope in ("team", "link")]
         if label:
             visible = [i for i in visible if label in i.labels]
-        visible.sort(key=lambda i: (not i.featured, i.title.lower()))
+        # Ranking signals: featured, remixes, hearts, views (aggregate).
+        visible.sort(key=lambda i: (not i.featured, -i.remixes,
+                                    -i.hearts, -i.views, i.title.lower()))
         return [i.to_dict() for i in visible]
 
-    def remix(self, item_id, actor, new_id, prompt=""):
-        """Make your own: private copy, attribution, copy rules."""
+    def record(self, item_id, actor, signal):
+        """Aggregate usage only; who viewed is never stored."""
+        item = self._get(item_id)
+        if signal not in ("view", "heart"):
+            raise ValueError(f"bad signal: {signal}")
+        if not self._can_open(item, actor):
+            raise ValueError("not allowed")
+        setattr(item, signal + "s", getattr(item, signal + "s") + 1)
+        return item.to_dict()
+
+    def bump_version(self, item_id, actor):
+        item = self._get(item_id)
+        if actor != item.author:
+            raise ValueError("only the owner versions")
+        item.version += 1
+        return item.to_dict()
+
+    def divergence(self, item_id):
+        item = self._get(item_id)
+        src = self._items.get(item.based_on["id"]) if item.based_on else None
+        behind = bool(src and item.base_version is not None
+                      and src.version > item.base_version)
+        return {"item": item_id, "behind_source": behind,
+                "base_version": item.base_version,
+                "source_version": src.version if src else None}
+
+    def lineage_graph(self, item_id):
+        item = self._get(item_id)
+        children = [i.id for i in self._items.values()
+                    if i.based_on and i.based_on["id"] == item_id]
+        return {"item": item_id, "ancestors": copy.deepcopy(item.lineage),
+                "children": children}
+
+    def report(self, item_id, actor, reason):
+        item = self._get(item_id)
+        item.reports.append({"by": actor, "reason": str(reason)[:200]})
+        self.audit.append({"action": "report", "item": item_id, "actor": actor})
+        return {"item": item_id, "reports": len(item.reports)}
+
+    def remove_from_gallery(self, item_id, actor):
+        item = self._get(item_id)
+        if actor not in self.admins and actor != item.author:
+            raise ValueError("only owner/admin removes")
+        item.show_on_explore = item.featured = False
+        self.audit.append({"action": "remove", "item": item_id, "actor": actor})
+        return item.to_dict()
+
+    def remix(self, item_id, actor, new_id, prompt="", link_token=""):
         src = self._get(item_id)
-        if src.scope == "private" and actor != src.author:
-            raise ValueError("private item cannot be remixed by others")
-        if src.scope == "invited" and actor not in src.invited \
-                and actor != src.author:
-            raise ValueError("not invited to this item")
-        if src.kind in _NO_COPY_KINDS and actor != src.author:
-            raise ValueError(f"{src.kind} items cannot be copied")
+        if not self._can_open(src, actor, link_token):
+            raise ValueError("not allowed to remix this item")
+        if src.kind == "doc" and actor != src.author:
+            raise ValueError("doc items cannot be copied")
         if new_id in self._items:
             raise ValueError(f"duplicate item: {new_id}")
-        check = self.safety_check(item_id)
+        if _scan([prompt]):
+            raise ValueError("remix prompt contains secret/PII")
+        if not self.safety_check(item_id, actor, link_token)["ok"]:
+            raise ValueError("safety check failed; remix blocked")
+        copy_data = src.scope == "team" and src.data_class in ("public", "team")
         item = ExploreItem(
             new_id, src.title, actor, kind=src.kind,
-            files=copy.deepcopy(src.files),
-            # Saved data: team-scope originals only, never link/invited.
-            saved_data=copy.deepcopy(src.saved_data)
-            if src.scope == "team" else None,
-            comments=[], uploads=[],  # never copied
-            labels=list(src.labels), asks=list(src.asks),
-            destinations=list(src.destinations),
-            based_on={"id": src.id, "author": src.author})
-        item.remix_prompt = prompt
+            files=src.files,
+            saved_data=src.saved_data if copy_data else None,
+            labels=src.labels, asks=src.asks, destinations=src.destinations,
+            lineage=[*src.lineage, {"id": src.id, "author": src.author}],
+            spec_prompt=prompt or src.spec_prompt,
+            starter_prompts=src.starter_prompts,
+            data_class=src.data_class, data_mode=src.data_mode,
+            base_version=src.version)
+        if src.data_mode == "live" and copy_data:
+            item.saved_data = src.saved_data  # live-shared, by reference
         self._items[new_id] = item
+        src.remixes += 1
         result = item.to_dict()
-        result["remix_prompt"] = prompt
-        result["safety"] = check
+        result["onboarding"] = {
+            "starter_prompts": list(src.starter_prompts),
+            "checklist": ["review safety check", "remove copied data "
+                          "you do not need", "share only after scan passes"]}
         return result
