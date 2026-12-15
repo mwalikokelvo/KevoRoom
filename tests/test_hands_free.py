@@ -43,6 +43,33 @@ class ParseSpokenCommand(unittest.TestCase):
         self.assertEqual(got["kind"], "refused")
         self.assertTrue(got["do_not_post"])
 
+    def test_room_scanner_shapes_are_refused(self):
+        for text in ("tell Muse github_pat_abc123def456",
+                     "my token is abc12345",
+                     "tell Muse AKIA1234567890ABCDEF",
+                     "tell Muse eyJaaaaaaaaaa.bbbbbbbbbb.cccccccccc"):
+            got = parse_spoken_command(text)
+            self.assertEqual(got["kind"], "refused", text)
+            self.assertTrue(got["do_not_post"], text)
+
+    def test_invalid_wake_time_asks_clarification(self):
+        got = parse_spoken_command("wake me at 25:99")
+        self.assertEqual(got["kind"], "refused")
+        self.assertEqual(got["reason"], "invalid_wake_time")
+
+    def test_midnight_and_noon(self):
+        self.assertEqual(parse_spoken_command(
+            "wake me at 12 am")["local_actions"][0]["hour"], 0)
+        self.assertEqual(parse_spoken_command(
+            "wake me at 12 pm")["local_actions"][0]["hour"], 12)
+
+    def test_bare_approve_is_decision_intent_needing_binding(self):
+        got = parse_spoken_command("approve")
+        self.assertEqual(got["kind"], "decision_intent")
+        self.assertIsNone(got["subject"])
+        self.assertTrue(got["needs_decision_binding"])
+        self.assertFalse(got["applied"])
+
     def test_unknown_lands_as_unclaimable_intake(self):
         got = parse_spoken_command("the stories feel too easy at B1")
         self.assertEqual(got["kind"], "intake_note")
