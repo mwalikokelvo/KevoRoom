@@ -38,7 +38,7 @@ _LABEL_RE = re.compile(
     re.IGNORECASE,
 )
 _WAKE_RE = re.compile(
-    r"\bwake me (?:up )?at (\d{1,2})(?::(\d{2}))?\s*(am|pm)?(?![\d:])",
+    r"\bwake me (?:up )?at (\d{1,2})(?::(\d{2}))?\s*(am|pm)?(?![\d:.a-z]|\s+\d)",
     re.IGNORECASE,
 )
 _WAKE_PHRASE_RE = re.compile(r"\bwake me (?:up )?at\b", re.IGNORECASE)
