@@ -2614,6 +2614,225 @@
    "reuse_candidates": [],
    "source": "Corrections-mining harvest Dec 15 2026 (KevoRoom OPENJARVIS.md addendum; workspace openjarvis-study/REPORT.md)",
    "status": "rejected"
+  },
+  {
+   "allocation": [
+    "AnF"
+   ],
+   "capability": "Listening pill/status with consent states and kill switch (AnF)",
+   "date": "2026-12-15",
+   "evidence": "Skydive vision harvest Dec 15 2026: user vision voice-first control; Skydive Mac-only $100+/mo shared weekly quota, cloud desktop streaming, confirm-before-send/delete; AnF gap map in SKYDIVE.md",
+   "gate": {
+    "check": "Screenshot proof desktop+mobile; stop halts capture instantly; no recording in idle proven by test; device UNVERIFIED until laptop proof",
+    "examples": [
+     "Skydive video Dec 15 2026"
+    ],
+    "interview": {
+     "note": "User directed harvest Dec 15 2026, vision on record; confirm sends/orders/deletes, privacy indicators, no always-record without consent; interview at build",
+     "status": "clear"
+    },
+    "outcome": "Visible idle/listening/acting/confirm pill, push-to-talk default, one-tap stop; always-listen only explicit consent, local wake word",
+    "research": [
+     "SKYDIVE.md Dec 15 2026"
+    ]
+   },
+   "next_action": "Pill in AnF companion first, reuse wake slice states",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "KevoRoom status pill"
+   ],
+   "source": "Skydive harvest Dec 15 2026 (KevoRoom SKYDIVE.md; workspace skydive-study/REPORT.md)",
+   "status": "queued"
+  },
+  {
+   "allocation": [
+    "AnF"
+   ],
+   "capability": "Voice calendar/email actions with confirm-before-send (AnF)",
+   "date": "2026-12-15",
+   "evidence": "Skydive vision harvest Dec 15 2026: user vision voice-first control; Skydive Mac-only $100+/mo shared weekly quota, cloud desktop streaming, confirm-before-send/delete; AnF gap map in SKYDIVE.md",
+   "gate": {
+    "check": "Fixture inbox/calendar end-to-end; zero sends without confirm in tests; wrong-recipient guard",
+    "examples": [
+     "Skydive video Dec 15 2026"
+    ],
+    "interview": {
+     "note": "User directed harvest Dec 15 2026, vision on record; confirm sends/orders/deletes, privacy indicators, no always-record without consent; interview at build",
+     "status": "clear"
+    },
+    "outcome": "Read/prioritize/draft/move calendar and email by voice; exact spoken summary and confirm before send/move/delete",
+    "research": [
+     "SKYDIVE.md Dec 15 2026"
+    ]
+   },
+   "next_action": "Read+draft first, send last",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "KevoRoom approval cards"
+   ],
+   "source": "Skydive harvest Dec 15 2026 (KevoRoom SKYDIVE.md; workspace skydive-study/REPORT.md)",
+   "status": "queued"
+  },
+  {
+   "allocation": [
+    "AnF",
+    "KevoRoom"
+   ],
+   "capability": "Hands-free driving mode with KevoRoom handoff (AnF+KevoRoom)",
+   "date": "2026-12-15",
+   "evidence": "Skydive vision harvest Dec 15 2026: user vision voice-first control; Skydive Mac-only $100+/mo shared weekly quota, cloud desktop streaming, confirm-before-send/delete; AnF gap map in SKYDIVE.md",
+   "gate": {
+    "check": "Simulated drive script: no long replies, queue item created, report spoken; releases/spending still user word",
+    "examples": [
+     "Skydive video Dec 15 2026"
+    ],
+    "interview": {
+     "note": "User directed harvest Dec 15 2026, vision on record; confirm sends/orders/deletes, privacy indicators, no always-record without consent; interview at build",
+     "status": "clear"
+    },
+    "outcome": "Short spoken replies, decisions only, heavy work queued to Muse-Kevo via KevoRoom, spoken report on return",
+    "research": [
+     "SKYDIVE.md Dec 15 2026"
+    ]
+   },
+   "next_action": "Mode toggle + reply-length guard first",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "AnFBooks/AnFSpanish hands-free"
+   ],
+   "source": "Skydive harvest Dec 15 2026 (KevoRoom SKYDIVE.md; workspace skydive-study/REPORT.md)",
+   "status": "queued"
+  },
+  {
+   "allocation": [
+    "AnF"
+   ],
+   "capability": "Screenshot/record attach to reply or task (AnF)",
+   "date": "2026-12-15",
+   "evidence": "Skydive vision harvest Dec 15 2026: user vision voice-first control; Skydive Mac-only $100+/mo shared weekly quota, cloud desktop streaming, confirm-before-send/delete; AnF gap map in SKYDIVE.md",
+   "gate": {
+    "check": "Capture-attach fixture; file stays local pre-confirm; size/privacy limits enforced",
+    "examples": [
+     "Skydive video Dec 15 2026"
+    ],
+    "interview": {
+     "note": "User directed harvest Dec 15 2026, vision on record; confirm sends/orders/deletes, privacy indicators, no always-record without consent; interview at build",
+     "status": "clear"
+    },
+    "outcome": "Capture region/screen/short clip and attach to reply/task, on-device until confirm send",
+    "research": [
+     "SKYDIVE.md Dec 15 2026"
+    ]
+   },
+   "next_action": "Screenshot first, clip second",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "KevoRoom evidence attach"
+   ],
+   "source": "Skydive harvest Dec 15 2026 (KevoRoom SKYDIVE.md; workspace skydive-study/REPORT.md)",
+   "status": "queued"
+  },
+  {
+   "allocation": [
+    "AnF",
+    "shared"
+   ],
+   "capability": "Camera-to-list via local OCR/vision (AnF)",
+   "date": "2026-12-15",
+   "evidence": "Skydive vision harvest Dec 15 2026: user vision voice-first control; Skydive Mac-only $100+/mo shared weekly quota, cloud desktop streaming, confirm-before-send/delete; AnF gap map in SKYDIVE.md",
+   "gate": {
+    "check": "Fixture photos to list accuracy check; order path absent without confirm",
+    "examples": [
+     "Skydive video Dec 15 2026"
+    ],
+    "interview": {
+     "note": "User directed harvest Dec 15 2026, vision on record; confirm sends/orders/deletes, privacy indicators, no always-record without consent; interview at build",
+     "status": "clear"
+    },
+    "outcome": "Photo recipe/fridge becomes ingredient/shopping list locally; confirm before any order, never auto-buy",
+    "research": [
+     "SKYDIVE.md Dec 15 2026"
+    ]
+   },
+   "next_action": "Recipe photo first, reuse OCR",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "AnFBooks scan-to-list",
+    "AnFSpanish vocab from photo"
+   ],
+   "source": "Skydive harvest Dec 15 2026 (KevoRoom SKYDIVE.md; workspace skydive-study/REPORT.md)",
+   "status": "queued"
+  },
+  {
+   "allocation": [
+    "AnF"
+   ],
+   "capability": "App-control allowlist with audit log (AnF)",
+   "date": "2026-12-15",
+   "evidence": "Skydive vision harvest Dec 15 2026: user vision voice-first control; Skydive Mac-only $100+/mo shared weekly quota, cloud desktop streaming, confirm-before-send/delete; AnF gap map in SKYDIVE.md",
+   "gate": {
+    "check": "Allowlist enforcement tests; non-listed app untouched; audit entry per action; stop proof",
+    "examples": [
+     "Skydive video Dec 15 2026"
+    ],
+    "interview": {
+     "note": "User directed harvest Dec 15 2026, vision on record; confirm sends/orders/deletes, privacy indicators, no always-record without consent; interview at build",
+     "status": "clear"
+    },
+    "outcome": "Per-app opt-in UI automation beyond own tools, audit log, confirm destructive, instant stop",
+    "research": [
+     "SKYDIVE.md Dec 15 2026"
+    ]
+   },
+   "next_action": "One app slice first, own tools preferred",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "KevoRoom runner policy"
+   ],
+   "source": "Skydive harvest Dec 15 2026 (KevoRoom SKYDIVE.md; workspace skydive-study/REPORT.md)",
+   "status": "queued"
+  },
+  {
+   "allocation": [
+    "AnF"
+   ],
+   "capability": "Explicit confirm gesture, snap-to-send equivalent (AnF)",
+   "date": "2026-12-15",
+   "evidence": "Skydive vision harvest Dec 15 2026: user vision voice-first control; Skydive Mac-only $100+/mo shared weekly quota, cloud desktop streaming, confirm-before-send/delete; AnF gap map in SKYDIVE.md",
+   "gate": {
+    "check": "False-trigger fixtures zero sends; confirm latency measured; accessibility fallback button",
+    "examples": [
+     "Skydive video Dec 15 2026"
+    ],
+    "interview": {
+     "note": "User directed harvest Dec 15 2026, vision on record; confirm sends/orders/deletes, privacy indicators, no always-record without consent; interview at build",
+     "status": "clear"
+    },
+    "outcome": "Voice/button/gesture confirm required to send/order/delete; accidental trigger cannot send",
+    "research": [
+     "SKYDIVE.md Dec 15 2026"
+    ]
+   },
+   "next_action": "Voice+button first, gesture last",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "All apps confirm pattern"
+   ],
+   "source": "Skydive harvest Dec 15 2026 (KevoRoom SKYDIVE.md; workspace skydive-study/REPORT.md)",
+   "status": "queued"
+  },
+  {
+   "allocation": [
+    "shared"
+   ],
+   "capability": "Always-streaming desktop/mic to cloud with paid listening quota",
+   "date": "2026-12-15",
+   "evidence": "Skydive streams desktop video+mic to cloud, $100+/mo, ~5h/wk entry quota burns while listening, Mac only; conflicts local-first, free, Windows 8.3GB reality",
+   "next_action": "none; local-first slices queued instead",
+   "owner": "kevo",
+   "reuse_candidates": [],
+   "source": "Skydive harvest Dec 15 2026 (KevoRoom SKYDIVE.md)",
+   "status": "rejected"
   }
  ],
  "note": "Seeded from real studies/reports/queues in ~/workspace. Evidence cites PRs/reports; anything not device-proven is marked UNVERIFIED. Statuses: learned/queued/built/proven/failed/rejected.",

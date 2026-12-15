@@ -517,6 +517,17 @@ Preserve the existing records and their dependencies. Only fully gated tasks are
   3) silent pre-answer checklist, no extra model call on 8 GB. REJECTED:
   private history to Jev by default (consent+redaction only). Registry 100.
 
+- Skydive vision harvest (User Dec 15, 2026; study SKYDIVE.md,
+  workspace skydive-study/REPORT.md; mechanisms only): voice-first
+  computer control is the AnF Kevo vision. Skydive Mac-only, $100+/mo,
+  shared weekly quota burns while listening, cloud desktop streaming.
+  QUEUED gated in order: 1) listening pill/status + kill switch;
+  2) voice calendar/email confirm-before-send; 3) hands-free driving
+  mode + KevoRoom handoff; 4) screenshot/record attach; 5) camera-to-
+  list local OCR; 6) app-control allowlist + audit; 7) explicit confirm
+  gesture. REJECTED: always-stream cloud desktop, paid listening
+  quota, acting without confirm. Registry 108.
+
 ## In flight
 - (none)
 

@@ -60,3 +60,5 @@ criterion, not a queue blocker — queued capabilities proceed in parallel;
 release still only when AnF functions properly and on the user's tap.
 Boundaries (no piracy/paywall bypass, vault never bundled, federation and
 laptop installs need the user's go-ahead) are unchanged in each gate.
+
+Skydive harvest Dec 15, 2026: registry 100 -> 108 (7 queued gated voice-control slices + 1 rejected cloud-streaming). See SKYDIVE.md.
