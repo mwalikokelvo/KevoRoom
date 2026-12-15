@@ -1564,6 +1564,35 @@ class Room:
         from .optimizer import list_audit
         with self.lock: return list_audit(self, actor, limit)
 
+    # -- listening pill + parallel lanes (see pill.py; owner only) --------
+    def pill_snapshot(self, actor):
+        from .pill import snapshot
+        with self.lock: return snapshot(self, actor)
+    def pill_listen(self, actor, mode="push_to_talk", consent=False):
+        from .pill import listen
+        with self.lock: return listen(self, actor, mode, consent)
+    def pill_stop_listening(self, actor):
+        from .pill import stop_listening
+        with self.lock: return stop_listening(self, actor)
+    def pill_submit(self, actor, title, kind=None, action=None):
+        from .pill import submit
+        with self.lock: return submit(self, actor, title, kind, action)
+    def pill_safety_check(self, actor):
+        from .pill import safety_check
+        with self.lock: return safety_check(self, actor)
+    def pill_confirm(self, actor, approve=True):
+        from .pill import confirm
+        with self.lock: return confirm(self, actor, approve)
+    def pill_finish_lane(self, actor, lane_id, ok=True):
+        from .pill import finish_lane
+        with self.lock: return finish_lane(self, actor, lane_id, ok)
+    def pill_stop_lane(self, actor, lane_id):
+        from .pill import stop_lane
+        with self.lock: return stop_lane(self, actor, lane_id)
+    def pill_kill(self, actor):
+        from .pill import kill
+        with self.lock: return kill(self, actor)
+
     # -- extension-point validators (interfaces only, no bloat) ----------------
     @staticmethod
     def validate_marketplace_manifest(m):
