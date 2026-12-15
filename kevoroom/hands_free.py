@@ -1,7 +1,9 @@
 """Hands-free command intake — deterministic, no model in the path.
 
 Slice 1 of HANDS_FREE_KEVO.md. AnF Kevo (local ears/voice) turns speech
-into text on-device and hands the text here (via the room API once wired).
+into text on-device and runs this parser locally first — wake parts
+execute and are stripped, secret-like text is refused before anything
+is sent; the room re-runs it server-side as defense-in-depth.
 This module only *classifies* the utterance into a safe intent:
 
 - ``queue_task``      -> intake for a partner. Always ``proposed`` /
@@ -36,8 +38,10 @@ _LABEL_RE = re.compile(
     re.IGNORECASE,
 )
 _WAKE_RE = re.compile(
-    r"\bwake me (?:up )?at (\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b", re.IGNORECASE
+    r"\bwake me (?:up )?at (\d{1,2})(?::(\d{2}))?\s*(am|pm)?(?![\d:])",
+    re.IGNORECASE,
 )
+_WAKE_PHRASE_RE = re.compile(r"\bwake me (?:up )?at\b", re.IGNORECASE)
 _TELL_RE = re.compile(
     r"^(?:tell|ask) (muse|codex|dot|grok|claude|kevo room|the room) to (.+)$",
     re.IGNORECASE,
@@ -83,7 +87,15 @@ def parse_spoken_command(text: str) -> dict:
                 "do_not_post": True, "applied": False}
 
     local_actions = []
+    if len(_WAKE_PHRASE_RE.findall(cleaned)) > 1:
+        return {"kind": "refused", "reason": "multiple_wake_times",
+                "clarify": "One wake time at a time. Which one?",
+                "applied": False}
     wake = _WAKE_RE.search(cleaned)
+    if _WAKE_PHRASE_RE.search(cleaned) and not wake:
+        return {"kind": "refused", "reason": "invalid_wake_time",
+                "clarify": "That wake time does not exist. Say it again?",
+                "applied": False}
     if wake:
         action = _wake_action(wake)
         if action is None:
