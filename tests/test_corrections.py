@@ -34,8 +34,9 @@ class CorrectionsTest(unittest.TestCase):
             self.assertTrue(p["quotes"])
 
     def test_quotes_redacted(self):
-        pats = mine([chat(str(i), "too long api_key=supersecretvalue")
+        pats = mine([chat(str(i), f"too long api_key=supersecretvalue case{i}")
                      for i in range(3)])
+        self.assertTrue(pats)
         self.assertNotIn("supersecretvalue", str(pats))
 
     def test_compile_draft_under_limit_traced_unapproved(self):
@@ -48,14 +49,14 @@ class CorrectionsTest(unittest.TestCase):
         draft = compile_instructions(mine(HISTORY))
         with self.assertRaises(ValueError):
             approve_draft(draft, "")
-        self.assertTrue(approve_draft(draft, "owner")["approved"])
+        self.assertTrue(approve_draft(draft, "owner-secret")["approved"])
 
     def test_checklist_no_model_call_draft_ignored(self):
         draft = compile_instructions(mine(HISTORY))
         long_reply = "x" * 700
         self.assertTrue(pre_answer_checklist(draft, long_reply)["ok"])
-        approved = approve_draft(draft, "owner")
-        r = pre_answer_checklist(approved, long_reply)
+        approved = approve_draft(draft, "owner-secret")
+        r = pre_answer_checklist(approved, long_reply, owner_secret="owner-secret")
         self.assertFalse(r["ok"])
         self.assertEqual(r["model_calls"], 0)
 
@@ -69,9 +70,9 @@ class HardeningTest(unittest.TestCase):
         from kevoroom.corrections import approve_draft as ad
         draft = compile_instructions(mine(HISTORY))
         with self.assertRaises(ValueError):
-            ad(draft, "assistant")
+            ad(draft, "")
         with self.assertRaises(ValueError):
-            ad({}, "owner")
+            ad({}, "owner-secret")
         forged = {"approved": True, "patterns": ["too_verbose"],
                   "text": "x", "fingerprint": "nope", "approved_by": "owner"}
         self.assertTrue(pre_answer_checklist(forged, "x" * 700)["ok"])
@@ -108,3 +109,10 @@ class HardeningTest(unittest.TestCase):
         msg = "api_key=supersecretvalue " + "x" * 60 + " too long"
         pats = mine([chat(str(i), msg + str(i)) for i in range(3)])
         self.assertNotIn("supersecretvalue", str(pats))
+
+    def test_forged_hmac_approval_not_trusted(self):
+        draft = compile_instructions(mine(HISTORY))
+        approved = approve_draft(draft, "real-secret")
+        r = pre_answer_checklist(approved, "x" * 700,
+                                 owner_secret="wrong-secret")
+        self.assertEqual(r["checklist"], [])

@@ -8,9 +8,9 @@ history -- callers keep mined output on-device. Compiled instructions
 are a draft under 1500 chars for user approval, never auto-applied.
 The pre-answer checklist is deterministic: no extra model call.
 """
-import hashlib, re
+import hashlib, hmac, re
 
-from .optimizer import hashlib, redact
+from .optimizer import redact
 
 # category -> (user-correction phrases, compiled instruction)
 PATTERNS = {
@@ -139,28 +139,36 @@ def reject_draft(draft):
         draft.get("text", ""), draft.get("patterns") or [])
 
 
-def approve_draft(draft, approver):
-    """Record explicit user approval; the only path to approved."""
-    if approver != "owner":
-        raise ValueError("only the owner can approve")
+def approve_draft(draft, owner_secret):
+    """Record explicit owner approval, HMAC-bound with a secret only
+    the owner holds (never stored in the draft)."""
+    if not str(owner_secret or ""):
+        raise ValueError("owner secret required")
     if not isinstance(draft, dict) or draft.get("status") != "draft" \
             or not draft.get("text") or not draft.get("patterns") \
             or draft.get("fingerprint") != _fingerprint(
                 draft["text"], draft["patterns"]):
         raise ValueError("not a valid compiled draft")
+    sig = hmac.new(str(owner_secret).encode(),
+                   draft["fingerprint"].encode(), hashlib.sha256).hexdigest()
     return {**draft, "status": "approved", "approved": True,
-            "approved_by": "owner"}
+            "approved_by": "owner", "approval_sig": sig}
 
 
-def pre_answer_checklist(approved, reply, known_facts=()):
+def pre_answer_checklist(approved, reply, known_facts=(), owner_secret=""):
     """Silent deterministic check before answering. No model call.
     Only approved instructions shape the check; a draft is ignored."""
     issues = []
     text = str(reply or "")
     valid = isinstance(approved, dict) and approved.get("approved") is True \
-        and approved.get("approved_by") == "owner" \
+        and approved.get("approved_by") == "owner" and bool(owner_secret) \
         and approved.get("fingerprint") == _fingerprint(
-            approved.get("text", ""), approved.get("patterns") or [])
+            approved.get("text", ""), approved.get("patterns") or []) \
+        and hmac.compare_digest(
+            str(approved.get("approval_sig") or ""),
+            hmac.new(str(owner_secret).encode(),
+                     str(approved.get("fingerprint")).encode(),
+                     hashlib.sha256).hexdigest())
     cats = set(approved.get("patterns") or []) if valid else set()
     if "too_verbose" in cats and len(text) > 600:
         issues.append("too_verbose: reply over 600 chars")
@@ -179,6 +187,6 @@ def pre_answer_checklist(approved, reply, known_facts=()):
         issues.append("asked_needlessly: permission question")
     unchecked = sorted(cats - {"too_verbose", "made_repeat", "wrong",
                                "asked_needlessly"})
-    return {"ok": not issues, "issues": issues,
+    return {"ok": not issues and not unchecked, "issues": issues,
             "checklist": sorted(cats), "unchecked": unchecked,
             "model_calls": 0}
