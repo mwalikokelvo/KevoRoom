@@ -4,11 +4,14 @@ Overnight, an optimization agent reviews partner-agent instructions and
 finds stale entries: superseded values (old pricing, changed guideline),
 duplicate lines, expired dates. It prepares exact diffs for every find.
 
-- **Safe class** (wording, duplicates, expired notes, non-sensitive
-  values): auto-corrected, each with an audit-log entry.
-- **Approval class** (pricing, permissions, releases, spending,
-  secrets, deletions): exact diff prepared, held for user approval,
-  never auto-applied.
+- **Safe class is an allowlist**: duplicate removal, expired-note
+  removal, and canonical keys explicitly marked safe. Auto-corrected,
+  each with an audit-log entry. The class label is re-derived at apply
+  time, never trusted from the proposal.
+- **Approval class is everything else** (pricing, permissions,
+  releases, spending, secrets, guideline/standing-rule changes, other
+  deletions, synonyms included): exact diff prepared, held for user
+  approval, never auto-applied.
 
 Reuses the .learn promotion gate: evidence + exact diff + audit log;
 standing rules change only on the user's word. Corrections-mining feeds
