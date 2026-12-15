@@ -3055,6 +3055,27 @@
    ],
    "source": "Skydive multitask video Dec 15 2026",
    "status": "built"
+  },
+  {
+   "allocation": [
+    "AnF",
+    "AnFBooks",
+    "AnFSpanish",
+    "KevoRoom",
+    "shared"
+   ],
+   "capability": "Clean-core strangler audit all apps (module map, duplication, sprawl, spec checks, slice order, least-code deletions)",
+   "date": "2026-12-15",
+   "evidence": "User Dec 15: keep in mind, tell when best position; full rewrite rejected, strangler slice-by-slice behind pass/fail; CLEAN_CORE_AUDIT.md",
+   "next_action": "Gated: audit read-only only when ALL triggers hold (landing current, spec coverage, vision slices stable, device baseline, no release pending, queue stable); report+slice order for user approval before code moves; do not start rewrite yet",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "shared tier router",
+    "shared toolbox",
+    "shared UI tokens"
+   ],
+   "source": "User direction Dec 15 2026",
+   "status": "queued"
   }
  ],
  "note": "Seeded from real studies/reports/queues in ~/workspace. Evidence cites PRs/reports; anything not device-proven is marked UNVERIFIED. Statuses: learned/queued/built/proven/failed/rejected.",
