@@ -2862,6 +2862,133 @@
    "reuse_candidates": [],
    "source": "Arx video + arx.info Dec 15 2026; workspace qwen4-arx-study/REPORT.md",
    "status": "rejected"
+  },
+  {
+   "allocation": [
+    "shared"
+   ],
+   "capability": "Three-tier AI shared core router (local / BYO-key cloud / real Claude)",
+   "date": "2026-12-15",
+   "evidence": "Local 4B pages 230-566s under real load Dec 13; 35B MoE smallest quant 21.27GB rejected Dec 15; user runs FreeLLMAPI+keys on laptop powering Claude/Mausbot as test bench Dec 15; design THREE_TIER_AI.md; UNVERIFIED until trigger criteria met",
+   "gate": {
+    "check": "Offline/no-key fresh install passes core journeys; routing log names serving tier/provider honestly; confirm-before-send on every tier",
+    "examples": [
+     "Ask about this book (AnFBooks)",
+     "Explain this sentence (AnFSpanish)"
+    ],
+    "interview": {
+     "note": "User Dec 15 2026: keep in mind, bring up when ready and amazing materialized idea; trigger criteria in THREE_TIER_AI.md must all hold before build proposal; interview at build",
+     "questions": [],
+     "status": "clear"
+    },
+    "outcome": "One shared router: instant/local first, Tier A cloud escalation, real Claude hardest; every app works fully offline with no keys",
+    "research": [
+     "THREE_TIER_AI.md Dec 15 2026",
+     "FreeLLMAPI study Dec 15 2026 (workspace freellmapi-study/REPORT.md)"
+    ]
+   },
+   "next_action": "Wait for trigger criteria in THREE_TIER_AI.md; then propose first slice with evidence",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "AnF companion escalation",
+    "KevoRoom tier/cost evidence"
+   ],
+   "source": "User direction Dec 15 2026; KevoRoom THREE_TIER_AI.md",
+   "status": "queued"
+  },
+  {
+   "allocation": [
+    "shared"
+   ],
+   "capability": "FreeLLMAPI BYO-key cloud tier with Tier A/B privacy labels, never cross failover",
+   "date": "2026-12-15",
+   "evidence": "FreeLLMAPI MIT, loopback Docker 127.0.0.1:3001, keys AES-256-GCM beside DB, personal-experimentation disclaimer; Tier A private-ok Groq/Cerebras/OpenRouter-opt-out, Tier B public-only Gemini/Mistral/NVIDIA train-or-eval terms (Dec 15 study); realistic few-key tokens tens of millions not billions",
+   "gate": {
+    "check": "Exhaustion fixture: Tier A caps out -> degrade local/honest error, zero Tier B requests; label/chips match payload; fresh install has no keys and works local-only; loopback bind verified",
+    "examples": [
+     "Groq->Cerebras->OpenRouter-opt-out chain on laptop test bench"
+    ],
+    "interview": {
+     "note": "User Dec 15 2026: keep in mind, bring up when ready and amazing materialized idea; trigger criteria in THREE_TIER_AI.md must all hold before build proposal; interview at build",
+     "questions": [],
+     "status": "clear"
+    },
+    "outcome": "Optional BYO-key cloud tier: privacy label before first use, Tier A private / Tier B public-only, failover never crosses A->B, keys never bundled",
+    "research": [
+     "THREE_TIER_AI.md Dec 15 2026",
+     "BYOM endpoint honesty labels queued Dec 13 (extends to shared)"
+    ]
+   },
+   "next_action": "Prove Tier A chain on laptop test bench; re-verify provider terms at proposal",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "All apps assistant slices"
+   ],
+   "source": "User Dec 15 2026 has FreeLLMAPI+keys on laptop; KevoRoom THREE_TIER_AI.md",
+   "status": "queued"
+  },
+  {
+   "allocation": [
+    "AnFBooks"
+   ],
+   "capability": "AnFBooks assistant slice: ask about this book/passage (shared core)",
+   "date": "2026-12-15",
+   "evidence": "Design THREE_TIER_AI.md; book text is private library so local/Tier A only, never Tier B; UNVERIFIED, gated behind three-tier trigger criteria",
+   "gate": {
+    "check": "Fixture book Q&A cited to passage; network log shows local/Tier A only; works offline local-only degraded honestly",
+    "examples": [
+     "Explain this paragraph",
+     "Quiz me on chapter 3 highlights"
+    ],
+    "interview": {
+     "note": "User Dec 15 2026: keep in mind, bring up when ready and amazing materialized idea; trigger criteria in THREE_TIER_AI.md must all hold before build proposal; interview at build",
+     "questions": [],
+     "status": "clear"
+    },
+    "outcome": "Ask about current book/passage, explain, chapter summary, quiz from highlights via shared core; private text never to Tier B",
+    "research": [
+     "THREE_TIER_AI.md Dec 15 2026"
+    ]
+   },
+   "next_action": "Candidate first slice when trigger criteria met; interview at build",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "Second-brain cited answers"
+   ],
+   "source": "Three-tier design Dec 15 2026; KevoRoom THREE_TIER_AI.md",
+   "status": "queued"
+  },
+  {
+   "allocation": [
+    "AnFSpanish"
+   ],
+   "capability": "AnFSpanish assistant slice: explain sentence / correct writing (shared core)",
+   "date": "2026-12-15",
+   "evidence": "Design THREE_TIER_AI.md; learner text private by default so local/Tier A only, never Tier B; UNVERIFIED, gated behind three-tier trigger criteria",
+   "gate": {
+    "check": "Fixture explanations correct on graded sentences; network log local/Tier A only; offline local-only degraded honestly",
+    "examples": [
+     "Why predecir here?",
+     "Correct my paragraph"
+    ],
+    "interview": {
+     "note": "User Dec 15 2026: keep in mind, bring up when ready and amazing materialized idea; trigger criteria in THREE_TIER_AI.md must all hold before build proposal; interview at build",
+     "questions": [],
+     "status": "clear"
+    },
+    "outcome": "Explain this sentence, why this conjugation, conversation practice, correct my writing via shared core; learner text never to Tier B",
+    "research": [
+     "THREE_TIER_AI.md Dec 15 2026"
+    ]
+   },
+   "next_action": "Slice after shared core proven in first app; interview at build",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "Kato Lomb graded path",
+    "Dictation feedback"
+   ],
+   "source": "Three-tier design Dec 15 2026; KevoRoom THREE_TIER_AI.md",
+   "status": "queued"
   }
  ],
  "note": "Seeded from real studies/reports/queues in ~/workspace. Evidence cites PRs/reports; anything not device-proven is marked UNVERIFIED. Statuses: learned/queued/built/proven/failed/rejected.",
@@ -2898,7 +3025,7 @@
   },
   {
    "date": "2026-12-13",
-   "rule": "Prompt Pyramid FOREVER gate (Dec 13 2026): everything passes through — outcome + pass/fail check, research-first evidence, interview when unclear, real examples/taste before building; massive prompts/ALL CAPS/think-hard pressure rejected as substitutes in Ask, task creation, PR checklist and registry harvest",
+   "rule": "Prompt Pyramid FOREVER gate (Dec 13 2026): everything passes through \u2014 outcome + pass/fail check, research-first evidence, interview when unclear, real examples/taste before building; massive prompts/ALL CAPS/think-hard pressure rejected as substitutes in Ask, task creation, PR checklist and registry harvest",
    "source": "User Dec 13 2026"
   },
   {
@@ -2917,7 +3044,7 @@
   },
   {
    "date": "2026-12-13",
-   "rule": "Local-AI safety (Dec 13 video): right-size the model (smallest that does the task); local != safe if exposed — bind 127.0.0.1 only, never 0.0.0.0/LAN, Ollama expose off, remote via HTTPS tunnel/proxy to localhost; model weights data-only .gguf/.safetensors (+ears .onnx) with pinned SHA-256, pickle-family (.pkl/.pt/.pth/.bin/.ckpt/.joblib), executables and archives refused, trust_remote_code always OFF; free tokens but RAM/battery/heat real, honest RAM tiers (<16GB escalation can page/slow, 8GB = small always-on brain)",
+   "rule": "Local-AI safety (Dec 13 video): right-size the model (smallest that does the task); local != safe if exposed \u2014 bind 127.0.0.1 only, never 0.0.0.0/LAN, Ollama expose off, remote via HTTPS tunnel/proxy to localhost; model weights data-only .gguf/.safetensors (+ears .onnx) with pinned SHA-256, pickle-family (.pkl/.pt/.pth/.bin/.ckpt/.joblib), executables and archives refused, trust_remote_code always OFF; free tokens but RAM/battery/heat real, honest RAM tiers (<16GB escalation can page/slow, 8GB = small always-on brain)",
    "source": "User video Dec 13 2026; audit AnF #399, KevoRoom #29, OmniRoute loopback fix"
   },
   {
