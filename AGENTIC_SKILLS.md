@@ -47,3 +47,14 @@ secrets out), go-agent dependency (tiny/stale, no Go stack),
 superpowers wholesale, find-skills autonomy.
 
 agenticskills.io itself: discovery lead only, verify upstream always.
+
+## Addenda Dec 14-15
+
+- storytold/craft-anything (MIT/Apache-2.0, early alpha, 52,807 stars
+  inflated-looking): LEARNED concepts — inspect, build original,
+  check-against-original, approval cards. Cloning targets rejected.
+- morluto/rea (MIT, 499,846 stars live vs 303k in video — inflated
+  signal, not trust): LEARNED, own-apps debugging / open-source study /
+  interoperability only. Proprietary copying, paywall bypass,
+  spoofing, piracy rejected. No install; pin+sandbox if ever adopted.
+Registry now 88 capabilities.
