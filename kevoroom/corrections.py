@@ -32,9 +32,9 @@ def mine_corrections(texts, min_count=3):
         seen = set()
         for pat, kind in _MARKERS:
             for m in pat.finditer(str(text or "")):
-                phrase = _STOP.sub("", m.group(1)).strip()
+                phrase = _STOP.sub("", redact(m.group(1))).strip()
                 key = _norm(phrase)
-                if len(key) >= 4 and key not in seen:
+                if len(key) >= 4 and "redacted" not in key and key not in seen:
                     seen.add(key)
                     counts[key] = counts.get(key, 0) + 1
                     kinds[key] = kind
@@ -66,7 +66,7 @@ def scan_guardrails(text):
                 findings.append({"kind": kind, "line": i})
     secret = any(f["kind"] not in ("email", "phone") for f in findings)
     return {"verdict": "block" if secret else "warn" if findings else "pass",
-            "findings": findings, "redacted": redact(text)}
+            "findings": findings, "redacted": _KINDS[7][1].sub("[redacted-phone]", redact(text))}
 
 def check_against_original(original, candidate, threshold=0.85):
     """Clean-room proof: candidate must not be a near-copy of an original.
