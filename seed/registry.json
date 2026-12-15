@@ -3058,30 +3058,66 @@
   },
   {
    "allocation": [
+    "AnF",
+    "AnFBooks",
+    "AnFSpanish",
+    "KevoRoom",
+    "shared"
+   ],
+   "capability": "Clean-core strangler audit all apps (module map, duplication, sprawl, spec checks, slice order, least-code deletions)",
+   "date": "2026-12-15",
+   "evidence": "User Dec 15: keep in mind, tell when best position; full rewrite rejected, strangler slice-by-slice behind pass/fail; CLEAN_CORE_AUDIT.md",
+   "gate": {
+    "check": "Report approved by user before code moves; later slices green checks plus independent review plus same behaviour checks, net lines shrink; trigger criteria all hold first",
+    "examples": [
+     "Tier router duplicated across apps",
+     "toolbox and UI tokens as shared core"
+    ],
+    "interview": {
+     "note": "Clear: user Dec 15 keep in mind, tell when best position; no rewrite yet",
+     "status": "clear"
+    },
+    "outcome": "Read-only audit report per app: module map, duplication, sprawl hotspots, spec checks, strangler slice order, least-code deletions, shared-core candidates",
+    "research": [
+     "clean-core audit doc Dec 15 2026"
+    ]
+   },
+   "next_action": "Gated: audit read-only only when ALL triggers hold (landing current, spec coverage, vision slices stable, device baseline, no release pending, queue stable); report+slice order for user approval before code moves; do not start rewrite yet",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "shared tier router",
+    "shared toolbox",
+    "shared UI tokens"
+   ],
+   "source": "User direction Dec 15 2026",
+   "status": "queued"
+  },
+  {
+   "allocation": [
     "KevoRoom",
     "AnF",
     "shared"
    ],
-   "capability": "Explore gallery: private team mini-apps/templates, remix copy with attribution, share scopes, pre-share secret/PII scan",
+   "capability": "Explore gallery: private team mini-apps/templates, fork/live remix with lineage, prompt-as-spec, share scopes, data-class copy rules, pre-share secret/PII scan",
    "date": "2026-12-15",
-   "evidence": "Thin core kevoroom/explore.py + tests/test_explore.py 8 tests; UI wiring/live team use UNVERIFIED",
+   "evidence": "Thin core kevoroom/explore.py + tests/test_explore.py 10 tests; UI wiring/live team use UNVERIFIED",
    "gate": {
-    "check": "tests green; private by default; owner toggle beats featuring; secret/PII blocks share; copy rules files yes, saved data team-only, comments/uploads/docs no",
+    "check": "tests green; private by default; owner toggle beats featuring, no downgrade resurrection; secret/PII blocks share+remix; saved data team+public/team class only, comments/uploads/docs never copy",
     "examples": [
      "Make your own tracker, add approval stage",
      "Show on Explore off removes from gallery"
     ],
     "interview": {
-     "note": "Clear: user sent Claude Explore video Dec 15 2026 for KevoRoom/AnF mini-apps; private team only, no public tab",
+     "note": "Clear: user sent Claude Explore video Dec 15 2026, then asked mine deeper; private team only, no public tab",
      "status": "clear"
     },
-    "outcome": "Team finds and remixes mini-apps/templates safely with attribution and share scopes",
+    "outcome": "Team finds, forks and remixes mini-apps/templates safely with lineage, ranking and moderation",
     "research": [
      "Anthropic Help Center Explore article verified Dec 15 2026",
-     "EXPLORE.md"
+     "EXPLORE.md deeper mining: fork/live, prompt-as-spec, ranking, onboarding, versioning, data-class, analytics privacy, moderation, lineage, starter prompts"
     ]
    },
-   "next_action": "Wire gallery into KevoRoom UI/API + AnF mini-app launcher; screenshot proof",
+   "next_action": "Wire gallery into KevoRoom UI/API + AnF mini-app launcher; screenshot proof; persist + link-token expiry",
    "owner": "kevo",
    "reuse_candidates": [
     "AnF mini-apps",
