@@ -60,7 +60,7 @@ PATTERNS = {  # rule -> (regex, extensions or None for all text)
     "G20": (re.compile(r"\b(?:" + "TO" + r"DO|FIX" + r"ME)\b"), None),
     "G26": (re.compile(r"Access-Control-Allow-" + r"Origin[^\n]*\*"),
             CODE_EXT),
-    "G27": (re.compile(r"(?i)\bdebug\s*[:=]\s*(?:True|true|1)\b"),
+    "G27": (re.compile(r"(?i)[\"']?\bdebug[\"']?\s*[:=]\s*(?:True|true|1)\b"),
             CODE_EXT),
     "G28": (re.compile(r"SimpleHTTP" + r"RequestHandler|autoindex\s+on"),
             CODE_EXT),

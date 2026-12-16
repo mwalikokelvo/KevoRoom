@@ -78,8 +78,8 @@ def evaluate(kind, evidence):
         state, note = (evidence or {}).get(iid, ("unverified", hint))
         if state not in STATES:
             raise ValueError(f"{iid}: bad state {state!r}")
-        if state in ("pass", "na") and not str(note).strip():
-            raise ValueError(f"{iid}: {state} needs evidence note")
+        if not str(note).strip():
+            raise ValueError(f"{iid}: {state} needs a note")
         rows.append((iid, title, state, str(note)))
     states = [r[2] for r in rows]
     if "fail" in states:

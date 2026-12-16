@@ -104,6 +104,35 @@ class GuardTest(unittest.TestCase):
         self.assertEqual(modes.get("G21"), "shadow")
         self.assertNotIn("block", modes.values())
 
+    def test_ship22_patterns_fire_and_stay_quiet(self):
+        cors = "Access-Control-Allow-" + "Origin"
+        self.assertIn("G26", self.ids(self.scan(
+            "a.py", f'h = {{"{cors}": "*"}}\n')))
+        self.assertNotIn("G26", self.ids(self.scan(
+            "a.py", f'h = {{"{cors}": "https://own.test"}}\n')))
+        self.assertIn("G27", self.ids(self.scan(
+            "a.py", "cfg = {'deb" + "ug': True}\n")))
+        self.assertNotIn("G27", self.ids(self.scan(
+            "a.py", "cfg = {'deb" + "ug': False}\n")))
+        handler = "SimpleHTTP" + "RequestHandler"
+        self.assertIn("G28", self.ids(self.scan(
+            "a.py", f"from http.server import {handler}\n")))
+        self.assertNotIn("G28", self.ids(self.scan(
+            "a.py", "from http.server import BaseHTTPRequestHandler\n")))
+        self.assertIn("G29", self.ids(self.scan(
+            "a.py", "logger.info('tok" + "en %s', tok" + "en)\n")))
+        self.assertNotIn("G29", self.ids(self.scan(
+            "a.py", "logger.info('scan clean')\n")))
+        self.assertIn("G30", self.ids(self.scan(
+            "a.py", "x = traceback.format_" + "exc()\n")))
+        self.assertNotIn("G30", self.ids(self.scan(
+            "a.py", "x = 'internal error'\n")))
+        modes = {r: self.rules[r]["mode"]
+                 for r in ("G26", "G27", "G28", "G29", "G30")}
+        self.assertEqual(modes, {"G26": "warn", "G27": "warn",
+                                 "G28": "warn", "G29": "shadow",
+                                 "G30": "shadow"})
+
     def test_autofix_whitespace_only(self):
         p = self.root / "a.py"
         p.write_bytes(b"x = 1   \r\ny = 2")
