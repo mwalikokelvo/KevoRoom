@@ -62,6 +62,10 @@ class ReviewBlockers(unittest.TestCase):
             self.assertTrue(validate_graph(
                 [dict(NODES[0], detail=v)], []), v)
 
+    def test_task_id_not_secret(self):
+        self.assertEqual(validate_graph(
+            [dict(NODES[0], id="task-1")], []), [])
+
     def test_localhost_lookalikes_refused(self):
         for ep in ("localhost.evil.com", "127.0.0.1@evil.com"):
             self.assertTrue(validate_graph(
