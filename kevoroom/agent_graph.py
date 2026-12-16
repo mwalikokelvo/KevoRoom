@@ -50,7 +50,7 @@ def validate_graph(nodes, edges):
             p.append(f"node {n['id']}: secret-like value refused; "
                      "dashboard shows names/status only")
         if n.get("endpoint"):
-            host = str(n["endpoint"]).split("/")[0].rsplit("@", 1)[-1]
+            host = str(n["endpoint"]).split("://")[-1].split("/")[0].rsplit("@", 1)[-1]
             host = host[1:].split("]")[0] if host.startswith("[") \
                 else host.split(":")[0]
             if host not in ("127.0.0.1", "localhost", "::1"):
@@ -108,6 +108,16 @@ def validate_customization(c):
     return p
 
 
+def _host(endpoint):
+    h = str(endpoint).split("://")[-1].split("/")[0].rsplit("@", 1)[-1]
+    return h[1:].split("]")[0] if h.startswith("[") else h.split(":")[0]
+
+
+def _remote(nodes):
+    return [n["id"] for n in nodes if n.get("endpoint")
+            and _host(n["endpoint"]) not in ("127.0.0.1", "localhost", "::1")]
+
+
 def dashboard(nodes, edges, customization=None, now=None):
     """Deterministic payload any UI can render: ring layout by kind,
     status counts, stale flags. Raises ValueError on unsafe input."""
@@ -151,8 +161,5 @@ def dashboard(nodes, edges, customization=None, now=None):
         "edges": [{"source": e["source"], "target": e["target"],
                    "kind": e.get("kind", "uses")} for e in edges or []],
         "counts": counts, "attention": attention,
-        "local_first": not any(n.get("user_added") is True
-                               and n.get("endpoint") for n in nodes),
-        "remote_nodes": [n["id"] for n in nodes
-                         if n.get("user_added") is True
-                         and n.get("endpoint")]}
+        "local_first": not _remote(nodes),
+        "remote_nodes": _remote(nodes)}
