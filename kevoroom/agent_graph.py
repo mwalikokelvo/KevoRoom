@@ -23,8 +23,10 @@ THEMES = {  # original Always&Forever palettes, not a copied HUD
                     "accent": "#7fb069", "alert": "#e4572e"},
 }
 LAYOUTS = {"graph", "list", "table"}
-_SECRET = re.compile(r"(sk-|api[_-]?key|token|password|secret|bearer\s)",
-                     re.I)
+_SECRET = re.compile(
+    r"(sk-|ghp_|github_pat_|AKIA[0-9A-Z]{16}|xox[baprs]-|"
+    r"-----BEGIN|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}|"
+    r"api[ _-]?key|token|password|secret|bearer\s)", re.I)
 _HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 
@@ -34,7 +36,7 @@ def validate_graph(nodes, edges):
     if not nodes:
         return ["graph needs at least one node"]
     for i, n in enumerate(nodes):
-        if not isinstance(n, dict) or not n.get("id") or not n.get("label"):
+        if not isinstance(n, dict) or not isinstance(n.get("id"), str) or not isinstance(n.get("label"), str):
             p.append(f"node {i}: needs id and label")
             continue
         if n["id"] in ids:
@@ -47,12 +49,18 @@ def validate_graph(nodes, edges):
         if _SECRET.search(json.dumps(n)):
             p.append(f"node {n['id']}: secret-like value refused; "
                      "dashboard shows names/status only")
-        if n.get("endpoint") and not str(n["endpoint"]).startswith(
-                ("127.0.0.1", "localhost", "[::1]")):
-            if not n.get("user_added"):
-                p.append(f"node {n['id']}: non-local endpoint must be "
-                         "explicitly user_added (local-first default)")
+        if n.get("endpoint"):
+            host = str(n["endpoint"]).split("/")[0].rsplit("@", 1)[-1]
+            host = host[1:].split("]")[0] if host.startswith("[") \
+                else host.split(":")[0]
+            if host not in ("127.0.0.1", "localhost", "::1"):
+                if n.get("user_added") is not True:
+                    p.append(f"node {n['id']}: non-local endpoint must be "
+                             "explicitly user_added (local-first default)")
     for i, e in enumerate(edges or []):
+        if not isinstance(e, dict):
+            p.append(f"edge {i}: must be an object")
+            continue
         if e.get("source") not in ids or e.get("target") not in ids:
             p.append(f"edge {i}: source/target must be node ids")
         if e.get("kind", "uses") not in EDGE_KINDS:
@@ -66,12 +74,24 @@ def validate_customization(c):
     """Theme/layout/behaviour the user owns; safe defaults, no switches
     that disable safety: confirm_destructive can never be turned off."""
     p = []
+    if c is not None and not isinstance(c, dict):
+        return ["customization must be an object"]
     c = c or {}
-    if c.get("theme", "common_table") not in THEMES and not c.get("palette"):
-        p.append(f"theme must be one of {sorted(THEMES)} or a palette")
-    for k, v in (c.get("palette") or {}).items():
-        if not _HEX.match(str(v)):
-            p.append(f"palette.{k} must be #rrggbb")
+    if c.get("theme", "common_table") not in THEMES:
+        p.append(f"theme must be one of {sorted(THEMES)}")
+    pal = c.get("palette")
+    if pal is not None:
+        if not isinstance(pal, dict) or set(pal) != \
+                {"bg", "panel", "ink", "accent", "alert"}:
+            p.append("palette needs exactly bg/panel/ink/accent/alert")
+        else:
+            for k, v in pal.items():
+                if not _HEX.match(str(v)):
+                    p.append(f"palette.{k} must be #rrggbb")
+            if pal.get("ink") == pal.get("bg") or \
+                    pal.get("alert") == pal.get("bg"):
+                p.append("palette ink/alert must differ from bg "
+                         "(alerts stay visible)")
     if c.get("layout", "graph") not in LAYOUTS:
         p.append(f"layout must be one of {sorted(LAYOUTS)}")
     if c.get("density", "comfortable") not in ("comfortable", "compact"):
@@ -79,8 +99,9 @@ def validate_customization(c):
     if c.get("motion", "reduced") not in ("reduced", "full", "none"):
         p.append("motion must be reduced, full or none")
     r = c.get("refresh_s", 15)
-    if isinstance(r, bool) or not isinstance(r, (int, float)) or r < 5:
-        p.append("refresh_s must be >= 5 (no busy polling)")
+    if isinstance(r, bool) or not isinstance(r, (int, float)) or \
+            not math.isfinite(r) or not 5 <= r <= 3600:
+        p.append("refresh_s must be 5..3600 (no busy polling)")
     if c.get("confirm_destructive") is False:
         p.append("confirm_destructive stays on; customization never "
                  "removes a safety confirmation")
@@ -108,13 +129,12 @@ def dashboard(nodes, edges, customization=None, now=None):
             radius = 0.14 + 0.30 * ring / max(len(by_kind) - 1, 1)
             status = n.get("status", "unknown")
             counts[status] = counts.get(status, 0) + 1
-            stale = bool(now and n.get("updated_at")
-                         and now - n["updated_at"] > 900
+            stale = bool(now and isinstance(n.get("updated_at"),
+                         (int, float)) and now - n["updated_at"] > 900
                          and status in ("working", "waiting"))
             placed.append({
                 "id": n["id"], "label": n["label"], "kind": kind,
                 "status": "stale" if stale else status,
-                "detail": n.get("detail", ""),
                 "x": round(0.5 + radius * math.cos(angle), 4),
                 "y": round(0.5 + radius * math.sin(angle), 4)})
     attention = [n["id"] for n in placed
@@ -130,4 +150,8 @@ def dashboard(nodes, edges, customization=None, now=None):
         "edges": [{"source": e["source"], "target": e["target"],
                    "kind": e.get("kind", "uses")} for e in edges or []],
         "counts": counts, "attention": attention,
-        "local_first": True, "paid_services": []}
+        "local_first": not any(n.get("user_added") is True
+                               and n.get("endpoint") for n in nodes),
+        "remote_nodes": [n["id"] for n in nodes
+                         if n.get("user_added") is True
+                         and n.get("endpoint")]}

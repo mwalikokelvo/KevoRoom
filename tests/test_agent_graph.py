@@ -23,7 +23,7 @@ class AgentGraph(unittest.TestCase):
         self.assertEqual(d["counts"]["working"], 1)
         self.assertEqual(d["attention"], ["build"])
         self.assertTrue(d["local_first"])
-        self.assertEqual(d["paid_services"], [])
+        self.assertEqual(d["remote_nodes"], [])
         self.assertTrue(all(0 <= n["x"] <= 1 for n in d["nodes"]))
 
     def test_stale_working_flagged(self):
@@ -52,3 +52,24 @@ class AgentGraph(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ReviewBlockers(unittest.TestCase):
+    def test_secret_formats_refused(self):
+        for v in ("ghp_"+"a"*20, "AKIA"+"A"*16, "xoxb-123",
+                  "-----BEGIN PRIVATE KEY-----", "api key: abc",
+                  "eyJ"+"a"*12+"."+"b"*12+".sig"):
+            self.assertTrue(validate_graph(
+                [dict(NODES[0], detail=v)], []), v)
+
+    def test_localhost_lookalikes_refused(self):
+        for ep in ("localhost.evil.com", "127.0.0.1@evil.com"):
+            self.assertTrue(validate_graph(
+                [dict(NODES[1], endpoint=ep)], []), ep)
+        self.assertTrue(validate_graph([dict(
+            NODES[1], endpoint="api.example.com", user_added="false")], []))
+
+    def test_palette_and_refresh_guards(self):
+        self.assertTrue(validate_customization({"palette": {"bg": "#000000"}}))
+        self.assertTrue(validate_customization({"refresh_s": float("nan")}))
+        self.assertTrue(validate_customization({"theme": "bogus"}))
