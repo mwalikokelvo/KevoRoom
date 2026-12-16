@@ -28,6 +28,17 @@ class MentalWorkout(unittest.TestCase):
         self.assertIn("does not diagnose", plan["disclaimer"])
         self.assertEqual(level(0), 1)
         self.assertEqual(level(7), 2)
+        for m in range(5, 31):
+            blocks = session_plan(minutes=m)["blocks"]
+            self.assertTrue(all(b["minutes"] > 0 for b in blocks), m)
+            self.assertEqual(sum(b["minutes"] for b in blocks), m)
+        self.assertEqual(session_plan(north_star=None)["north_star"], "")
+        with self.assertRaises(ValueError):
+            timer_state(0, float("inf"))
+        with self.assertRaises(ValueError):
+            rest_guard(9, 1, slept_hours=float("nan"))
+        with self.assertRaises(ValueError):
+            streak(5, TODAY)
         for bad in (4, 31, True, "30"):
             with self.assertRaises(ValueError):
                 session_plan(minutes=bad)

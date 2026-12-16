@@ -4,7 +4,8 @@ Mechanisms learned, wording original: one question a day, handwriting,
 reading, gradual difficulty, a media diet, and rest. This is a habit
 planner, not medical advice; it makes no health claims.
 """
-from datetime import date, timedelta
+import math
+from datetime import date, datetime, timedelta
 
 DISCLAIMER = ("A personal habit planner only. It does not diagnose, treat, "
               "or promise any health or intelligence outcome.")
@@ -44,7 +45,8 @@ def daily_prompt(day, lang="en"):
 def level(completed_sessions):
     """Progressive overload, gently: +1 level per 7 sessions, capped at 5.
 
-    Difficulty grows by minutes and depth, never by punishment.
+    Reported in the plan so apps can deepen prompts; minutes stay
+    user-chosen, never punishment.
     """
     if not isinstance(completed_sessions, int) or isinstance(
             completed_sessions, bool) or completed_sessions < 0:
@@ -58,8 +60,8 @@ def session_plan(completed_sessions=0, minutes=MAX_MINUTES, north_star=""):
             or not 5 <= minutes <= MAX_MINUTES:
         raise ValueError("minutes must be an int between 5 and 30")
     lv = level(completed_sessions)
-    write = max(5, minutes // 3)
-    read = max(5, minutes // 3)
+    write = max(1, minutes // 3)
+    read = max(1, minutes // 3)
     question = minutes - write - read
     return {
         "level": lv,
@@ -72,7 +74,7 @@ def session_plan(completed_sessions=0, minutes=MAX_MINUTES, north_star=""):
             {"kind": "one_question", "minutes": question,
              "note": "Stay with a single question; depth over breadth."},
         ],
-        "north_star": str(north_star).strip()[:200],
+        "north_star": ("" if north_star is None else str(north_star)).strip()[:200],
         "flow_guard": "Phone away, one tab, timer visible.",
         "craftsman_note": "Make or mend one small thing with your hands.",
         "fuel_note": "Use your own routine for food and drink; "
@@ -84,8 +86,9 @@ def session_plan(completed_sessions=0, minutes=MAX_MINUTES, north_star=""):
 def timer_state(started_epoch, now_epoch, minutes=MAX_MINUTES):
     """Pure timer math; the app renders it, no polling loop lives here."""
     for v in (started_epoch, now_epoch):
-        if not isinstance(v, (int, float)) or isinstance(v, bool):
-            raise ValueError("epochs must be numbers")
+        if not isinstance(v, (int, float)) or isinstance(v, bool) \
+                or not math.isfinite(v):
+            raise ValueError("epochs must be finite numbers")
     if not isinstance(minutes, int) or not 5 <= minutes <= MAX_MINUTES:
         raise ValueError("minutes must be an int between 5 and 30")
     elapsed = max(0.0, float(now_epoch) - float(started_epoch))
@@ -97,9 +100,13 @@ def timer_state(started_epoch, now_epoch, minutes=MAX_MINUTES):
 
 def streak(completed_days, today):
     """Consecutive days ending today or yesterday (today may be pending)."""
+    if completed_days is not None and not hasattr(completed_days, "__iter__"):
+        raise ValueError("completed_days must be iterable")
     days = set()
     for d in completed_days or []:
-        if isinstance(d, date):
+        if isinstance(d, datetime):
+            days.add(d.date())
+        elif isinstance(d, date):
             days.add(d)
     if not isinstance(today, date):
         raise ValueError("today must be a date")
@@ -114,8 +121,9 @@ def streak(completed_days, today):
 def media_diet(feed_minutes, budget_minutes=30):
     """Compare self-reported feed time with the user's own budget."""
     for v in (feed_minutes, budget_minutes):
-        if not isinstance(v, (int, float)) or isinstance(v, bool) or v < 0:
-            raise ValueError("minutes must be non-negative numbers")
+        if not isinstance(v, (int, float)) or isinstance(v, bool) \
+                or not math.isfinite(v) or v < 0:
+            raise ValueError("minutes must be finite non-negative numbers")
     over = max(0, feed_minutes - budget_minutes)
     return {"within_budget": over == 0, "over_by": over,
             "swap": "Trade the overage for reading or handwriting."
