@@ -20,8 +20,8 @@ accounts/debug flags · S19 hide stack traces · S20 cap uploads ·
 S21 directory listing off · S22 test the checks, send a report.
 
 Guard coverage added: G26 cors-wildcard, G27 debug-on,
-G28 directory-listing, G29 log-secret (warn), G30
-stack-trace-return (shadow). Ladder unchanged: only the
+G28 directory-listing (warn), G29 log-secret +
+G30 stack-trace-return (shadow, false positives first). Ladder unchanged: only the
 catastrophic six block; promotion needs clean metrics + user word.
 
 ## Audit Dec 16 (evidence in PR/queue, summary here)
