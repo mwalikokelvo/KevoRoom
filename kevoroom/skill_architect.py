@@ -10,6 +10,7 @@ produces evidence and a reviewable plan.
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 from dataclasses import dataclass, field
 
@@ -29,6 +30,7 @@ RISK_MARKERS = {
     "secret_access": re.compile(r"(environ|getenv|\.env\b|api[_-]?key|token|password|private[_-]?key|\.ssh|\.aws|credentials)", re.I),
     "destructive": re.compile(r"\b(rm\s+-[rf]{1,2}\b|shutil\.rmtree|os\.remove|unlink\s*\()"),
     "wildcard_bind": re.compile(r"0\.0\.0\.0"),
+    "powershell": re.compile(r"(Remove-Item|Invoke-WebRequest|Invoke-RestMethod|Invoke-Expression|\biex\b|Start-Process)", re.I),
 }
 
 
@@ -97,7 +99,8 @@ def validate_skill(name, files):
     if unknown:
         report.errors.append("unknown frontmatter keys: " + ", ".join(sorted(unknown)))
     for rel, text in sorted(files.items()):
-        if rel.startswith("/") or ".." in rel.split("/"):
+        norm = rel.replace("\\", "/")
+        if norm.startswith("/") or ".." in norm.split("/") or re.match(r"^[a-zA-Z]:", norm):
             report.errors.append(f"unsafe path: {rel}")
         for risk, pattern in RISK_MARKERS.items():
             if pattern.search(text) and risk not in report.risks:
@@ -177,7 +180,7 @@ def scaffold(name, outcome, when):
     description = f"{outcome} Use when {when}."
     return {
         "SKILL.md": (
-            f"---\nname: {name}\ndescription: {description}\n---\n\n"
+            f"---\nname: {name}\ndescription: {json.dumps(description)}\n---\n\n"
             f"# {name}\n\n## Outcome\n{outcome}\n\n"
             "## Steps\n1. Read the nearest CONTEXT.md first.\n"
             "2. Do the smallest change that fully solves it.\n"

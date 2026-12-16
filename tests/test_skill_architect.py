@@ -70,3 +70,15 @@ class ReviewBlockerTests(unittest.TestCase):
         a = validate_skill("demo-skill", dict(GOOD, **{"scripts/r.py": "x=1"}))
         b = validate_skill("demo-skill", dict(GOOD, **{"references/r.py": "x=1"}))
         self.assertNotEqual(a.digest, b.digest)
+
+class HardeningTests(unittest.TestCase):
+    def test_powershell_and_windows_path_flagged(self):
+        files = dict(GOOD, **{"scripts/run.ps1": "Remove-Item -Recurse -Force x; Invoke-WebRequest y"})
+        self.assertFalse(validate_skill("demo-skill", files).ok)
+        files = dict(GOOD, **{"..\\evil.py": "x=1"})
+        self.assertFalse(validate_skill("demo-skill", files).ok)
+
+    def test_scaffold_yaml_safe_description(self):
+        files = scaffold("ok-skill", "Do: evil # thing", "asked")
+        meta, _ = parse_frontmatter(files["SKILL.md"])
+        self.assertIn("Do: evil", meta["description"])
