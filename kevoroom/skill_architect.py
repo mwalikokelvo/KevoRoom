@@ -109,8 +109,9 @@ def validate_skill(name, files):
             "heuristic risk scan (not a trust gate); human review: " + ", ".join(report.risks))
     h = hashlib.sha256()
     for k in sorted(files):
-        h.update(k.encode()); h.update(str(len(files[k])).encode())
-        h.update(files[k].encode())
+        kb, vb = k.encode(), files[k].encode()
+        h.update(len(kb).to_bytes(8, "big")); h.update(kb)
+        h.update(len(vb).to_bytes(8, "big")); h.update(vb)
     report.digest = h.hexdigest()[:16]
     report.ok = not report.errors and not report.risks
     return report
