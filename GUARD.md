@@ -11,8 +11,8 @@ metrics. No release; nothing here publishes anything.
 approval, one rule at a time. In the pilot only the catastrophic six
 block: G01 secrets, G02 personal name, G03 unsafe models (committed
 weights or unpinned model downloads), G04 wildcard bind, G05 scripted
-release, G06 direct main. The other 19 rules warn or shadow; see
-`guard/rules.json` for all 25 with reasons.
+release, G06 direct main. The other 24 rules warn or shadow; see
+`guard/rules.json` for all 30 with reasons.
 
 Personal-name tokens are never stored in the repo: set
 `GUARD_NAME_TOKENS` (comma-separated) in your shell/CI secret and G02
@@ -21,7 +21,7 @@ enforces them; unset, G02 is inert and the scrub stays a review duty.
 ## Use
 
 ```sh
-python guard/guard.py --check-manifest   # 25 rules, parity gate
+python guard/guard.py --check-manifest   # 30 rules, parity gate
 python guard/guard.py --staged           # what pre-commit runs
 python guard/guard.py --all              # what CI runs (mirror)
 python guard/guard.py --changed origin/main --summary

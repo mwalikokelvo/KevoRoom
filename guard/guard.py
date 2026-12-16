@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Guard pilot: shadow-first checks, catastrophic-only blocking.
 
-One manifest (rules.json, 25 rules) drives local hooks and CI alike, so
+One manifest (rules.json, 30 rules) drives local hooks and CI alike, so
 parity is structural: same script, same manifest, same verdict. Modes:
 block (catastrophic six only) fails; warn prints; shadow only counts
 into metrics until promoted. Auto-fix touches only deterministic
@@ -58,6 +58,17 @@ PATTERNS = {  # rule -> (regex, extensions or None for all text)
     "G18": (re.compile(r"\.execute\s*\(\s*(?:f[\"']|[\"'][^\"']*[\"']\s*"
                        r"(?:%|\+))"), {".py"}),
     "G20": (re.compile(r"\b(?:" + "TO" + r"DO|FIX" + r"ME)\b"), None),
+    "G26": (re.compile(r"Access-Control-Allow-" + r"Origin[^\n]*\*"),
+            CODE_EXT),
+    "G27": (re.compile(r"(?i)[\"']?\bdebug[\"']?\s*[:=]\s*(?:True|true|1)\b"),
+            CODE_EXT),
+    "G28": (re.compile(r"SimpleHTTP" + r"RequestHandler|autoindex\s+on"),
+            CODE_EXT),
+    "G29": (re.compile(r"(?i)(?:log|logger|logging|print|console\.log)[\w.]*\s*\([^)]*"
+                       r"\b(?:token|password|api[_-]?key|secret)\b"),
+            {".py", ".js"}),
+    "G30": (re.compile(r"traceback\.format_exc|format_exception"),
+            {".py"}),
 }
 
 
@@ -67,11 +78,11 @@ def load_manifest():
 
 
 def check_manifest(rules):
-    """Parity gate: exactly 25 rules, ids match this implementation,
+    """Parity gate: exactly 30 rules, ids match this implementation,
     only the catastrophic six may block, autofix only G22-G24."""
     errors = []
-    if len(rules) != 25:
-        errors.append(f"manifest has {len(rules)} rules, want 25")
+    if len(rules) != 30:
+        errors.append(f"manifest has {len(rules)} rules, want 30")
     implemented = (CATASTROPHIC | AUTOFIX | set(PATTERNS) |
                    {"G07", "G15", "G19", "G21", "G25"})
     if set(rules) != implemented:
@@ -285,8 +296,8 @@ def main(argv=None):
         return 2
     if args.check_manifest and not (args.all or args.staged
                                     or args.changed or args.paths):
-        print("manifest ok: 25 rules, catastrophic-only blocking, "
-              "autofix G22-G24")
+        print(f"manifest ok: {len(rules)} rules, catastrophic-only "
+              "blocking, autofix G22-G24")
         return 0
     changed = None
     if args.all:
