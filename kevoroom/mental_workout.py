@@ -149,7 +149,8 @@ def rest_guard(hour, consecutive_days, slept_hours=None):
         reasons.append("six days in a row: plan a rest day")
     if slept_hours is not None:
         if not isinstance(slept_hours, (int, float)) \
-                or isinstance(slept_hours, bool) or slept_hours < 0:
+                or isinstance(slept_hours, bool) \
+                or not math.isfinite(slept_hours) or slept_hours < 0:
             raise ValueError("slept_hours must be a non-negative number")
         if slept_hours < 6:
             reasons.append("short night logged: keep today light")
