@@ -57,7 +57,7 @@ if __name__ == "__main__":
 class ReviewBlockers(unittest.TestCase):
     def test_secret_formats_refused(self):
         for v in ("ghp_"+"a"*20, "AKIA"+"A"*16, "xoxb-123",
-                  "-----BEGIN PRIVATE KEY-----", "api key: abc",
+                  "-----BEGIN "+"PRIVATE KEY-----", "api key: abc",
                   "eyJ"+"a"*12+"."+"b"*12+".sig"):
             self.assertTrue(validate_graph(
                 [dict(NODES[0], detail=v)], []), v)
