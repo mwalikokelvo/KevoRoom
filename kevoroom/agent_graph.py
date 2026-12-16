@@ -128,13 +128,14 @@ def dashboard(nodes, edges, customization=None, now=None):
             angle = 2 * math.pi * i / max(len(group), 1)
             radius = 0.14 + 0.30 * ring / max(len(by_kind) - 1, 1)
             status = n.get("status", "unknown")
-            counts[status] = counts.get(status, 0) + 1
             stale = bool(now and isinstance(n.get("updated_at"),
                          (int, float)) and now - n["updated_at"] > 900
                          and status in ("working", "waiting"))
+            shown = "stale" if stale else status
+            counts[shown] = counts.get(shown, 0) + 1
             placed.append({
                 "id": n["id"], "label": n["label"], "kind": kind,
-                "status": "stale" if stale else status,
+                "status": shown,
                 "x": round(0.5 + radius * math.cos(angle), 4),
                 "y": round(0.5 + radius * math.sin(angle), 4)})
     attention = [n["id"] for n in placed
