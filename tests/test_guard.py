@@ -47,9 +47,9 @@ class GuardTest(unittest.TestCase):
     def ids(self, findings):
         return {f["rule"] for f in findings}
 
-    def test_manifest_25_catastrophic_only_blocking(self):
+    def test_manifest_30_catastrophic_only_blocking(self):
         self.assertEqual(guard.check_manifest(self.rules), [])
-        self.assertEqual(len(self.rules), 25)
+        self.assertEqual(len(self.rules), 30)
         blocking = {r for r, v in self.rules.items()
                     if v["mode"] == "block"}
         self.assertEqual(blocking, guard.CATASTROPHIC)
