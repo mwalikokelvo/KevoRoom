@@ -26,7 +26,7 @@ LAYOUTS = {"graph", "list", "table"}
 _SECRET = re.compile(
     r"((?<![A-Za-z0-9])sk-[A-Za-z0-9]|ghp_|github_pat_|AKIA[0-9A-Z]{16}|xox[baprs]-|"
     r"-----BEGIN|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}|"
-    r"api[ _-]?key|token|password|secret|bearer\s)", re.I)
+    r"sk_(live|test)_|AIza[0-9A-Za-z_-]{10,}|glpat-|hf_[A-Za-z0-9]{10,}|api[ _-]?key|token|password|secret|bearer\s)", re.I)
 _HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 
