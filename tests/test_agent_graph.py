@@ -112,7 +112,7 @@ class HardeningFollowUp(unittest.TestCase):
     def test_ordinary_words_not_secrets(self):
         for label in ("Token budget", "Password manager", "Secret sauce",
                       "Bearer authentication", "API key rotation",
-                      "Secretary notes"):
+                      "Secretary notes", "my token is ready"):
             self.assertEqual(validate_graph(
                 [dict(NODES[0], label=label)], []), [], label)
         self.assertEqual(validate_graph(

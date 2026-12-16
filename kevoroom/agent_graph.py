@@ -41,7 +41,10 @@ _SECRET = re.compile(
     r"(?<![A-Za-z0-9])(?:api[ _-]?key|access[ _-]?token|"
     r"refresh[ _-]?token|auth[ _-]?token|token|password|passwd|"
     r"client[ _-]?secret|secret|private[ _-]?key|authorization)"
-    r"[\"']?\s*(?:[:=]|\bis\b)\s*[\"']?[^\s\"']+|"
+    r"[\"']?\s*(?:[:=]\s*[\"']?[^\s\"']+|"
+    r"\bis\s+[\"']?(?!(?:ready|expired|valid|invalid|required|"
+    r"missing|empty|set|enabled|disabled|rotated|changed|reset|"
+    r"wrong|correct)\b)[^\s\"']+)|"
     r"bearer\s+(?=[A-Za-z0-9._~+/=-]*[0-9._~+/=-])"
     r"[A-Za-z0-9._~+/=-]{8,})", re.I)
 _HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
