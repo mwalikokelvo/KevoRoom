@@ -9,6 +9,7 @@ AnF renders this later; KevoRoom owns the shared core.
 import json
 import math
 import re
+from urllib.parse import urlparse
 
 KINDS = {"agent", "process", "memory", "skill", "channel", "model", "ui"}
 STATUSES = {"idle", "working", "waiting", "blocked", "failed", "done",
@@ -50,9 +51,7 @@ def validate_graph(nodes, edges):
             p.append(f"node {n['id']}: secret-like value refused; "
                      "dashboard shows names/status only")
         if n.get("endpoint"):
-            host = str(n["endpoint"]).split("://")[-1].split("/")[0].rsplit("@", 1)[-1]
-            host = host[1:].split("]")[0] if host.startswith("[") \
-                else host.split(":")[0]
+            host = _host(n["endpoint"])
             if host not in ("127.0.0.1", "localhost", "::1"):
                 if n.get("user_added") is not True:
                     p.append(f"node {n['id']}: non-local endpoint must be "
@@ -109,8 +108,8 @@ def validate_customization(c):
 
 
 def _host(endpoint):
-    h = str(endpoint).split("://")[-1].split("/")[0].rsplit("@", 1)[-1]
-    return h[1:].split("]")[0] if h.startswith("[") else h.split(":")[0]
+    e = str(endpoint)
+    return urlparse(e if "://" in e else "//" + e).hostname or ""
 
 
 def _remote(nodes):
