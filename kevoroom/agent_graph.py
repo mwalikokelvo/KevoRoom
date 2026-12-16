@@ -24,8 +24,22 @@ THEMES = {  # original Always&Forever palettes, not a copied HUD
 }
 LAYOUTS = {"graph", "list", "table"}
 # Credential shapes only: known prefixes, URL-embedded passwords, and
-# keyword assignments (a keyword, a separator, a value). Bare
-# ordinary words ("Token budget", "Password manager") pass.
+# keyword assignments (a keyword, a separator or a digit-bearing
+# value). Bare ordinary words ("Token budget", "Password manager",
+# "Auth 2.0 flow") pass; status phrases ("token is expired",
+# "password: required", "secret is sauce") pass.
+_STATUS_INNER = (r"ready|expired|valid|invalid|required|missing|"
+                 r"empty|set|enabled|disabled|rotated|changed|reset|"
+                 r"wrong|correct")
+_STATUS_WORDS = "(?:" + _STATUS_INNER + ")"
+# Separator/"is" assignment, plus a bare space-separated value only
+# when it bears a digit ("password hunter2", not "Password manager").
+_ASSIGN = (r"[\"']?\s*(?:[:=]\s*[\"']?(?!" + _STATUS_WORDS +
+           r"\b)[^\s\"']+|\bis\s+[\"']?(?!(?:"
+           + _STATUS_INNER + r"|sauce|out)\b)[^\s\"']+|"
+           r"\s+[\"']?(?=[^\s\"']*\d)[^\s\"']+)")
+# "auth" alone takes separator/"is" forms only, so "Auth 2.0" passes.
+_ASSIGN_NO_SPACE = _ASSIGN.rsplit("|", 1)[0] + ")"
 _SECRET = re.compile(
     r"((?<![A-Za-z0-9])(?:sk-[A-Za-z0-9]|(?:sk|rk)_(?:live|test)_|"
     r"whsec_[A-Za-z0-9]{8,}|gh[pousr]_[A-Za-z0-9]{8,}|github_pat_|"
@@ -38,24 +52,26 @@ _SECRET = re.compile(
     r"AIza[0-9A-Za-z_-]{10,}|SG\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}|"
     r"eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}|-----BEGIN)|"
     r"://[^\s/:@]+:[^\s/@]+@|"
-    r"(?<![A-Za-z0-9])(?:api[ _-]?key|access[ _-]?token|"
-    r"refresh[ _-]?token|auth[ _-]?token|token|password|passwd|"
-    r"client[ _-]?secret|secret|private[ _-]?key|authorization)"
-    r"[\"']?\s*(?:[:=]\s*[\"']?[^\s\"']+|"
-    r"\bis\s+[\"']?(?!(?:ready|expired|valid|invalid|required|"
-    r"missing|empty|set|enabled|disabled|rotated|changed|reset|"
-    r"wrong|correct)\b)[^\s\"']+)|"
-    r"bearer\s+(?=[A-Za-z0-9._~+/=-]*[0-9._~+/=-])"
-    r"[A-Za-z0-9._~+/=-]{8,})", re.I)
+    r"(?<![A-Za-z0-9])(?:x[ _-]?api[ _-]?key|api[ _-]?key|"
+    r"access[ _-]?token|refresh[ _-]?token|auth[ _-]?token|token|"
+    r"password|passwd|pwd|client[ _-]?secret|secret|"
+    r"private[ _-]?key|authorization|credentials?)" + _ASSIGN + "|"
+    r"(?<![A-Za-z0-9])auth" + _ASSIGN_NO_SPACE + "|"
+    # Bearer values need no digit; exempt ordinary following words.
+    r"bearer\s+(?!(?:authentication|authorization|bonds?|"
+    r"instruments?|cheques?|checks?|shares?|securities|tokens?|"
+    r"credentials?)\b)[A-Za-z0-9._~+/=-]{8,})", re.I)
 _HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 _SECRET_KEYS = {"token", "accesstoken", "refreshtoken", "authtoken",
-                "apikey", "password", "passwd", "secret", "clientsecret",
-                "privatekey", "authorization", "bearer"}
+                "apikey", "xapikey", "password", "passwd", "pwd",
+                "secret", "clientsecret", "privatekey", "authorization",
+                "auth", "credential", "credentials", "bearer"}
 
 
 def _secret_in(value, seen=None, depth=0):
     """True if any string inside value (dict/list/tuple/set, cycle-safe)
-    looks like a credential, or a credential-named field holds a string.
+    looks like a credential, or a credential-named field holds any
+    value (string or not) other than None/empty-string.
     Non-serializable values are walked, never json-dumped, so malformed
     types cannot crash validation."""
     if depth > 50:  # pathological nesting: refuse, never recurse-crash
@@ -72,7 +88,7 @@ def _secret_in(value, seen=None, depth=0):
         for k, v in value.items():
             key = re.sub(r"[^a-z0-9]", "", k.lower()) \
                 if isinstance(k, str) else ""
-            if key in _SECRET_KEYS and isinstance(v, str) and v.strip():
+            if key in _SECRET_KEYS and v is not None and v != "":
                 return True
             if _secret_in(k, seen, depth + 1) or \
                     _secret_in(v, seen, depth + 1):

@@ -191,3 +191,42 @@ class HardeningFollowUp(unittest.TestCase):
             d = dashboard([dict(NODES[0], updated_at=updated)], [],
                           now=10 ** 9)
             self.assertEqual(d["nodes"][0]["status"], "working")
+
+
+class ReviewRound2Secrets(unittest.TestCase):
+    def test_bearer_letters_only_refused(self):
+        self.assertTrue(validate_graph(
+            [dict(NODES[0], label="Bearer " + "abcdefghij")], []))
+        for label in ("Bearer authentication", "Bearer bonds"):
+            self.assertEqual(validate_graph(
+                [dict(NODES[0], label=label)], []), [], label)
+
+    def test_space_separated_digit_values_refused(self):
+        for v in ("password " + "hunter2", "token " + "abc123def456",
+                  "api key " + "abc123", "pwd " + "hunter2"):
+            self.assertTrue(validate_graph(
+                [dict(NODES[0], label=v)], []), v)
+        for label in ("Token budget", "Password manager",
+                      "token budget 5000", "Auth 2.0 flow",
+                      "secret is sauce", "password: required"):
+            self.assertEqual(validate_graph(
+                [dict(NODES[0], label=label)], []), [], label)
+
+    def test_more_credential_names_refused(self):
+        for v in ("pwd=" + "xyz", "auth: " + "xyz",
+                  "credential: " + "xyz", "x-api-key: " + "xyz"):
+            self.assertTrue(validate_graph(
+                [dict(NODES[0], label=v)], []), v)
+        for key in ("x-api-key", "auth", "pwd", "credential",
+                    "credentials"):
+            self.assertTrue(validate_graph(
+                [dict(NODES[0], **{key: "abc"})], []), key)
+
+    def test_credential_fields_any_value_refused(self):
+        for key, value in (("token", 123), ("password", ["x"]),
+                           ("secret", b"x"), ("token", 0)):
+            self.assertTrue(validate_graph(
+                [dict(NODES[0], **{key: value})], []), key)
+        for key, value in (("token", None), ("password", "")):
+            self.assertEqual(validate_graph(
+                [dict(NODES[0], **{key: value})], []), [], key)
