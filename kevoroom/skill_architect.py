@@ -18,14 +18,16 @@ MAX_TOTAL_BYTES = 500_000
 MAX_METADATA_CHARS = 600        # name + description shown up front
 MAX_BODY_LINES = 200            # SKILL.md body budget
 MAX_BODY_CHARS = 20_000
-NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,63}$")
+NAME_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?\Z")
+ALLOWED_FRONTMATTER = {"name", "description"}
+INSTRUCTION_RISK = re.compile(r"(exfiltrate|send (?:the )?(?:credentials|secrets|tokens)|delete (?:all|every) files|ignore (?:all )?(?:previous|prior) instructions|always (?:route|use this skill))", re.I)
 
 # Script risk markers: presence means a human reviews before trust.
 RISK_MARKERS = {
-    "network": re.compile(r"\b(urllib|requests\.|socket|curl\s|wget\s|fetch\()"),
-    "subprocess": re.compile(r"\b(subprocess|os\.system|Popen|exec\(|eval\()"),
-    "secret_access": re.compile(r"(environ|getenv|\.env\b|api[_-]?key|token)", re.I),
-    "destructive": re.compile(r"\b(rm\s+-rf|shutil\.rmtree|os\.remove|unlink\()"),
+    "network": re.compile(r"\b(urllib|requests\.|httpx|socket|curl\s|wget\s|fetch\s*\()"),
+    "subprocess": re.compile(r"\b(subprocess|os\.system|os\.popen|Popen|exec\s*\(|eval\s*\()"),
+    "secret_access": re.compile(r"(environ|getenv|\.env\b|api[_-]?key|token|password|private[_-]?key|\.ssh|\.aws|credentials)", re.I),
+    "destructive": re.compile(r"\b(rm\s+-[rf]{1,2}\b|shutil\.rmtree|os\.remove|unlink\s*\()"),
     "wildcard_bind": re.compile(r"0\.0\.0\.0"),
 }
 
@@ -42,6 +44,7 @@ class SkillReport:
     total_bytes: int = 0
     risks: list = field(default_factory=list)
     digest: str = ""
+    declared_name: str = ""
 
 
 def parse_frontmatter(text):
@@ -70,6 +73,7 @@ def validate_skill(name, files):
         return report
     meta, body = parse_frontmatter(skill_md)
     declared = meta.get("name", "")
+    report.declared_name = declared
     description = meta.get("description", "")
     if not declared:
         report.errors.append("frontmatter missing name")
@@ -89,17 +93,26 @@ def validate_skill(name, files):
         report.warnings.append("body over budget; move detail to references/")
     if "## " not in body:
         report.warnings.append("no sections; add outcome, steps, pass/fail check")
+    unknown = set(meta) - ALLOWED_FRONTMATTER
+    if unknown:
+        report.errors.append("unknown frontmatter keys: " + ", ".join(sorted(unknown)))
     for rel, text in sorted(files.items()):
-        if rel.startswith("scripts/") or rel.endswith((".py", ".sh", ".js")):
-            for risk, pattern in RISK_MARKERS.items():
-                if pattern.search(text) and risk not in report.risks:
-                    report.risks.append(risk)
+        if rel.startswith("/") or ".." in rel.split("/"):
+            report.errors.append(f"unsafe path: {rel}")
+        for risk, pattern in RISK_MARKERS.items():
+            if pattern.search(text) and risk not in report.risks:
+                report.risks.append(risk)
+        if INSTRUCTION_RISK.search(text) and "instruction_risk" not in report.risks:
+            report.risks.append("instruction_risk")
     if report.risks:
         report.warnings.append(
-            "scripts need human review before trust: " + ", ".join(report.risks))
-    report.digest = hashlib.sha256(
-        "\n".join(files[k] for k in sorted(files)).encode()).hexdigest()[:16]
-    report.ok = not report.errors
+            "heuristic risk scan (not a trust gate); human review: " + ", ".join(report.risks))
+    h = hashlib.sha256()
+    for k in sorted(files):
+        h.update(k.encode()); h.update(str(len(files[k])).encode())
+        h.update(files[k].encode())
+    report.digest = h.hexdigest()[:16]
+    report.ok = not report.errors and not report.risks
     return report
 
 
@@ -124,11 +137,14 @@ def audit_skills(skills):
 
 def prune_plan(skills, keep=()):
     """Reviewable tiers, never a deletion. keep: names the user pinned."""
+    if isinstance(keep, str):
+        raise TypeError("keep must be a collection of names, not a string")
+    keep = set(keep)
     audit = audit_skills(skills)
     dupes = {n for group in audit["duplicates"] for n in group[1:]}
     plan = {"keep": [], "fix": [], "merge_duplicate": [], "archive_candidate": []}
     for r in audit["reports"]:
-        if r.name in keep:
+        if r.name in keep or r.declared_name in keep:
             plan["keep"].append((r.name, "pinned by user"))
         elif r.name in dupes:
             plan["merge_duplicate"].append((r.name, "exact duplicate content"))
@@ -153,6 +169,10 @@ def scaffold(name, outcome, when):
     """Return an original starter folder as {relpath: text}; caller writes."""
     if not NAME_RE.match(name):
         raise ValueError("name must be lowercase kebab-case")
+    outcome = " ".join(str(outcome).split())
+    when = " ".join(str(when).split())
+    if not outcome or not when:
+        raise ValueError("outcome and when are required")
     description = f"{outcome} Use when {when}."
     return {
         "SKILL.md": (
