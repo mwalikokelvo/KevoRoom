@@ -652,6 +652,13 @@ def make_handler(room, limiter=None, policy=None):
         timeout = 30
         _cors_origin = None
         def log_message(self, *a): pass
+        def send_error(self, code, message=None, explain=None):
+            # Stdlib errors (501 unimplemented method, bad request
+            # line) send "Connection: close" but never set this flag:
+            # under keep-alive an unread body would be parsed as the
+            # next request on the same socket.
+            self.close_connection = True
+            super().send_error(code, message, explain)
         def _headers(self, code, ctype, length, cache="no-store", extra=()):
             self.send_response(code); self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(length))
@@ -679,6 +686,9 @@ def make_handler(room, limiter=None, policy=None):
             self._headers(code, "application/json", len(b), extra=extra)
             self.wfile.write(b)
         def _check(self, method, path):
+            # Per-request state: a keep-alive connection must not let
+            # a refused request inherit the last one's CORS origin.
+            self._cors_origin = None
             bearer = self.headers.get("Authorization", "").startswith("Bearer ") \
                 and bool(self.headers.get("Authorization", "")[7:].strip())
             bootstrap = path == "/api/register_agent" and not room.db.execute(

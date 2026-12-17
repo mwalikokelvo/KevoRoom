@@ -9,7 +9,8 @@ from kevoroom.hardening import RateLimiter, WebPolicy
 from kevoroom.server import STATIC, _static, make_handler
 
 # Shell text the phone PWA pays on a cold load. Measured Dec 17:
-# 132,043 raw / ~35,600 gzipped. Budget leaves room to build, not
+# 132,043 raw / ~35,600 gzipped (142,308 / 38,387 after the bot
+# UI landed). Budget leaves room to build, not
 # room to quietly double.
 SHELL = ("index.html", "app.js", "styles.css", "motion.js", "motion.css")
 RAW_BUDGET, GZIP_BUDGET = 180_000, 55_000
@@ -113,10 +114,11 @@ class SpeedTest(unittest.TestCase):
             srv.shutdown(); srv.server_close()
 
 
-    def _serve(self, limiter=None):
+    def _serve(self, limiter=None, policy=None):
         srv = ThreadingHTTPServer(
             ("127.0.0.1", 0),
-            make_handler(self.r, limiter=limiter, policy=WebPolicy({})))
+            make_handler(self.r, limiter=limiter,
+                         policy=policy or WebPolicy({})))
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         self.addCleanup(srv.server_close); self.addCleanup(srv.shutdown)
         return srv.server_address[1]
@@ -169,6 +171,9 @@ class SpeedTest(unittest.TestCase):
                   "Content-Length: 2\r\n\r\n{}"),
             (200, "GET /health HTTP/1.1\r\nHost: 127.0.0.1\r\n"
                   "Content-Length: 2\r\n\r\n{}"),
+            # Stdlib 501: send_error alone never closed the socket.
+            (501, "TRACE /health HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+                  "Content-Length: 2\r\n\r\n{}"),
         ]
         for want, raw in cases:
             with socket.create_connection(("127.0.0.1", port), 5) as s:
@@ -182,6 +187,25 @@ class SpeedTest(unittest.TestCase):
             head = b"".join(chunks).split(b"\r\n\r\n", 1)[0]
             self.assertIn(f" {want} ".encode(), head.split(b"\r\n")[0])
             self.assertIn(b"Connection: close", head)
+
+    def test_keep_alive_refusal_inherits_no_cors_origin(self):
+        # One socket, two requests: the refused second request must
+        # not carry the first request's allowlisted CORS origin.
+        port = self._serve(policy=WebPolicy(
+            {"KEVOROOM_ALLOWED_ORIGINS": "https://room.example"}))
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        self.addCleanup(conn.close)
+        conn.request("GET", "/health",
+                     headers={"Origin": "https://room.example"})
+        resp = conn.getresponse(); resp.read()
+        self.assertEqual(resp.status, 200)
+        self.assertEqual(resp.getheader("Access-Control-Allow-Origin"),
+                         "https://room.example")
+        conn.request("GET", "/health",
+                     headers={"Origin": "https://evil.example"})
+        resp = conn.getresponse(); resp.read()
+        self.assertEqual(resp.status, 403)
+        self.assertIsNone(resp.getheader("Access-Control-Allow-Origin"))
 
     def test_inbox_says_when_capped(self):
         room_id = self.r.db.execute(
