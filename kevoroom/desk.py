@@ -30,6 +30,21 @@ _APPROVAL_WORDS = re.compile(
     r"subscribe|book|delete|remove|erase|wipe|trash|purge|release|"
     r"publish|merge|deploy|ship|launch|push|spend|spent|submit|share|"
     r"grant|invite|finali[sz]e)\w*\b", re.I)
+# Sharing/access is an approval in every language the user speaks to
+# the apps in. Phrases, not bare "access", so "show who has access"
+# stays a read. Dec 17 audit: EN had share/grant/invite, ES/FR had
+# nothing, and "anyone with the link" sailed through in all three.
+_SHARING_WORDS = re.compile(
+    r"\b(give|grant|allow|revoke|remove|change|add)\b[^.;,]{0,30}"
+    r"\b(access|permission|editor|viewer|owner)s?\b"
+    r"|\banyone with the link\b|\bmake (it |this )?public\b"
+    r"|\b(compart|conced|invit|permit|autoriz|revoc)\w*\b"
+    r"|\b(dar|quitar|cambiar)\b[^.;,]{0,30}\b(acceso|permisos?)\b"
+    r"|\bcualquiera con el enlace\b|\bhacer(lo)? p[úu]blico\b"
+    r"|\b(partag|accord|invit|autoris|révoqu|revoqu)\w*\b"
+    r"|\b(donner|retirer|modifier|changer)\b[^.;,]{0,30}"
+    r"\b(accès|acces|autorisations?)\b"
+    r"|\btoute personne (ayant|avec) le lien\b|\brendre public\b", re.I)
 
 def classify_step(title):
     """Approval if any clause carries an approval verb. The read-first
@@ -46,7 +61,7 @@ def classify_step(title):
         classified = classify_action(clause)
         if classified not in (None, "read"):
             return classified
-        if _APPROVAL_WORDS.search(clause):
+        if _APPROVAL_WORDS.search(clause) or _SHARING_WORDS.search(clause):
             return "approval"
     return None
 

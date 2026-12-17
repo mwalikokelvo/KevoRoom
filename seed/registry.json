@@ -3175,11 +3175,11 @@
    "allocation": [
     "AnFSpanish"
    ],
-   "capability": "Stories remainder: per-story download/offline state, recommendations, games from own words",
+   "capability": "Stories remainder: recommendations, games from own words",
    "date": "2026-12-15",
-   "evidence": "Audit Dec 15 2026: #68-#70 shipped library/listen/home/cards/analytics; offline state, suggested-next and own-words games not evidenced in merged PRs",
+   "evidence": "Per-story offline state shipped AnFSpanish #75 merged 2026-12-16 (API verified Dec 17); suggested-next and own-words games still not evidenced",
    "gate": {
-    "check": "Offline fixture: downloaded story opens with network off, state honest; suggestions level-fit; game words only from learner list; screenshot proof",
+    "check": "Suggestions level-fit; game words only from learner list; screenshot proof",
     "examples": [
      "downloaded badge + offline open",
      "game from my words"
@@ -3188,12 +3188,12 @@
      "note": "Clear: remainder of user-chosen graded-stories direction Dec 15 2026; interview at build",
      "status": "clear"
     },
-    "outcome": "Learner sees downloaded/offline state per story, gets level-fit suggestions, plays games built from own saved words",
+    "outcome": "Learner gets level-fit suggestions and plays games built from own saved words (offline state already shipped #75)",
     "research": [
      "AnFSpanish #68/#70 merged scope; completeness audit doc Dec 15"
     ]
    },
-   "next_action": "Build offline state first, then suggestions, then own-words games",
+   "next_action": "Suggestions, then own-words games; offline is done, do not rebuild",
    "owner": "kevo",
    "reuse_candidates": [
     "AnFBooks offline packs"
@@ -3857,6 +3857,408 @@
   },
   {
    "allocation": [
+    "shared"
+   ],
+   "capability": "Audit safe core: sharing verbs EN/ES/FR, challenge pause, screenshot masking, trash-first delete, basket-terminal cart, consent-default-No, rate ledger, identity and license contracts",
+   "date": "2026-12-17",
+   "evidence": "kevoroom/safecore.py + desk sharing verbs + foldmap typed ports, tests green Dec 17 2026; live/device UNVERIFIED",
+   "gate": {
+    "check": "tests/test_safecore.py green: three-language sharing, unmaskable secret blocks, Enter never consents, within-tier failover only",
+    "examples": [
+     "anyone with the link needs approval",
+     "basket total said, checkout stays the user's"
+    ],
+    "interview": {
+     "note": "Clear from record: user standing build instruction and Dec 17 2026 audit direction; device/account slices stay gated",
+     "status": "clear"
+    },
+    "outcome": "19 deterministic safety contracts shared once, each app takes its slice; unknown is unverified and no default consents",
+    "research": [
+     "AUDIT_DEC17.md",
+     "kevoroom/desk.py, swarm.py, deskguard.py existing scope"
+    ]
+   },
+   "next_action": "Wire slices into AnF acting side; user device look",
+   "owner": "kevo",
+   "reuse_candidates": [],
+   "source": "Dec 17 2026 audit, AUDIT_DEC17.md built 1-19",
+   "status": "built"
+  },
+  {
+   "allocation": [
+    "AnF",
+    "KevoRoom"
+   ],
+   "capability": "Audit queued desktop: own agent cursor, inline preview, keychain, print-config/stdout, worker isolation, FCU origin fixtures",
+   "date": "2026-12-17",
+   "evidence": "AUDIT_DEC17.md queued; typed ports built once foldmap #85 landed",
+   "gate": {
+    "check": "Device proof: cursor distinct from user's, preview matches act, keychain round-trip, FCU fixtures green",
+    "examples": [
+     "screenshot or fixture proof before Done",
+     "UNVERIFIED until device"
+    ],
+    "interview": {
+     "note": "Clear from record: user standing build instruction and Dec 17 2026 audit direction; device/account slices stay gated",
+     "status": "clear"
+    },
+    "outcome": "Agent acts visibly with its own cursor and preview, secrets in OS keychain, workers isolated, origins fixture-tested",
+    "research": [
+     "AUDIT_DEC17.md",
+     "study docs in repo for each lane"
+    ]
+   },
+   "next_action": "AnF-side acting surfaces with screenshot proof; keychain needs user machine",
+   "owner": "kevo",
+   "reuse_candidates": [],
+   "source": "Dec 17 2026 audit",
+   "status": "queued"
+  },
+  {
+   "allocation": [
+    "AnF"
+   ],
+   "capability": "Audit queued Aya slices: teleprompter, shelf, ics, fullscreen glance, reorder pages, capture banner, pomodoro, currency/world clock",
+   "date": "2026-12-17",
+   "evidence": "AUDIT_DEC17.md queued",
+   "gate": {
+    "check": "Desktop+mobile screenshot proof per slice; ics opens in a real calendar; clock/currency honest about staleness",
+    "examples": [
+     "screenshot or fixture proof before Done",
+     "UNVERIFIED until device"
+    ],
+    "interview": {
+     "note": "Clear from record: user standing build instruction and Dec 17 2026 audit direction; device/account slices stay gated",
+     "status": "clear"
+    },
+    "outcome": "Notch/island utilities the user actually reaches for, original code and art",
+    "research": [
+     "AUDIT_DEC17.md",
+     "study docs in repo for each lane"
+    ]
+   },
+   "next_action": "One slice at a time, screenshot proof each",
+   "owner": "kevo",
+   "reuse_candidates": [],
+   "source": "Dec 17 2026 audit",
+   "status": "queued"
+  },
+  {
+   "allocation": [
+    "shared"
+   ],
+   "capability": "Audit queued research and routing: deep research citations + RSS, bandit within tier, KV context verify",
+   "date": "2026-12-17",
+   "evidence": "AUDIT_DEC17.md queued",
+   "gate": {
+    "check": "Every claim in fixture maps to a source; bandit test refuses cross-tier; poisoned KV fixture detected",
+    "examples": [
+     "screenshot or fixture proof before Done",
+     "UNVERIFIED until device"
+    ],
+    "interview": {
+     "note": "Clear from record: user standing build instruction and Dec 17 2026 audit direction; device/account slices stay gated",
+     "status": "clear"
+    },
+    "outcome": "Research answers carry checkable citations; routing learns inside its tier; cached context verified before trust",
+    "research": [
+     "AUDIT_DEC17.md",
+     "study docs in repo for each lane"
+    ]
+   },
+   "next_action": "Citations fixture first; bandit never crosses privacy tier",
+   "owner": "kevo",
+   "reuse_candidates": [],
+   "source": "Dec 17 2026 audit",
+   "status": "queued"
+  },
+  {
+   "allocation": [
+    "shared"
+   ],
+   "capability": "Audit queued sessions and study: resume/fork, study checkpoints, devil's advocate, reel render",
+   "date": "2026-12-17",
+   "evidence": "AUDIT_DEC17.md queued; reel studio core #68 built, render is the slice",
+   "gate": {
+    "check": "Kill-and-resume fixture loses nothing; rendered file plays; checkpoint marks UNVERIFIED honestly",
+    "examples": [
+     "screenshot or fixture proof before Done",
+     "UNVERIFIED until device"
+    ],
+    "interview": {
+     "note": "Clear from record: user standing build instruction and Dec 17 2026 audit direction; device/account slices stay gated",
+     "status": "clear"
+    },
+    "outcome": "Work resumes or forks without loss, study checkpoints honest, a devil's advocate pass before big calls, reels actually render",
+    "research": [
+     "AUDIT_DEC17.md",
+     "study docs in repo for each lane"
+    ]
+   },
+   "next_action": "Resume/fork on real session store; render on user machine",
+   "owner": "kevo",
+   "reuse_candidates": [],
+   "source": "Dec 17 2026 audit",
+   "status": "queued"
+  },
+  {
+   "allocation": [
+    "AnFSpanish",
+    "AnFBooks",
+    "KevoRoom"
+   ],
+   "capability": "Audit queued app slices: Spanish speak-to-type, Books voice search/notes, Open Library monthly/yearly, guard ops + corrections inbox",
+   "date": "2026-12-17",
+   "evidence": "AUDIT_DEC17.md queued; OL trending #141 built",
+   "gate": {
+    "check": "Device: spoken Spanish lands as text, voice search finds the book, shelf dates real, corrections inbox round-trips",
+    "examples": [
+     "screenshot or fixture proof before Done",
+     "UNVERIFIED until device"
+    ],
+    "interview": {
+     "note": "Clear from record: user standing build instruction and Dec 17 2026 audit direction; device/account slices stay gated",
+     "status": "clear"
+    },
+    "outcome": "Voice works where the user reads and learns; shelves by month/year; guard and corrections operable, not just present",
+    "research": [
+     "AUDIT_DEC17.md",
+     "study docs in repo for each lane"
+    ]
+   },
+   "next_action": "Per-app slices in their own repos, device verdict",
+   "owner": "kevo",
+   "reuse_candidates": [],
+   "source": "Dec 17 2026 audit",
+   "status": "queued"
+  },
+  {
+   "allocation": [
+    "KevoRoom"
+   ],
+   "capability": "Audit queued intake and bookkeeping: Context7/REA/treg allowlists, partial-transcript recovery, long-pause replay, auth redaction in traces",
+   "date": "2026-12-17",
+   "evidence": "AUDIT_DEC17.md queued; allowlists are learned intake, verify before trusting",
+   "gate": {
+    "check": "Fixture traces redacted to zero secrets; partial transcript recovers; allowlist entry without evidence refused",
+    "examples": [
+     "screenshot or fixture proof before Done",
+     "UNVERIFIED until device"
+    ],
+    "interview": {
+     "note": "Clear from record: user standing build instruction and Dec 17 2026 audit direction; device/account slices stay gated",
+     "status": "clear"
+    },
+    "outcome": "Allowlisted sources verified not assumed; transcripts survive cuts and long pauses; traces never carry auth material",
+    "research": [
+     "AUDIT_DEC17.md",
+     "study docs in repo for each lane"
+    ]
+   },
+   "next_action": "Verify each allowlist source; trace fixtures with fake auth material",
+   "owner": "kevo",
+   "reuse_candidates": [],
+   "source": "Dec 17 2026 audit",
+   "status": "queued"
+  },
+  {
+   "allocation": [
+    "KevoRoom"
+   ],
+   "capability": "Guard pilot: 25-rule shadow-first manifest, catastrophic-only blocking",
+   "date": "2026-12-17",
+   "evidence": "KevoRoom #67 merged 2026-12-15 (GitHub API verified Dec 17); second independent reviewer still owed, rollout queued",
+   "gate": {
+    "check": "Merged PR green on GitHub API; device/live verdict still UNVERIFIED where stated",
+    "examples": [
+     "merged PR as evidence, not a claim"
+    ],
+    "interview": {
+     "note": "Clear from record: user standing build instruction and Dec 17 2026 audit direction; device/account slices stay gated",
+     "status": "clear"
+    },
+    "outcome": "Guard pilot: 25-rule shadow-first manifest, catastrophic-only blocking - built and merged, registered late rather than left stranded",
+    "research": [
+     "GitHub API PR record Dec 17 2026",
+     "repo docs for the slice"
+    ]
+   },
+   "next_action": "Rollout AnFSpanish, AnFBooks, AnF split; second reviewer",
+   "owner": "kevo",
+   "reuse_candidates": [],
+   "source": "Registry drift fix Dec 17 2026 (merged earlier, never registered)",
+   "status": "built"
+  },
+  {
+   "allocation": [
+    "KevoRoom"
+   ],
+   "capability": "Reel studio core: original style, storyboard, captions",
+   "date": "2026-12-17",
+   "evidence": "KevoRoom #68 merged 2026-12-15 (API verified Dec 17); render queued, device UNVERIFIED",
+   "gate": {
+    "check": "Merged PR green on GitHub API; device/live verdict still UNVERIFIED where stated",
+    "examples": [
+     "merged PR as evidence, not a claim"
+    ],
+    "interview": {
+     "note": "Clear from record: user standing build instruction and Dec 17 2026 audit direction; device/account slices stay gated",
+     "status": "clear"
+    },
+    "outcome": "Reel studio core: original style, storyboard, captions - built and merged, registered late rather than left stranded",
+    "research": [
+     "GitHub API PR record Dec 17 2026",
+     "repo docs for the slice"
+    ]
+   },
+   "next_action": "Reel render slice",
+   "owner": "kevo",
+   "reuse_candidates": [],
+   "source": "Registry drift fix Dec 17 2026 (merged earlier, never registered)",
+   "status": "built"
+  },
+  {
+   "allocation": [
+    "shared"
+   ],
+   "capability": "Voice guide core: parser, confirmation, pointing labels",
+   "date": "2026-12-17",
+   "evidence": "KevoRoom #64 merged 2026-12-15 (API verified Dec 17); live voice UNVERIFIED",
+   "gate": {
+    "check": "Merged PR green on GitHub API; device/live verdict still UNVERIFIED where stated",
+    "examples": [
+     "merged PR as evidence, not a claim"
+    ],
+    "interview": {
+     "note": "Clear from record: user standing build instruction and Dec 17 2026 audit direction; device/account slices stay gated",
+     "status": "clear"
+    },
+    "outcome": "Voice guide core: parser, confirmation, pointing labels - built and merged, registered late rather than left stranded",
+    "research": [
+     "GitHub API PR record Dec 17 2026",
+     "repo docs for the slice"
+    ]
+   },
+   "next_action": "AnF wiring + device look",
+   "owner": "kevo",
+   "reuse_candidates": [],
+   "source": "Registry drift fix Dec 17 2026 (merged earlier, never registered)",
+   "status": "built"
+  },
+  {
+   "allocation": [
+    "shared"
+   ],
+   "capability": "Five-repos harvest: original cores, gated queue",
+   "date": "2026-12-17",
+   "evidence": "KevoRoom #65 merged 2026-12-15 (API verified Dec 17)",
+   "gate": {
+    "check": "Merged PR green on GitHub API; device/live verdict still UNVERIFIED where stated",
+    "examples": [
+     "merged PR as evidence, not a claim"
+    ],
+    "interview": {
+     "note": "Clear from record: user standing build instruction and Dec 17 2026 audit direction; device/account slices stay gated",
+     "status": "clear"
+    },
+    "outcome": "Five-repos harvest: original cores, gated queue - built and merged, registered late rather than left stranded",
+    "research": [
+     "GitHub API PR record Dec 17 2026",
+     "repo docs for the slice"
+    ]
+   },
+   "next_action": "Land gated slices per repo",
+   "owner": "kevo",
+   "reuse_candidates": [],
+   "source": "Registry drift fix Dec 17 2026 (merged earlier, never registered)",
+   "status": "built"
+  },
+  {
+   "allocation": [
+    "AnFBooks"
+   ],
+   "capability": "Open Library trending shelf + borrow deep-link",
+   "date": "2026-12-17",
+   "evidence": "AnFBooks #141 merged 2026-12-15 (API verified Dec 17); monthly/yearly queued, device UNVERIFIED",
+   "gate": {
+    "check": "Merged PR green on GitHub API; device/live verdict still UNVERIFIED where stated",
+    "examples": [
+     "merged PR as evidence, not a claim"
+    ],
+    "interview": {
+     "note": "Clear from record: user standing build instruction and Dec 17 2026 audit direction; device/account slices stay gated",
+     "status": "clear"
+    },
+    "outcome": "Open Library trending shelf + borrow deep-link - built and merged, registered late rather than left stranded",
+    "research": [
+     "GitHub API PR record Dec 17 2026",
+     "repo docs for the slice"
+    ]
+   },
+   "next_action": "Monthly/yearly shelves; device look",
+   "owner": "kevo",
+   "reuse_candidates": [],
+   "source": "Registry drift fix Dec 17 2026 (merged earlier, never registered)",
+   "status": "built"
+  },
+  {
+   "allocation": [
+    "AnFSpanish"
+   ],
+   "capability": "Ten-chapter original graded novel A1/A2/B1 with questions, glossary, offline",
+   "date": "2026-12-17",
+   "evidence": "AnFSpanish #77 merged 2026-12-16 (API verified Dec 17); device UNVERIFIED, no release yet",
+   "gate": {
+    "check": "Merged PR green on GitHub API; device/live verdict still UNVERIFIED where stated",
+    "examples": [
+     "merged PR as evidence, not a claim"
+    ],
+    "interview": {
+     "note": "Clear from record: user standing build instruction and Dec 17 2026 audit direction; device/account slices stay gated",
+     "status": "clear"
+    },
+    "outcome": "Ten-chapter original graded novel A1/A2/B1 with questions, glossary, offline - built and merged, registered late rather than left stranded",
+    "research": [
+     "GitHub API PR record Dec 17 2026",
+     "repo docs for the slice"
+    ]
+   },
+   "next_action": "User device look; release on tap",
+   "owner": "kevo",
+   "reuse_candidates": [],
+   "source": "Registry drift fix Dec 17 2026 (merged earlier, never registered)",
+   "status": "built"
+  },
+  {
+   "allocation": [
+    "AnFSpanish"
+   ],
+   "capability": "Personal book import: own TXT/EPUB/PDF on device only, bilingual pairing",
+   "date": "2026-12-17",
+   "evidence": "AnFSpanish #78 and #79 merged 2026-12-17 (API verified); extraction only, on-device only, user's real PDF UNVERIFIED",
+   "gate": {
+    "check": "Merged PR green on GitHub API; device/live verdict still UNVERIFIED where stated",
+    "examples": [
+     "merged PR as evidence, not a claim"
+    ],
+    "interview": {
+     "note": "Clear from record: user standing build instruction and Dec 17 2026 audit direction; device/account slices stay gated",
+     "status": "clear"
+    },
+    "outcome": "Personal book import: own text/epub/pdf on device only, bilingual pairing - built and merged, registered late rather than left stranded",
+    "research": [
+     "GitHub API PR record Dec 17 2026",
+     "repo docs for the slice"
+    ]
+   },
+   "next_action": "User's actual book on phone is the verdict",
+   "owner": "kevo",
+   "reuse_candidates": [],
+   "source": "Registry drift fix Dec 17 2026 (merged earlier, never registered)",
+   "status": "built"
+  },
+  {
+   "allocation": [
     "KevoRoom",
     "AnF",
     "shared"
@@ -3925,7 +4327,7 @@
   },
   {
    "date": "2026-12-13",
-   "rule": "Prompt Pyramid FOREVER gate (Dec 13 2026): everything passes through \u2014 outcome + pass/fail check, research-first evidence, interview when unclear, real examples/taste before building; massive prompts/ALL CAPS/think-hard pressure rejected as substitutes in Ask, task creation, PR checklist and registry harvest",
+   "rule": "Prompt Pyramid FOREVER gate (Dec 13 2026): everything passes through — outcome + pass/fail check, research-first evidence, interview when unclear, real examples/taste before building; massive prompts/ALL CAPS/think-hard pressure rejected as substitutes in Ask, task creation, PR checklist and registry harvest",
    "source": "User Dec 13 2026"
   },
   {
@@ -3944,13 +4346,18 @@
   },
   {
    "date": "2026-12-13",
-   "rule": "Local-AI safety (Dec 13 video): right-size the model (smallest that does the task); local != safe if exposed \u2014 bind 127.0.0.1 only, never 0.0.0.0/LAN, Ollama expose off, remote via HTTPS tunnel/proxy to localhost; model weights data-only .gguf/.safetensors (+ears .onnx) with pinned SHA-256, pickle-family (.pkl/.pt/.pth/.bin/.ckpt/.joblib), executables and archives refused, trust_remote_code always OFF; free tokens but RAM/battery/heat real, honest RAM tiers (<16GB escalation can page/slow, 8GB = small always-on brain)",
+   "rule": "Local-AI safety (Dec 13 video): right-size the model (smallest that does the task); local != safe if exposed — bind 127.0.0.1 only, never 0.0.0.0/LAN, Ollama expose off, remote via HTTPS tunnel/proxy to localhost; model weights data-only .gguf/.safetensors (+ears .onnx) with pinned SHA-256, pickle-family (.pkl/.pt/.pth/.bin/.ckpt/.joblib), executables and archives refused, trust_remote_code always OFF; free tokens but RAM/battery/heat real, honest RAM tiers (<16GB escalation can page/slow, 8GB = small always-on brain)",
    "source": "User video Dec 13 2026; audit AnF #399, KevoRoom #29, OmniRoute loopback fix"
   },
   {
    "date": "2026-12-13",
    "rule": "0.1.67 gate is a release criterion, not a queue blocker (User Dec 13, 2026 18:35 PST): queued improvements proceed in parallel with gate work; release still only when AnF functions properly and on User tap; safety/legal boundaries unchanged (no piracy/paywall bypass, vault never bundled, federation/laptop installs need User go-ahead)",
    "source": "User Dec 13 2026"
+  },
+  {
+   "date": "2026-12-16",
+   "rule": "Always fix all red checks in all repos, in the future always, without being asked each time; a deliberately held draft gets fixed when ready, sliced, not merged as-is",
+   "source": "User Dec 15-16 2026 standing rule"
   }
  ],
  "updated": "2026-12-17",

@@ -513,3 +513,59 @@ def _edge(e):
         raise ValueError("edges need text 'from' and 'to'")
     _refuse_credentials(e, "edge")
     return e["from"], e["to"]
+
+
+# -- typed ports: a wire is checked before anything rehearses ---------------
+PORT_TYPES = {"text", "number", "bool", "record", "list", "any"}
+
+
+def _ports(node, side):
+    ports = (node.get("ports") or {}).get(side) or {}
+    if not isinstance(ports, dict):
+        raise ValueError(f"node {node.get('id')}: ports.{side} must be an object")
+    for name, kind in ports.items():
+        if kind == "secret":
+            raise ValueError("secret ports do not exist: credentials are "
+                             "never graph data")
+        if kind not in PORT_TYPES:
+            raise ValueError(f"unknown port type {kind!r}")
+    return ports
+
+
+def check_typed_ports(nodes, edges):
+    """Every wire must land on a declared port of a matching type.
+
+    Undeclared ports, unknown types and 'any' flowing into a typed
+    input are refused, not guessed -- the compiler-check lesson one
+    level down from simulate(). A node with exactly one port on a side
+    may omit the name; several ports must be named."""
+    by_id = {}
+    for n in nodes or []:
+        if not isinstance(n, dict) or not isinstance(n.get("id"), str):
+            raise ValueError("nodes need text ids")
+        by_id[n["id"]] = n
+    checked = []
+    for e in edges or []:
+        frm, to = _edge(e)
+        if frm not in by_id or to not in by_id:
+            raise ValueError("wire to unknown node")
+        outs, ins = _ports(by_id[frm], "out"), _ports(by_id[to], "in")
+        def pick(ports, name, side, node):
+            if name is not None:
+                if name not in ports:
+                    raise ValueError(f"node {node}: no {side} port {name!r}")
+                return name
+            if len(ports) != 1:
+                raise ValueError(f"node {node}: name the {side} port "
+                                 f"({len(ports)} declared)")
+            return next(iter(ports))
+        op = pick(outs, e.get("from_port"), "out", frm)
+        ip = pick(ins, e.get("to_port"), "in", to)
+        src, dst = outs[op], ins[ip]
+        if dst != "any" and src != dst:
+            raise ValueError(f"type mismatch: {frm}.{op} is {src}, "
+                             f"{to}.{ip} wants {dst}")
+        checked.append({"from": frm, "from_port": op, "to": to,
+                        "to_port": ip, "type": src})
+    return {"ok": True, "wires": checked,
+            "note": "types checked statically; real data still UNVERIFIED"}
