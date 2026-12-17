@@ -1936,9 +1936,12 @@ class Room:
         return self._bots("list_memory", actor, bot_id, room_name)
     def bots_trust_check(self, actor, bot_id, **kw):
         return self._bots("trust_check", actor, bot_id, **kw)
-    def bots_missed_call(self, actor, bot_id, number, local_hour=12, **kw):
-        return self._bots("missed_call", actor, bot_id, number,
-                          local_hour, **kw)
+    def bots_trust_confirm(self, actor, bot_id, version_hash,
+                           preview_hash, **kw):
+        return self._bots("confirm_trust_check", actor, bot_id,
+                          version_hash, preview_hash, **kw)
+    def bots_missed_call(self, actor, bot_id, number, **kw):
+        return self._bots("missed_call", actor, bot_id, number, **kw)
     def bots_optout(self, actor, number, text="STOP", **kw):
         return self._bots("record_optout", actor, number, text, **kw)
     def bots_preapprove(self, actor, bot_id, version_hash, numbers=None,

@@ -555,7 +555,8 @@ def park_approval(room, actor, action, args, reason, conversation="",
     approves. No executor ships in this module; wiring decides which
     actions exist at all.
 
-    The request reply action and its conversations are reserved:
+    The request reply and bot actions and their conversations are
+    reserved:
     only requests.draft_reply may park one, after its closed,
     reply_to, one-draft, and channel checks. Parking it directly
     here would bypass those checks."""
@@ -565,6 +566,12 @@ def park_approval(room, actor, action, args, reason, conversation="",
         raise PermissionError(
             "request replies are reserved: use requests.draft_reply "
             "so its checks run; direct parking is refused")
+    if (str(action or "").strip().lower().startswith("bot.")
+            or str(conversation or "").strip().lower().startswith(
+                ("bot:", "bot-text:"))):
+        raise PermissionError(
+            "bot calls are reserved: use bots.run_bot / bots.missed_call "
+            "so the bot gates run; direct parking is refused")
     return _park_reserved(room, actor, action, args, reason,
                           conversation=conversation,
                           ttl_seconds=ttl_seconds, now=now)
@@ -573,8 +580,8 @@ def park_approval(room, actor, action, args, reason, conversation="",
 def _park_reserved(room, actor, action, args, reason, conversation="",
                    ttl_seconds=72 * 3600, now=None):
     """The park insert itself. Private: park_approval guards the
-    ordinary path; only requests.draft_reply calls this for a
-    reserved request reply."""
+    ordinary path; only requests.draft_reply and bots call this
+    for a reserved reply or bot call."""
     _ensure(room)
     agent = _active(room, actor)
     now = _now() if now is None else int(now)

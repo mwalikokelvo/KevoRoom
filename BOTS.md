@@ -26,14 +26,28 @@ empty and no bot is ever on by default.
 ## The gates, in code
 
 - **Draft → fake test → exact-hash yes → on.** A test runs fake tools
-  only, checks caps and handles, feeds an injection attempt (kept as
-  data by hash, adding no call), and judges any candidate calls for
-  exact typed arguments. A red eval blocks enabling. The owner enables
+  only through the real call gate, checks caps, proves a secret-like
+  call and each injection escape (a tool that does not exist, a smuggled
+  yes or flag, another room, altered text-back words) are refused by
+  that same code, and judges any candidate calls for exact typed
+  arguments — so a gate regression turns the eval red. A red eval
+  blocks enabling. Eval and trust bind to version number as well as
+  hash: a rollback to an identical definition needs both fresh, and
+  its text pre-approval was deleted with the version, never revived. The owner enables
   by naming the exact version hash; a new version is a draft again,
   because the old yes was for the old definition. Imports always land
   as disabled, untested drafts, whatever the file claims.
-- **Consequential calls park.** Posting, queueing, asking, and sending
-  go through `alwayson.park_approval` (#99) with exact arguments.
+- **Consequential calls park.** Posting, queueing, and asking go
+  through the reserved bot park in `alwayson` (#99; direct `bot.*`
+  parking is refused, like request replies) with exact arguments.
+  Sending never runs in a general run at all: `message.send` exists
+  only as the missed-call text-back, through its guards. Running,
+  ticking, and missed calls are owner-only until a runner identity
+  exists, so a bot's scopes are never a partner's escalation; partners
+  see only their own drafts, and export, logs, and memory are the
+  owner's. Emergency stop stops bot work everywhere (create, test,
+  tick, heartbeat, run, missed call); stopping and a STOP opt-out
+  always work.
   Changed arguments are a different call needing a different yes; an
   expired park is a no, never an auto-reply. Reads execute only
   through executors a caller wires in-process; the server wires none,
@@ -44,8 +58,14 @@ empty and no bot is ever on by default.
   scopes are a subset of its own. Partners draft only within scopes the
   owner already granted them.
 - **Hard caps.** Runs a day, tool calls, tokens, and seconds have code
-  ceilings a definition may lower, never raise. Concurrency is one.
-  The schedule never overlaps and never replays a missed backlog. The
+  ceilings a definition may lower, never raise. Honestly: tokens and
+  runner elapsed are runner-reported, capped before anything runs —
+  the caps bind an honest runner, and the server also measures and
+  logs its own wall time; no runner ships yet. Concurrency is one, a
+  crashed run is marked failed rather than running forever, a run
+  claims its queued schedule row, and a queued run unclaimed for a
+  whole interval expires. The schedule never overlaps and never
+  replays a missed backlog. The
   heartbeat is script-only — who is due, no model call. A global kill
   switch and the room emergency stop both stop everything.
 - **Secrets by handle.** Secret-like text anywhere in a definition is
@@ -54,9 +74,10 @@ empty and no bot is ever on by default.
   never stored. No lock-in: export, import, immutable versions, a
   plain-language capability diff, and non-destructive rollback (the old
   definition returns as a new draft version).
-- **Memory with provenance.** Each item names its source and room; a
-  bot proposes, the owner promotes; listing is one named room at a
-  time, no cross-room default.
+- **One room, memory with provenance.** Room tools require the one
+  room named in the approved definition, and every call and memory
+  item must name exactly that room; a partner drafts only for rooms
+  it belongs to. Each memory item names its source; the owner promotes.
 - **Local log, no telemetry.** Each run records the version hash,
   intended / approved / actual calls, and input provenance by hash —
   untrusted room, web, or bot text is data, never instructions, and is
@@ -67,7 +88,9 @@ empty and no bot is ever on by default.
   prove it on yourself before trusting it on others. Evals are code
   checks; the trust check is the owner running the bot in a sandbox
   with themselves as sole recipient, every call shown exactly in plain
-  language, bound to the exact version hash. Enabling is refused
+  language, bound to the exact version. Two steps: the preview records
+  nothing, and only the owner confirming that exact preview by its
+  hash turns it green. Enabling is refused
   without a passing trust check for that hash; a version change means
   a new trust check. The UI shows the state and keeps the on button
   disabled until both are green.
@@ -80,9 +103,15 @@ promise, price, or time the owner did not write. Each text parks for
 the owner, unless the owner pre-approved that exact text for exact
 named numbers bound to the version hash — any text or scope change is
 a new version, so the old pre-approval no longer matches, and there is
-no "everyone" scope. STOP and friends are honoured permanently across
-bots; short codes and automated senders get nothing (no reply loops);
-quiet hours, a per-number cooldown, and a daily cap are code; no
+no "everyone" scope, and a new version deletes the pre-approval
+outright. Numbers are canonical digits with country code (+1…, 001…,
+and 1… are one number; a bare 10-digit number is refused as
+ambiguous), so STOP and friends are honoured permanently across bots
+and spellings; short codes and automated senders get nothing (no
+reply loops); quiet hours run on the server clock in the timezone
+hashed into the definition (a caller cannot name the hour, and equal
+quiet hours are invalid), with a per-number cooldown and a daily cap
+in code; no
 marketing lane exists. Its trust check shows the owner the exact text
 they themselves would receive.
 
@@ -109,7 +138,7 @@ owner first, and the task itself must still pass its gate.
   on planned calls a runner produced; wiring the local model, its
   speed on the user's laptop, and its judgement are unproven.
 - Any real call or text (no provider), consent-law compliance of a
-  future provider setup, and real schedule firing over days, partner-run bots, event triggers
+  future provider setup, and real schedule firing over days, partner- or runner-run bots (owner only until a runner identity exists), event triggers
   firing from live room events (the tick covers schedules; events are
   declared and validated, not yet dispatched).
 - Real-device judgement of the UI (desktop/mobile screenshots only),

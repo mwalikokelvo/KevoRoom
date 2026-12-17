@@ -311,7 +311,7 @@
     <input id="bot-name" type="text" autocomplete="off">
     <label for="bot-outcome">Its job, finished</label>
     <textarea id="bot-outcome" rows="3" placeholder="A short brief of what changed, with sources, drafted for me."></textarea>
-    <label for="bot-room">Room (optional)</label>
+    <label for="bot-room">Room (required for room tools; the bot stays in it)</label>
     <input id="bot-room" type="text" autocomplete="off">
     <label for="bot-trigger">When it may run</label>
     <select id="bot-trigger">
@@ -332,7 +332,7 @@
       <label><input type="checkbox" class="bot-tool" value="digest.post"> Post a digest (asks me each time)</label>
       <label><input type="checkbox" class="bot-tool" value="task.queue"> Queue a task (asks me each time)</label>
       <label><input type="checkbox" class="bot-tool" value="decision.request"> Ask me a decision</label>
-      <label><input type="checkbox" class="bot-tool" value="message.send"> Send a message (asks me, exact text)</label>
+      <label><input type="checkbox" class="bot-tool" value="message.send"> Missed-call text-back only (my exact words below)</label>
     </fieldset>
     <label for="bot-tier">Model</label>
     <select id="bot-tier">

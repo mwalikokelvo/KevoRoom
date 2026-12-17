@@ -12,7 +12,9 @@ DEF = {"name": "Morning brief",
        "tools": ["room.read", "digest.post"], "model_tier": "local",
        "limits": {"runs_per_day": 2, "tool_calls_per_run": 3},
        "secret_handles": []}
-NOW = 1_800_000_000
+NOW = 1_800_000_000  # 2027-01-15 08:00 UTC
+NOON = NOW + 4 * 3600   # 12:00 UTC
+LATE = NOW + 15 * 3600  # 23:00 UTC
 
 
 class BotsTest(unittest.TestCase):
@@ -22,6 +24,15 @@ class BotsTest(unittest.TestCase):
         self.owner = self.room.auth(self.owner_tok)
         self.partner = self.room.auth(self.room.register_agent(
             "builder", "builder", ["read"])["token"])
+        self.room.create_room(self.owner, "main")
+        self.room.add_member(self.owner, "main", self.partner["id"])
+
+    def trust(self, bot, now=NOW):
+        out = bt.trust_check(self.room, self.owner, bot["id"], now=now)
+        self.assertFalse(out["recorded"])
+        return bt.confirm_trust_check(
+            self.room, self.owner, bot["id"], out["version_hash"],
+            out["preview_hash"], now=now)
 
     def make(self, actor=None, definition=None, **kw):
         d = copy.deepcopy(definition or DEF)
@@ -32,8 +43,7 @@ class BotsTest(unittest.TestCase):
         bot = self.make(**kw)
         self.assertTrue(bt.test_bot(self.room, self.owner, bot["id"],
                                     now=NOW)["passed"])
-        self.assertTrue(bt.trust_check(self.room, self.owner, bot["id"],
-                                       now=NOW)["passed"])
+        self.assertTrue(self.trust(bot)["passed"])
         return bt.enable_bot(self.room, self.owner, bot["id"],
                              bot["version_hash"], now=NOW)
 
@@ -116,7 +126,7 @@ class BotsTest(unittest.TestCase):
         made = bt.bot_propose_draft(self.room, bot["id"], child, now=NOW)
         self.assertEqual((made["status"], made["creator_kind"]),
                          ("draft", "bot"))
-        child.update(name="Greedy", tools=["room.read", "message.send"])
+        child.update(name="Greedy", tools=["room.read", "digest.post"])
         with self.assertRaises(PermissionError):
             bt.bot_propose_draft(self.room, bot["id"], child, now=NOW)
 
@@ -138,7 +148,7 @@ class BotsTest(unittest.TestCase):
         with self.assertRaises(PermissionError):  # no trust check yet
             bt.enable_bot(self.room, self.owner, bot["id"],
                           bot["version_hash"], now=NOW)
-        bt.trust_check(self.room, self.owner, bot["id"], now=NOW + 1)
+        self.trust(bot, now=NOW + 1)
         with self.assertRaises(PermissionError):  # wrong hash
             bt.enable_bot(self.room, self.owner, bot["id"], "0" * 64, now=NOW)
         self.assertEqual(bt.enable_bot(self.room, self.owner, bot["id"],
@@ -237,9 +247,13 @@ class BotsTest(unittest.TestCase):
                                       due)["model_called"])
         self.assertEqual(len(bt.schedule_tick(self.room, self.owner,
                                               due)["queued"]), 1)
-        # Next due while the queued run sits there: overlap skipped.
+        # Unclaimed for a whole interval: expired, one fresh run queued,
+        # never a queue that is busy forever and never a replayed backlog.
         tick = bt.schedule_tick(self.room, self.owner, due + 1440 * 60)
-        self.assertEqual(tick["queued"], [])
+        self.assertEqual(len(tick["queued"]), 1)
+        states = [r[0] for r in self.room.db.execute(
+            "SELECT status FROM bt_runs ORDER BY started")]
+        self.assertEqual(states, ["expired", "queued"])
         self.room.db.execute("DELETE FROM bt_runs"); self.room.db.commit()
         # Away for days: backlog skipped, never replayed.
         late = bt.schedule_tick(self.room, self.owner, due + 10 * 1440 * 60)
@@ -251,8 +265,8 @@ class BotsTest(unittest.TestCase):
         item = bt.propose_memory(self.room, self.partner, bot["id"], "main",
                                  "Briefs land better short.",
                                  "room message 12", now=NOW)
-        self.assertEqual(bt.list_memory(self.room, self.owner, bot["id"],
-                                        "other"), [])
+        with self.assertRaises(PermissionError):  # not its room
+            bt.list_memory(self.room, self.owner, bot["id"], "other")
         with self.assertRaises(PermissionError):
             bt.promote_memory(self.room, self.partner, item["id"])
         bt.promote_memory(self.room, self.owner, item["id"])
@@ -268,6 +282,9 @@ class BotsTest(unittest.TestCase):
         bt.test_bot(self.room, self.owner, bot["id"], now=NOW)
         shown = bt.trust_check(self.room, self.owner, bot["id"], now=NOW)
         self.assertIn(d["text_back"]["text"], shown["say"])
+        bt.confirm_trust_check(self.room, self.owner, bot["id"],
+                               shown["version_hash"],
+                               shown["preview_hash"], now=NOW)
         return bt.enable_bot(self.room, self.owner, bot["id"],
                              bot["version_hash"], now=NOW)
 
@@ -286,27 +303,27 @@ class BotsTest(unittest.TestCase):
     def test_text_back_exact_words_optout_cooldown_caps_quiet(self):
         bot = self.text_bot(daily_cap=2)
         out = bt.missed_call(self.room, self.owner, bot["id"],
-                             "+15551230001", local_hour=12, now=NOW)
+                             "+15551230001", now=NOON)
         self.assertEqual(out["status"], "parked_for_owner")  # no auto-send
         self.assertEqual(out["text"], bot["definition"]["text_back"]["text"])
         again = bt.missed_call(self.room, self.owner, bot["id"],
-                               "+15551230001", local_hour=12, now=NOW + 60)
+                               "+15551230001", now=NOON + 60)
         self.assertIn("cooldown", again["why"])
         bt.record_optout(self.room, self.owner, "+15551230002", "STOP", now=NOW)
         self.assertIn("opted out", bt.missed_call(
             self.room, self.owner, bot["id"], "+15551230002",
-            local_hour=12, now=NOW)["why"])
+            now=NOON)["why"])
         self.assertIn("short-code", bt.missed_call(
             self.room, self.owner, bot["id"], "1234567",
-            local_hour=12, now=NOW)["why"])
+            now=NOON)["why"])
         self.assertIn("quiet", bt.missed_call(
             self.room, self.owner, bot["id"], "+15551230003",
-            local_hour=23, now=NOW)["why"])
+            now=LATE)["why"])
         bt.missed_call(self.room, self.owner, bot["id"], "+15551230003",
-                       local_hour=12, now=NOW + 60)
+                       now=NOON + 60)
         self.assertIn("daily cap", bt.missed_call(
             self.room, self.owner, bot["id"], "+15551230004",
-            local_hour=12, now=NOW + 120)["why"])
+            now=NOON + 120)["why"])
         with self.assertRaises(PermissionError):  # model-altered text
             bt.run_bot(self.room, self.owner, bot["id"],
                        [{"tool": "message.send",
@@ -319,24 +336,202 @@ class BotsTest(unittest.TestCase):
         bt.preapprove_text_back(self.room, self.owner, bot["id"],
                                 bot["version_hash"], ["+15551230001"], now=NOW)
         out = bt.missed_call(self.room, self.owner, bot["id"],
-                             "+15551230001", local_hour=12, now=NOW)
+                             "+15551230001", now=NOON)
         self.assertEqual(out["status"], "preapproved_queued_no_provider")
         self.assertFalse(out["sent"])  # no provider, nothing real
         other = bt.missed_call(self.room, self.owner, bot["id"],
-                               "+15551230005", local_hour=12, now=NOW)
+                               "+15551230005", now=NOON)
         self.assertEqual(other["status"], "parked_for_owner")  # out of scope
         d = copy.deepcopy(bot["definition"])
         d["text_back"]["text"] = "Missed you, sorry. Back to you soon."
         v2 = bt.update_bot(self.room, self.owner, bot["id"], d, now=NOW + 1)
         bt.test_bot(self.room, self.owner, bot["id"], now=NOW + 1)
-        bt.trust_check(self.room, self.owner, bot["id"], now=NOW + 1)
+        self.trust(bot, now=NOW + 1)
         bt.enable_bot(self.room, self.owner, bot["id"], v2["version_hash"],
                       now=NOW + 1)
         out = bt.missed_call(self.room, self.owner, bot["id"],
-                             "+15551230001", local_hour=12,
-                             now=NOW + 25 * 3600)
+                             "+15551230001", now=NOON + 25 * 3600)
         self.assertEqual(out["status"], "parked_for_owner")  # voided
 
+
+    # -- independent-review blockers, one adversarial test each -------------
+    def test_partner_cannot_drive_any_bot_or_bypass_text_guards(self):
+        brief = self.enabled()
+        text = self.text_bot()
+        bt.record_optout(self.room, self.owner, "+15551230001", "STOP",
+                         now=NOW)
+        send = [{"tool": "message.send", "args": {
+            "channel": "+15551230001",
+            "body": text["definition"]["text_back"]["text"]}}]
+        for fn in (lambda: bt.run_bot(self.room, self.partner, text["id"],
+                                      send, now=NOON),
+                   lambda: bt.run_bot(self.room, self.partner, brief["id"],
+                                      [{"tool": "digest.post", "args": {
+                                          "room": "main", "title": "x"}}],
+                                      now=NOON),
+                   lambda: bt.missed_call(self.room, self.partner,
+                                          text["id"], "+15551230002",
+                                          now=NOON),
+                   lambda: bt.schedule_tick(self.room, self.partner, NOON),
+                   # Even the owner: a send only enters through the
+                   # guarded missed-call path, never a general run.
+                   lambda: bt.run_bot(self.room, self.owner, text["id"],
+                                      send, now=NOON)):
+            with self.assertRaises(PermissionError):
+                fn()
+        self.assertEqual(self.count("ao_approvals"), 0)  # nothing parked
+
+    def test_stop_is_canonical_and_quiet_uses_the_hashed_timezone(self):
+        bot = self.text_bot(timezone="America/Chicago")
+        bt.record_optout(self.room, self.owner, "+1 (555) 123-0001",
+                         "STOP", now=NOW)
+        # 18:00 UTC is noon in Chicago: not quiet, but opted out in
+        # every spelling of the same number.
+        for spelling in ("15551230001", "0015551230001", "+15551230001"):
+            self.assertIn("opted out", bt.missed_call(
+                self.room, self.owner, bot["id"], spelling,
+                now=NOW + 10 * 3600)["why"])
+        with self.assertRaises(ValueError):  # bare, no country code
+            bt.missed_call(self.room, self.owner, bot["id"], "5551230009",
+                           now=NOW + 10 * 3600)
+        # Noon UTC is 06:00 in Chicago: quiet, whatever a caller claims.
+        self.assertIn("quiet", bt.missed_call(
+            self.room, self.owner, bot["id"], "+15551230002",
+            now=NOON)["why"])
+        for tb in ({"quiet_start": 8, "quiet_end": 8},
+                   {"timezone": "Not/AZone"}):
+            d = copy.deepcopy(bt.templates()[2])
+            d["name"] = "Bad clock"; d["text_back"].update(tb)
+            with self.assertRaises(ValueError):
+                bt.create_bot(self.room, self.owner, d, now=NOW)
+
+    def test_emergency_stop_stops_bots_but_never_a_stop_optout(self):
+        brief = self.enabled()
+        text = self.text_bot()
+        self.room.set_pause(self.owner, "global", paused=True)
+        read = [{"tool": "room.read", "args": {"room": "main", "limit": 5}}]
+        for fn in (lambda: bt.missed_call(self.room, self.owner, text["id"],
+                                          "+15551230001", now=NOON),
+                   lambda: bt.schedule_tick(self.room, self.owner,
+                                            NOW + 1440 * 60),
+                   lambda: bt.heartbeat(self.room, self.owner, NOON),
+                   lambda: bt.run_bot(self.room, self.owner, brief["id"],
+                                      read, now=NOON),
+                   lambda: self.make(name="During stop"),
+                   lambda: bt.test_bot(self.room, self.owner, brief["id"],
+                                       now=NOON)):
+            with self.assertRaises(PermissionError):
+                fn()
+        self.assertTrue(bt.record_optout(self.room, self.owner,
+                                         "+15551230001", "STOP",
+                                         now=NOON)["opted_out"])
+        bt.disable_bot(self.room, self.owner, brief["id"], now=NOON)
+        self.room.set_pause(self.owner, "global", paused=False)
+        self.assertIn("opted out", bt.missed_call(
+            self.room, self.owner, text["id"], "+15551230001",
+            now=NOON)["why"])
+
+    def test_one_room_binding_enforced_everywhere(self):
+        bot = self.enabled()  # bound to "main" in the approved hash
+        for call in ({"tool": "room.read",
+                      "args": {"room": "private-e2ee", "limit": 5}},
+                     {"tool": "digest.post",
+                      "args": {"room": "private-e2ee", "title": "x"}}):
+            with self.assertRaises(PermissionError):
+                bt.run_bot(self.room, self.owner, bot["id"], [call], now=NOW)
+        with self.assertRaises(PermissionError):
+            bt.propose_memory(self.room, self.owner, bot["id"],
+                              "private-e2ee", "note", "source", now=NOW)
+        with self.assertRaises(ValueError):  # room tools, no room named
+            self.make(name="Roomless", room="")
+        self.room.create_room(self.owner, "private-e2ee")
+        with self.assertRaises(PermissionError):  # partner not a member
+            self.make(actor=self.partner, name="Snoop",
+                      room="private-e2ee", tools=["room.read"])
+        self.assertEqual(self.count("ao_approvals"), 0)
+
+    def test_tick_run_tick_claims_the_queued_run(self):
+        bot = self.enabled()
+        due = NOW + 1440 * 60
+        queued = bt.schedule_tick(self.room, self.owner, due)["queued"]
+        self.assertEqual(len(queued), 1)
+        out = bt.run_bot(self.room, self.owner, bot["id"],
+                         [{"tool": "room.read",
+                           "args": {"room": "main", "limit": 5}}], now=due)
+        self.assertEqual(out["run_id"], queued[0])  # claimed, not a ghost
+        again = bt.schedule_tick(self.room, self.owner, due + 1440 * 60)
+        self.assertEqual(len(again["queued"]), 1)  # not busy forever
+
+    def test_rollback_revives_no_preapproval_eval_or_trust(self):
+        bot = self.text_bot()
+        bt.preapprove_text_back(self.room, self.owner, bot["id"],
+                                bot["version_hash"], ["+15551230001"],
+                                now=NOW)
+        d = copy.deepcopy(bot["definition"])
+        d["text_back"]["text"] = "Missed you, sorry. Back to you soon."
+        bt.update_bot(self.room, self.owner, bot["id"], d, now=NOW + 1)
+        v3 = bt.rollback_bot(self.room, self.owner, bot["id"], 1, now=NOW + 2)
+        self.assertEqual(v3["version_hash"], bot["version_hash"])  # same hash
+        self.assertEqual((v3["eval"], v3["trust_check"]), (None, None))
+        bt.test_bot(self.room, self.owner, bot["id"], now=NOW + 3)
+        self.trust(v3, now=NOW + 3)
+        bt.enable_bot(self.room, self.owner, bot["id"], v3["version_hash"],
+                      now=NOW + 3)
+        out = bt.missed_call(self.room, self.owner, bot["id"],
+                             "+15551230001", now=NOON)
+        self.assertEqual(out["status"], "parked_for_owner")  # not revived
+
+    def test_trust_check_green_only_after_owner_confirms_preview(self):
+        bot = self.make()
+        bt.test_bot(self.room, self.owner, bot["id"], now=NOW)
+        preview = bt.trust_check(self.room, self.owner, bot["id"], now=NOW)
+        self.assertFalse(preview["recorded"])
+        with self.assertRaises(PermissionError):  # seen is not confirmed
+            bt.enable_bot(self.room, self.owner, bot["id"],
+                          bot["version_hash"], now=NOW)
+        with self.assertRaises(PermissionError):  # a hash never shown
+            bt.confirm_trust_check(self.room, self.owner, bot["id"],
+                                   bot["version_hash"], "0" * 64, now=NOW)
+        bt.confirm_trust_check(self.room, self.owner, bot["id"],
+                               preview["version_hash"],
+                               preview["preview_hash"], now=NOW)
+        self.assertEqual(bt.enable_bot(self.room, self.owner, bot["id"],
+                                       bot["version_hash"],
+                                       now=NOW)["status"], "enabled")
+
+    def test_partner_visibility_reserved_parks_and_failed_runs(self):
+        bot = self.enabled(limits={"runs_per_day": 6,
+                                   "tool_calls_per_run": 3})
+        own = self.make(actor=self.partner, name="Partner draft",
+                        tools=["room.read"])
+        self.assertEqual([b["id"] for b in
+                          bt.list_bots(self.room, self.partner)["bots"]],
+                         [own["id"]])
+        for fn in (lambda: bt.export_bot(self.room, self.partner, bot["id"]),
+                   lambda: bt.run_log(self.room, self.partner, bot["id"]),
+                   lambda: bt.list_memory(self.room, self.partner,
+                                          bot["id"], "main"),
+                   lambda: bt.test_bot(self.room, self.partner, bot["id"],
+                                       now=NOW),
+                   lambda: ao.park_approval(self.room, self.owner,
+                                            "bot.digest.post", {}, "x",
+                                            now=NOW),
+                   lambda: ao.park_approval(self.room, self.owner,
+                                            "room.queue_task", {}, "x",
+                                            conversation="bot:1:2", now=NOW)):
+            with self.assertRaises(PermissionError):
+                fn()
+
+        def boom(args):
+            raise RuntimeError("executor died")
+        read = [{"tool": "room.read", "args": {"room": "main", "limit": 5}}]
+        with self.assertRaises(RuntimeError):
+            bt.run_bot(self.room, self.owner, bot["id"], read,
+                       executors={"room.read": boom}, now=NOW)
+        self.assertEqual(bt.run_log(self.room, self.owner,
+                                    bot["id"])[0]["status"], "failed")
+        self.assertEqual(bt.run_bot(self.room, self.owner, bot["id"], read,
+                                    now=NOW + 1)["status"], "done")
 
     def test_server_routes_draft_test_enable(self):
         made = dispatch(self.room, self.owner_tok, "bots_create",

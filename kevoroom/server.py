@@ -91,7 +91,7 @@ TOOLS = ["whoami", "inbox", "post", "claim_task", "heartbeat_claim", "release_cl
          "bots_heartbeat", "bots_tick", "bots_run", "bots_log",
          "bots_rollback", "bots_diff", "bots_export", "bots_import",
          "bots_memory_propose", "bots_memory_promote", "bots_memory",
-         "bots_trust_check", "bots_missed_call", "bots_optout",
+         "bots_trust_check", "bots_trust_confirm", "bots_missed_call", "bots_optout",
          "bots_preapprove"]
 
 E2EE_READ_METHODS = {"messages", "inbox", "list_devices", "room_key_wraps",
@@ -477,7 +477,8 @@ def _dispatch(room, token, method, args):
         "bots_memory_promote": lambda: room.bots_memory_promote(actor, args["item_id"]),
         "bots_memory": lambda: room.bots_memory(actor, args["bot_id"], args.get("room", "")),
         "bots_trust_check": lambda: room.bots_trust_check(actor, args["bot_id"]),
-        "bots_missed_call": lambda: room.bots_missed_call(actor, args["bot_id"], args.get("number", ""), args.get("local_hour", 12)),
+        "bots_trust_confirm": lambda: room.bots_trust_confirm(actor, args["bot_id"], args.get("version_hash", ""), args.get("preview_hash", "")),
+        "bots_missed_call": lambda: room.bots_missed_call(actor, args["bot_id"], args.get("number", "")),
         "bots_optout": lambda: room.bots_optout(actor, args.get("number", ""), args.get("text", "STOP")),
         "bots_preapprove": lambda: room.bots_preapprove(actor, args["bot_id"], args.get("version_hash", ""), args.get("numbers")),
     }

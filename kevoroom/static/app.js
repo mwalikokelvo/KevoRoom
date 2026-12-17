@@ -571,7 +571,14 @@ function botCard(b) {
   trust.addEventListener("click", async () => {
     try {
       const out = await api("bots_trust_check", {bot_id: b.id});
-      setStatus(out.say + " Recipient: " + out.recipient + ".");
+      const lines = out.shown.map((x) => x.tool + " " +
+        JSON.stringify(x.args) + " \u2014 " + x.would).join("\n");
+      if (!confirm(out.say + "\nRecipient: " + out.recipient + ".\n\n" +
+          lines + "\n\nIs this exactly right? Nothing is recorded " +
+          "until you say yes.")) { setStatus("Trust check not recorded."); return; }
+      await api("bots_trust_confirm", {bot_id: b.id,
+        version_hash: out.version_hash, preview_hash: out.preview_hash});
+      setStatus("Trust check recorded for this exact version.");
       await load();
     } catch (e) { setStatus(e.message); }
   });
@@ -641,7 +648,8 @@ $("bot-create").addEventListener("click", async () => {
     limits: {runs_per_day: Number($("bot-runs").value),
              tool_calls_per_run: Number($("bot-calls").value)},
     secret_handles: []};
-  if ($("bot-textback").value.trim()) definition.text_back = {text: $("bot-textback").value.trim()};
+  if ($("bot-textback").value.trim()) definition.text_back = {text: $("bot-textback").value.trim(),
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"};
   try {
     const made = await api("bots_create", {definition});
     setStatus("Draft created, off: " + made.name + ". Test it with fake tools next.");
