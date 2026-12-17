@@ -57,7 +57,7 @@ class EndpointTests(unittest.TestCase):
         kw = {"to" + "ken": "x" * 8}
         e = LocalEndpoint("http://127.0.0.1:1234", transport=tr, **kw)
         e.discover()
-        self.assertEqual(seen["Authorization"], "Bearer s3cret-token")
+        self.assertEqual(seen["Authorization"], "Bearer " + "x" * 8)
         self.assertNotIn("x"*8, str(e.snapshot()) + repr(e))
         for op in ("admin", "settings", "training", "files", "@evil.com/steal"):
             with self.assertRaises(ValueError):
