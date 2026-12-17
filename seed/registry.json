@@ -3854,6 +3854,41 @@
    ],
    "source": "FreeComputerUse harvest Dec 17 2026 (mechanisms only, original code, no install/clone)",
    "status": "queued"
+  },
+  {
+   "allocation": [
+    "KevoRoom",
+    "AnF",
+    "shared"
+   ],
+   "capability": "Foldable codebase map + dry-run simulation: AST map to estimated token budget, secret-like text redacted (not a guarantee), unfold on demand, simulate parks approval and unlisted actions",
+   "date": "2026-12-17",
+   "evidence": "kevoroom/foldmap.py + tests/test_foldmap.py; FOLDMAP.md",
+   "gate": {
+    "check": "tests/test_foldmap.py",
+    "examples": [
+     "approval floor never lowered; unlisted actions park",
+     "executed_for_real always False",
+     "secret-like text redacted, not a guarantee"
+    ],
+    "interview": {
+     "note": "Standing direction: do not hold back, mine littlest lessons, build safe slice",
+     "status": "clear"
+    },
+    "outcome": "Partner sees system shape in few tokens, unfolds one module, rehearses on made-up data without credentials",
+    "research": [
+     "WeaveMind/Weft primary study Dec 17 2026, FOLDMAP.md; 20x marketing not safety, O'Saasy not OSI"
+    ]
+   },
+   "next_action": "Canvas journal screenshot, fold_map in partner briefs, JS/Rust maps, device UNVERIFIED",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "partner briefs",
+    "clean-core audit",
+    "automation builder"
+   ],
+   "source": "WeaveMind video (mechanisms only, original code)",
+   "status": "built"
   }
  ],
  "note": "Seeded from real studies/reports/queues in ~/workspace. Evidence cites PRs/reports; anything not device-proven is marked UNVERIFIED. Statuses: learned/queued/built/proven/failed/rejected.",
