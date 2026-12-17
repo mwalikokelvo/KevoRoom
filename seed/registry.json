@@ -4464,6 +4464,91 @@
    ],
    "source": "Dec 17 2026 public UI/UX study, DESIGN_GATE.md",
    "status": "queued"
+  },
+  {
+   "allocation": [
+    "KevoRoom",
+    "shared"
+   ],
+   "capability": "Ten-video batch core: involvement router, glossary, evidence and release proof, security ledger, job lifecycle, dictation trio, coding lane",
+   "date": "2026-12-17",
+   "evidence": "BATCH_DEC17_TEN.md: 262 lessons, 50 covered, 180 gaps consolidated, 32 rejected; 75 core contracts in 5 modules, 23 tests; adversarial self-review fixed 3 holes, no independent reviewer; device and audio UNVERIFIED, library only not server-wired",
+   "gate": {
+    "check": "Batch tests green in CI Ubuntu and Windows: cheap verb cannot smuggle delete, 0px claim fails 8px fact, vendor benchmark stays a claim, SSRF numeric hosts refused, substitution disclosed",
+    "examples": [
+     "Search never takes live control; teach mode the user clicks",
+     "A release hash observed on the target, not claimed by the builder"
+    ],
+    "interview": {
+     "note": "Clear from record: user Dec 17 exhaustive-study and do-not-hold-back rules, standing app rules; no new interview needed for core contracts",
+     "status": "clear"
+    },
+    "outcome": "Background unless the user is needed, checkable vocabulary, claims separated from evidence, coverage named, jobs that fail honestly, dictation that never commands",
+    "research": [
+     "Ten videos inspected Dec 17 2026, visuals and captions, audio UNVERIFIED",
+     "Existing pill lanes desk procedure controlplane swarm foldmap design_gate guard read first; only gaps built"
+    ]
+   },
+   "next_action": "Queued per-app and native slices (next entry); wire into room server with screenshot proof",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "AnF pill and dictation",
+    "AnFBooks karaoke and narration queue",
+    "AnFSpanish shadowing"
+   ],
+   "source": "Dec 17 2026 ten-video batch, BATCH_DEC17_TEN.md (mechanisms paraphrased, original code, audio UNVERIFIED)",
+   "status": "built"
+  },
+  {
+   "allocation": [
+    "AnF",
+    "AnFBooks",
+    "AnFSpanish",
+    "KevoRoom"
+   ],
+   "capability": "Ten-video remainder: 18 native and per-app slices (dictation, teach overlay, karaoke UI, inspector, ledger population, briefing cards)",
+   "date": "2026-12-17",
+   "evidence": "BATCH_DEC17_TEN.md queued list with reasons; core contracts built, every device surface UNVERIFIED",
+   "gate": {
+    "check": "Per slice: tests green, desktop and mobile screenshot proof where UI, user real-device verdict before done; karaoke word level only with real timings",
+    "examples": [
+     "Narration queue after the voice verdict, not before",
+     "Security ledger read-only per repo, execution separately approved"
+    ],
+    "interview": {
+     "note": "Clear from record: standing build rules; taste and connector-scope questions asked per slice where a real choice is open",
+     "status": "clear"
+    },
+    "outcome": "Each app ships only its slice on the shared contracts, proven on a real device",
+    "research": [
+     "the Dec 17 batch doc allocation and reasons",
+     "Design gate and voice verdict constraints on record"
+    ]
+   },
+   "next_action": "AnF dictation and overlay when laptop proof is possible; Books after voice verdict; DAP/ACP deferred with no consumer",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "visual-grounding UI proof",
+    "design gate wiring"
+   ],
+   "source": "Dec 17 2026 ten-video batch, BATCH_DEC17_TEN.md (mechanisms paraphrased, original code, audio UNVERIFIED)",
+   "status": "queued"
+  },
+  {
+   "allocation": [
+    "shared"
+   ],
+   "capability": "Ten-video rejected routes: 35B on 8GB, pipe-to-shell, no-licence paid-key studio, non-commercial weights, continuous cloud screen video, paid audits, faked timings",
+   "date": "2026-12-17",
+   "evidence": "BATCH_DEC17_TEN.md: 32 rejected in inspections; 35B 1-bit roughly 10-11 GB against 8.3 GB machine, five of nine free repos not truly free, vendor benchmarks inconsistent",
+   "next_action": "Revisit only on bigger hardware or a licence change, with fresh primary evidence",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "local dictation gold, built as contracts",
+    "audit method leads-not-proof, built as ledger"
+   ],
+   "source": "Dec 17 2026 ten-video batch, BATCH_DEC17_TEN.md (mechanisms paraphrased, original code, audio UNVERIFIED)",
+   "status": "rejected"
   }
  ],
  "note": "Seeded from real studies/reports/queues in ~/workspace. Evidence cites PRs/reports; anything not device-proven is marked UNVERIFIED. Statuses: learned/queued/built/proven/failed/rejected.",
@@ -4500,7 +4585,7 @@
   },
   {
    "date": "2026-12-13",
-   "rule": "Prompt Pyramid FOREVER gate (Dec 13 2026): everything passes through — outcome + pass/fail check, research-first evidence, interview when unclear, real examples/taste before building; massive prompts/ALL CAPS/think-hard pressure rejected as substitutes in Ask, task creation, PR checklist and registry harvest",
+   "rule": "Prompt Pyramid FOREVER gate (Dec 13 2026): everything passes through \u2014 outcome + pass/fail check, research-first evidence, interview when unclear, real examples/taste before building; massive prompts/ALL CAPS/think-hard pressure rejected as substitutes in Ask, task creation, PR checklist and registry harvest",
    "source": "User Dec 13 2026"
   },
   {
@@ -4519,7 +4604,7 @@
   },
   {
    "date": "2026-12-13",
-   "rule": "Local-AI safety (Dec 13 video): right-size the model (smallest that does the task); local != safe if exposed — bind 127.0.0.1 only, never 0.0.0.0/LAN, Ollama expose off, remote via HTTPS tunnel/proxy to localhost; model weights data-only .gguf/.safetensors (+ears .onnx) with pinned SHA-256, pickle-family (.pkl/.pt/.pth/.bin/.ckpt/.joblib), executables and archives refused, trust_remote_code always OFF; free tokens but RAM/battery/heat real, honest RAM tiers (<16GB escalation can page/slow, 8GB = small always-on brain)",
+   "rule": "Local-AI safety (Dec 13 video): right-size the model (smallest that does the task); local != safe if exposed \u2014 bind 127.0.0.1 only, never 0.0.0.0/LAN, Ollama expose off, remote via HTTPS tunnel/proxy to localhost; model weights data-only .gguf/.safetensors (+ears .onnx) with pinned SHA-256, pickle-family (.pkl/.pt/.pth/.bin/.ckpt/.joblib), executables and archives refused, trust_remote_code always OFF; free tokens but RAM/battery/heat real, honest RAM tiers (<16GB escalation can page/slow, 8GB = small always-on brain)",
    "source": "User video Dec 13 2026; audit AnF #399, KevoRoom #29, OmniRoute loopback fix"
   },
   {
