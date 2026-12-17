@@ -372,6 +372,7 @@ async function load(quiet = false) {
     }
     applySearch();
     await loadRecipes(gen);
+    await loadBots(gen);
     await loadOptimizer(gen);
     await loadDesk(gen);
     await loadPill(gen);
@@ -541,6 +542,124 @@ $("automation-tick").addEventListener("click", async () => {
     setStatus(out.paused ? "Emergency stop on: no automation ran."
                          : "Automation tick done: " + out.results.length + " enabled recipe(s).");
     await load();
+  } catch (e) { setStatus(e.message); }
+});
+
+let botTemplates = [];
+let botsKilled = false;
+function botCard(b) {
+  const c = el("article", "", "card");
+  c.append(el("h3", b.name + " \u2014 " + (b.status === "enabled" ? "on" : "draft, off")));
+  c.append(el("p", b.definition.outcome));
+  c.append(el("p", "Can: " + b.can.join("; ") + ".", "meta"));
+  c.append(el("p", "Version " + b.version + " \u00b7 " + b.version_hash.slice(0, 12) +
+    " \u00b7 test " + (b.eval || "not run") + " \u00b7 trust check " + (b.trust_check || "not run") + " \u00b7 model " + b.definition.model_tier +
+    " \u00b7 at most " + b.definition.limits.runs_per_day + " runs a day", "meta"));
+  const row = el("div", "", "row");
+  const test = el("button", "Test with fake tools", "secondary"); test.type = "button";
+  test.addEventListener("click", async () => {
+    try {
+      const out = await api("bots_test", {bot_id: b.id});
+      setStatus(b.name + " test " + (out.passed ? "green" : "red") + ": " +
+        out.cases.map((x) => x.case + " " + (x.passed ? "ok" : "FAILED")).join(", ") + ".");
+      await load();
+    } catch (e) { setStatus(e.message); }
+  });
+  row.append(test);
+  const trust = el("button", "Trust check: run it on me", "secondary"); trust.type = "button";
+  trust.disabled = b.eval !== "green";
+  trust.addEventListener("click", async () => {
+    try {
+      const out = await api("bots_trust_check", {bot_id: b.id});
+      const lines = out.shown.map((x) => x.tool + " " +
+        JSON.stringify(x.args) + " \u2014 " + x.would).join("\n");
+      if (!confirm(out.say + "\nRecipient: " + out.recipient + ".\n\n" +
+          lines + "\n\nIs this exactly right? Nothing is recorded " +
+          "until you say yes.")) { setStatus("Trust check not recorded."); return; }
+      await api("bots_trust_confirm", {bot_id: b.id,
+        version_hash: out.version_hash, preview_hash: out.preview_hash});
+      setStatus("Trust check recorded for this exact version.");
+      await load();
+    } catch (e) { setStatus(e.message); }
+  });
+  row.append(trust);
+  if (b.status !== "enabled") {
+    const on = el("button", "Approve this exact version and turn on"); on.type = "button";
+    on.disabled = b.eval !== "green" || b.trust_check !== "green";
+    on.addEventListener("click", async () => {
+      if (!confirm("Turn on " + b.name + " version " + b.version + "? Anything it sends, posts, or queues still waits for your yes.")) return;
+      try { await api("bots_enable", {bot_id: b.id, version_hash: b.version_hash});
+        setStatus(b.name + " is on, within its caps."); await load();
+      } catch (e) { setStatus(e.message); }
+    });
+    row.append(on);
+  } else {
+    const off = el("button", "Turn off", "secondary"); off.type = "button";
+    off.addEventListener("click", async () => {
+      try { await api("bots_disable", {bot_id: b.id});
+        setStatus(b.name + " is off."); await load();
+      } catch (e) { setStatus(e.message); }
+    });
+    row.append(off);
+  }
+  const exp = el("button", "Export JSON", "secondary"); exp.type = "button";
+  exp.addEventListener("click", async () => {
+    try {
+      const out = await api("bots_export", {bot_id: b.id});
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 2)], {type: "application/json"}));
+      a.download = b.name.replace(/[^A-Za-z0-9_-]+/g, "-") + ".bot.json"; a.click();
+      URL.revokeObjectURL(a.href);
+      setStatus("Exported. Secret names only, never values; an import always starts off.");
+    } catch (e) { setStatus(e.message); }
+  });
+  row.append(exp); c.append(row);
+  return c;
+}
+async function loadBots(gen) {
+  const out = await api("bots_list");
+  if (gen !== undefined && gen !== generation) return;
+  botsKilled = out.kill_switch;
+  $("bots-kill-state").textContent = botsKilled
+    ? "Kill switch on: no bot runs." : "Kill switch off. Drafts still never run.";
+  $("bots-kill").textContent = botsKilled ? "Allow bots again" : "Stop all bots";
+  fill("bots", out.bots.map(botCard), "No bots yet. Make a draft below \u2014 it starts off.");
+  if (!botTemplates.length) botTemplates = (await api("bots_templates")).templates;
+}
+$("bot-template").addEventListener("change", () => {
+  const t = botTemplates[Number($("bot-template").value)];
+  if (!t) return;
+  $("bot-name").value = t.name; $("bot-outcome").value = t.outcome;
+  $("bot-tier").value = t.model_tier;
+  $("bot-trigger").value = t.trigger.kind === "event" ? t.trigger.event : t.trigger.kind;
+  if (t.trigger.interval_minutes) $("bot-interval").value = t.trigger.interval_minutes;
+  document.querySelectorAll(".bot-tool").forEach((x) => { x.checked = t.tools.includes(x.value); });
+  $("bot-textback").value = t.text_back ? t.text_back.text : "";
+});
+$("bot-create").addEventListener("click", async () => {
+  const when = $("bot-trigger").value;
+  const trigger = when === "manual" ? {kind: "manual"}
+    : when === "schedule" ? {kind: "schedule", interval_minutes: Number($("bot-interval").value)}
+    : {kind: "event", event: when};
+  const definition = {name: $("bot-name").value.trim(),
+    outcome: $("bot-outcome").value.trim(), room: $("bot-room").value.trim(),
+    trigger, model_tier: $("bot-tier").value,
+    tools: [...document.querySelectorAll(".bot-tool:checked")].map((x) => x.value),
+    limits: {runs_per_day: Number($("bot-runs").value),
+             tool_calls_per_run: Number($("bot-calls").value)},
+    secret_handles: []};
+  if ($("bot-textback").value.trim()) definition.text_back = {text: $("bot-textback").value.trim(),
+      timezone: "local"};  // the server computer's own clock; a browser IANA name may not exist there
+  try {
+    const made = await api("bots_create", {definition});
+    setStatus("Draft created, off: " + made.name + ". Test it with fake tools next.");
+    await load();
+  } catch (e) { setStatus(e.message); }
+});
+$("bots-kill").addEventListener("click", async () => {
+  try {
+    const out = await api("bots_kill", {on: !botsKilled});
+    setStatus(out.say); await load();
   } catch (e) { setStatus(e.message); }
 });
 
@@ -1352,7 +1471,7 @@ $("tb-check").addEventListener("click", async () => {
     work:["work-h","board-h","routines-h","notifications-h"],
     partners:["presence-h","seats-h","integrations-h","digest-h"],
     code:["lanes-h","gate-h"],
-    more:["teachback-h","automation-h","catalogue-h","moderation-h","optimizer-h","desk-h","stop-h"]};
+    more:["teachback-h","automation-h","bots-h","catalogue-h","moderation-h","optimizer-h","desk-h","stop-h"]};
   const owner={}; Object.entries(groups).forEach(([g,ids])=>ids.forEach(id=>owner[id]=g));
   function show(group){
     document.querySelectorAll("main section").forEach(s=>{
