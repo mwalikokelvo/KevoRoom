@@ -3448,39 +3448,6 @@
   },
   {
    "allocation": [
-    "AnF",
-    "KevoRoom",
-    "shared"
-   ],
-   "capability": "Six-clock action timing log + replay, per-app notes scoping, private/exclude-app capture, MCP through safety gate",
-   "date": "2026-12-16",
-   "evidence": "FREEFALL.md queued remainder; no code copied, no install",
-   "gate": {
-    "check": "Fixture tests + screenshot/device proof per slice; private capture never falls back to whole display",
-    "examples": [
-     "Dry-run onboarding plans on real screen, clicks nothing",
-     "Background acts, pointer stays put; Drive takeover on touch"
-    ],
-    "interview": {
-     "note": "Standing direction: mine littlest lessons, implement safe thin slice, queue rest gated",
-     "status": "clear"
-    },
-    "outcome": "Every action timed end to end locally; notes/capture scoped per app; partner agents act only through safety gate",
-    "research": [
-     "Freefall primary repo/README verified live Dec 16 2026, FREEFALL.md"
-    ]
-   },
-   "next_action": "Gated slices in order: timing log, per-app notes, capture privacy, MCP gate; device proof each",
-   "owner": "kevo",
-   "reuse_candidates": [
-    "optimizer audit",
-    "guardrails scanner"
-   ],
-   "source": "Freefall harvest Dec 16 2026",
-   "status": "queued"
-  },
-  {
-   "allocation": [
     "KevoRoom",
     "AnF",
     "shared"
@@ -4291,6 +4258,74 @@
    ],
    "source": "WeaveMind video (mechanisms only, original code)",
    "status": "built"
+  },
+  {
+   "allocation": [
+    "KevoRoom",
+    "AnF",
+    "shared"
+   ],
+   "capability": "Desk-flow core: six-clock timing, per-app notes, capture scope, partial-transcript intake, streamed command lines, typed decider floor, one acting slot, locality inheritance, companion honesty",
+   "date": "2026-12-17",
+   "evidence": "kevoroom/deskflow.py, tests/test_deskflow.py 29 tests; FREEFALL-EXHAUSTIVE.md missed-count audit; device UNVERIFIED",
+   "gate": {
+    "check": "tests/test_deskflow.py green: missing clock stays empty, cut or rejected line never acts, decider timeout asks, local planner forces local routes",
+    "examples": [
+     "A reply cut short clicks no half coordinate",
+     "Local session with an inherited cloud key sends no screenshot out"
+    ],
+    "interview": {
+     "note": "Standing direction: exhaustive re-study, build safe gaps, queue rest gated, honest counts",
+     "status": "clear"
+    },
+    "outcome": "Desktop actions are timed honestly, scoped per app, gated by a deterministic floor, and local stays local end to end",
+    "research": [
+     "Freefall exhaustive re-study Dec 17 2026, FREEFALL-EXHAUSTIVE.md",
+     "Coverage check against pill, desk, deskguard, controlplane, safecore, procedure"
+    ]
+   },
+   "next_action": "AnF wiring: real clocks, capture scope, speech intake and input slot on the laptop, device proof",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "AnF pill",
+    "voice intake",
+    "tier router"
+   ],
+   "source": "Freefall exhaustive harvest (mechanisms only, original code, no install)",
+   "status": "built"
+  },
+  {
+   "allocation": [
+    "AnF",
+    "KevoRoom"
+   ],
+   "capability": "Freefall remainder: structured confirm and mode UI, speech and microphone device slices, paste provenance, prompt-injection provenance tiers",
+   "date": "2026-12-17",
+   "evidence": "FREEFALL-EXHAUSTIVE.md queued with reasons, 17 of 68 lessons; device UNVERIFIED",
+   "gate": {
+    "check": "Screenshot proof for UI slices and real laptop or phone proof for speech, capture and input slices before done",
+    "examples": [
+     "Confirm card shows who, where, amount and full text with time to read it",
+     "Dead microphone shows no-audio, never a listening face"
+    ],
+    "interview": {
+     "note": "Standing direction: build safe gaps now, queue device and UI work gated with reasons",
+     "status": "clear"
+    },
+    "outcome": "The user can read what is being approved, and speech, paste and untrusted text have proven device behaviour",
+    "research": [
+     "Freefall exhaustive re-study Dec 17 2026, FREEFALL-EXHAUSTIVE.md"
+    ]
+   },
+   "next_action": "Gated slices: structured confirm UI, AnF speech device proof, paste and injection provenance",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "AnF pill",
+    "guard hooks",
+    "corrections inbox"
+   ],
+   "source": "Freefall exhaustive harvest (mechanisms only, original code, no install)",
+   "status": "queued"
   }
  ],
  "note": "Seeded from real studies/reports/queues in ~/workspace. Evidence cites PRs/reports; anything not device-proven is marked UNVERIFIED. Statuses: learned/queued/built/proven/failed/rejected.",
