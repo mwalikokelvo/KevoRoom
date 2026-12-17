@@ -261,6 +261,22 @@ class TokenLifecycle(unittest.TestCase):
             self.assertTrue(json.loads(out.getvalue())["webhook_secret"])
 
 
+    def test_review_fixes_expired_dead_and_owner_grace_lockout(self):
+        exp = self.r.token_issue(self.owner, self.pid, expires_days=1)
+        self.r.db.execute("UPDATE agent_tokens SET expires=? WHERE id=?",
+                          (int(time.time()) - 10, exp["token_id"]))
+        self.r.db.commit()
+        self.r.token_revoke_all(self.owner, self.pid)
+        self.assertEqual(self.r.db.execute(
+            "SELECT revoked FROM agent_tokens WHERE id=?",
+            (exp["token_id"],)).fetchone()[0], 1)  # no clock rollback
+        out = self.r.token_rotate(self.owner, self.owner["id"],
+                                  grace_seconds=3600)
+        with self.assertRaises(PermissionError):
+            # Only the grace token would remain: lockout on a timer.
+            self.r.token_revoke(self.owner, out["token_id"])
+
+
 class HostOrigin(unittest.TestCase):
     def test_parse_host_canonical_only(self):
         self.assertEqual(parse_host("LocalHost:8765"), ("localhost", 8765))
@@ -286,6 +302,28 @@ class HostOrigin(unittest.TestCase):
         self.assertFalse(p.host_allowed("room.example", 8765))
         self.assertFalse(p.host_allowed("evilroom.example", 443))
         self.assertFalse(p.host_allowed("room.example.evil.com", 443))
+
+
+    def test_review_fixes_webhook_exempt_and_port_exact(self):
+        class H(dict):
+            def get_all(self, name):
+                return [self[name]] if name in self else []
+        p = WebPolicy({})
+        # Signed webhook: Host checked, Origin genuinely exempt.
+        self.assertIsNone(p.check("POST", "/webhooks/github", H(
+            Host="localhost:8765", Origin="https://evil.example")))
+        self.assertIsNone(p.check("POST", "/webhooks/github", H(
+            Host="localhost:8765", Origin="null")))
+        with self.assertRaises(PermissionError):
+            p.check("POST", "/webhooks/github", H(Host="evil.example"))
+        # Explicit :80 is not :443; a bare tunnel Host still works.
+        with self.assertRaises(PermissionError):
+            p.check("POST", "/api/whoami", H(
+                Host="localhost:80", Origin="https://localhost"),
+                has_bearer=True)
+        p.check("POST", "/api/whoami", H(
+            Host="localhost", Origin="https://localhost"),
+            has_bearer=True)
 
 
 class HttpBoundary(unittest.TestCase):
@@ -362,6 +400,13 @@ class HttpBoundary(unittest.TestCase):
         self.assertEqual(self.call(
             "POST", "/mcp", {"Host": host},
             {"method": "tools/list"})[0], 403)
+        # A Bearer shape is not auth: junk token gets no tools/list.
+        self.assertEqual(self.call(
+            "POST", "/mcp", {"Host": host,
+                             "Authorization": "Bearer junk"},
+            {"method": "tools/list"})[0], 403)
+        self.assertEqual(self.call(
+            "POST", "/mcp", bearer, {"method": "tools/list"})[0], 200)
         # WebSocket upgrade: no such surface, refused outright.
         self.assertEqual(self.call("GET", "/health", {
             "Host": host, "Upgrade": "websocket",

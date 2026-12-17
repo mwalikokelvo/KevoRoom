@@ -635,6 +635,7 @@ def make_handler(room, limiter=None, policy=None):
                     m, p = body.get("method"), body.get("params") or {}
                     if not isinstance(p, dict): raise ValueError("params must be an object")
                     if m == "tools/list":
+                        room.auth(token)  # a Bearer shape is not auth
                         result = {"tools": [{"name": t} for t in TOOLS]}
                     elif m == "tools/call":
                         result = dispatch(room, token, p["name"], p.get("arguments"),

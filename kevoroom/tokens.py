@@ -79,7 +79,7 @@ def ensure(room):
             "INSERT OR IGNORE INTO agent_tokens(id,agent_id,kind,label,"
             "token_hash,created,expires,grace_until,revoked,last_used) "
             "VALUES(?,?,?,?,?,?,0,0,?,0)",
-            (f"legacy-{a['token_hash'][:12]}", a["id"], "partner",
+            (f"legacy-{a['id']}", a["id"], "partner",  # no hash in ids
              "legacy (pre-rotation, no expiry)", a["token_hash"],
              a["created"] or _now(), 1 if a["revoked"] else 0))
     room.db.commit()
@@ -186,7 +186,7 @@ def register_token(room, agent_id, now=None):
 def _kill(room, row, grace_seconds, now):
     """Revoke now, or bound the token to a grace window. A grace window
     never extends a token that was already on its way out."""
-    if grace_seconds:
+    if grace_seconds and _valid(row, now):
         until = now + grace_seconds
         if row["grace_until"]:
             until = min(until, row["grace_until"])
@@ -265,7 +265,11 @@ def rotate_token(room, actor, agent_id, token_id=None, grace_seconds=0,
             if label is None:  # a legacy label describes the old token
                 label = "" if row["id"].startswith("legacy-") else row["label"]
         else:
-            old = _valid_rows(room, agent_id, now)
+            # Every non-revoked row, not just valid ones: an expired or
+            # past-grace token must not resurrect if the clock moves.
+            old = [r for r in room.db.execute(
+                "SELECT * FROM agent_tokens WHERE agent_id=? "
+                "AND revoked=0", (agent_id,))]
             kind = kind or "partner"
             label = label or ""
         tok, new_id, expires = _mint(room, agent_id, kind, label,
@@ -294,8 +298,12 @@ def revoke_token(room, actor, token_id):
             raise ValueError("unknown token")
         now = _now()
         agent = _agent(room, row["agent_id"])
-        if agent["role"] == "owner" and _valid(row, now) and \
-                len(_valid_rows(room, row["agent_id"], now)) <= 1:
+        if agent["role"] == "owner" and _valid(row, now) and not any(
+                not r["grace_until"]
+                for r in _valid_rows(room, row["agent_id"], now)
+                if r["id"] != row["id"]):
+            # Last token, or only grace-window tokens would remain
+            # (a lockout on a timer). Rotate instead.
             raise PermissionError(
                 "that is the owner's last valid token; rotate instead")
         _kill(room, row, 0, now)
@@ -315,7 +323,9 @@ def revoke_all_tokens(room, actor, agent_id):
                 "owner revoke-all would lock the room; rotate instead "
                 "(rotation kills every old owner token)")
         now = _now()
-        rows = _valid_rows(room, agent_id, now)
+        rows = list(room.db.execute(  # expired too: no clock rollback
+            "SELECT * FROM agent_tokens WHERE agent_id=? AND revoked=0",
+            (agent_id,)))
         for row in rows:
             _kill(room, row, 0, now)
         room.db.commit()

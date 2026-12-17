@@ -120,8 +120,10 @@ is the cap. Owner-only API (`token_issue`, `token_rotate`,
 `token_revoke`, `token_revoke_all`, `token_list`), re-checked against
 the database; the owner's last valid token cannot be revoked and
 owner revoke-all is refused (rotate instead). Auth failures are
-rate-limited per client (20/minute, never keyed on the presented
-token). There are no session cookies in this app — a "session" token
+counted per client (over 20/minute answers 429, never keyed on
+the presented token; the 120/minute default cap bounds attempts,
+and a working token is never locked out by someone else's failures
+on the shared loopback address). There are no session cookies in this app — a "session" token
 is just a short-lived agent token.
 
 Exposed-key flow, one command on the machine that holds the database
@@ -145,7 +147,8 @@ in the host store and in GitHub, restart, and the old secret is dead.
 Deliberate overlap only: also set
 `KEVOROOM_GITHUB_WEBHOOK_SECRET_PREVIOUS` and
 `KEVOROOM_GITHUB_WEBHOOK_SECRET_PREVIOUS_UNTIL` (epoch, at most 24h
-out — past or far-future deadlines fail closed). A key that belongs
+out — a past deadline is dead, and a far-future one is honoured
+only in its final 24 hours, so acceptance is never over 24h). A key that belongs
 to an outside service (a bot platform's own webhook key) must also be
 rotated at that service; this repo cannot revoke what it never held.
 

@@ -284,15 +284,15 @@ class WebPolicy:
         """Origin matches the (allowlisted) Host: same hostname, same
         port. A Host without a port means a browser used 80/443, so
         only those origin ports match -- another local app on
-        localhost:9999 is a different origin and stays out. Scheme may
-        differ across 80/443: behind an HTTPS tunnel the browser
-        origin is https while this socket is plain loopback, and an
+        localhost:9999 is a different origin and stays out, and an
+        explicit :80 never matches a :443 origin. A bare Host behind
+        an HTTPS tunnel still matches its https origin, and an
         attacker cannot own the allowlisted host."""
         if origin[1] != host:
             return False
-        if port is None or port in (80, 443):
+        if port is None:  # bare Host: browser omitted 80 or 443
             return origin[2] in (80, 443)
-        return origin[2] == port
+        return origin[2] == port  # explicit :80 is not :443
 
     def _header(self, headers, name):
         values = (headers.get_all(name) or []) if hasattr(headers, "get_all") \
@@ -325,6 +325,10 @@ class WebPolicy:
             raise PermissionError(
                 "host not allowed (set KEVOROOM_ALLOWED_HOSTS for a "
                 "tunnel/proxy hostname)")
+        if path == "/webhooks/github" and \
+                str(method).upper() not in ("GET", "HEAD", "OPTIONS"):
+            return None  # HMAC-signed, no browser; Host check ran,
+            # Origin/Referer/Bearer genuinely exempt (signature decides)
         origin_raw = self._header(headers, "Origin")
         cors = None
         origin = None
@@ -339,8 +343,6 @@ class WebPolicy:
                 raise PermissionError("origin not allowed")
         if str(method).upper() in ("GET", "HEAD", "OPTIONS"):
             return cors
-        if path == "/webhooks/github":
-            return None  # HMAC-signed, no browser; Host check still ran
         if origin is None:
             referer = self._header(headers, "Referer")
             if referer:
