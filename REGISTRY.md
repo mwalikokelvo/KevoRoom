@@ -108,3 +108,10 @@ above). Typing-video claim N=1, magnitude unproven, audio
 UNVERIFIED; defenses only, surveillance refused in code. 0 knowingly
 missed within reviewed material, 13 channels not reviewed in depth.
 See PRIVACY_DEFENSE.md. Device UNVERIFIED.
+
+Codunk / monetization-later Dec 17, 2026: registry 170 -> 172 (built
+parked gate + rejected locked-in SaaS route). 32 lessons, 24 encoded,
+5 note-only, 3 rejected; 0 knowingly missed within video captions +
+primary terms/docs. No SaaS, signup or spending; monetization stays
+parked until the user's business plan and own platform. See
+MONETIZATION_LATER.md.

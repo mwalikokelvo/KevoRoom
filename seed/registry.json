@@ -4781,6 +4781,54 @@
    ],
    "source": "Dec 17 2026 typing-privacy video batch, PRIVACY_DEFENSE.md (mechanisms paraphrased, original code, audio UNVERIFIED)",
    "status": "rejected"
+  },
+  {
+   "allocation": [
+    "shared"
+   ],
+   "capability": "Monetization-later parked gate: validation evidence tiers, honest net MRR, churn/CAC/distribution arithmetic, lock-in and demo-claim checks",
+   "date": "2026-12-17",
+   "evidence": "MONETIZATION_LATER.md; kevoroom/monetization_gate.py, 18 tests; no SaaS/signup/spending",
+   "gate": {
+    "check": "Unit tests green: parked by default, AI idea stays hypothesis, gross never income, unknown churn/export never passes",
+    "examples": [
+     "$29 x 100 renders $2,900 gross, $2,704.70 after Solo fees, tax and acquisition still named owed",
+     "No code export fails the lock-in gate however fast the demo"
+    ],
+    "interview": {
+     "note": "Clear from record Dec 15: monetization parked until business plan and own platform; no new interview claimed",
+     "status": "clear"
+    },
+    "outcome": "A future monetization decision starts from paying evidence, net arithmetic and ownership facts, never a video",
+    "research": [
+     "Codunk terms/docs/creators/cookies Dec 17 2026, video frames/captions; pricing credit counts and runtime UNVERIFIED",
+     "Repo: honest_choice spend envelope and free-tier check reused as neighbours, validation/churn/lock-in were missing"
+    ]
+   },
+   "next_action": "Nothing until the user unparks with a business plan and own platform",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "spend envelope, built",
+    "free-tier traps, built",
+    "tip jar honesty"
+   ],
+   "source": "Dec 17 2026 Codunk video study, MONETIZATION_LATER.md (primary terms/docs, original code, audio UNVERIFIED)",
+   "status": "built"
+  },
+  {
+   "allocation": [
+    "shared"
+   ],
+   "capability": "Rejected: building a business on locked-in no-code SaaS (platform owns code, no export/migration, non-refundable, unreviewable AI output), AI-idea as validation, price x customers as income",
+   "date": "2026-12-17",
+   "evidence": "Terms section 11 vs stale blog claims; fees, payout holds, suspension and liability terms in MONETIZATION_LATER.md",
+   "next_action": "Revisit only a vendor whose primary terms pass the lock-in gate",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "demo claim check, built"
+   ],
+   "source": "Dec 17 2026 Codunk video study, MONETIZATION_LATER.md (primary terms/docs, original code, audio UNVERIFIED)",
+   "status": "rejected"
   }
  ],
  "note": "Seeded from real studies/reports/queues in ~/workspace. Evidence cites PRs/reports; anything not device-proven is marked UNVERIFIED. Statuses: learned/queued/built/proven/failed/rejected.",
