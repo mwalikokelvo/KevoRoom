@@ -5,7 +5,7 @@ No code copied, nothing installed, no network, no model call. The caller
 (AnF side) supplies window/display/fingerprint observations; this module
 only decides whether an approved batch may still act on what was approved.
 """
-import hashlib, json, secrets, time
+import copy, hashlib, json, secrets, time
 from urllib.parse import urlparse
 
 # -- allow-once approval bound to the exact target -------------------------
@@ -16,10 +16,19 @@ class BoundApproval:
     A timer expiring is never consent."""
     def __init__(self, steps, window_id, display, fingerprints,
                  ttl=30.0, now=None):
-        self.steps = list(steps)
+        # Deep-copy: mutating the caller's payloads after preview must
+        # not change what was approved.
+        self.steps = copy.deepcopy(list(steps))
         self.window_id = window_id
-        self.display = tuple(display)          # (x, y, w, h, scale)
+        self.display = tuple(copy.deepcopy(list(display)))  # (x,y,w,h,scale)
         self.fingerprints = list(fingerprints)  # per-step target hash
+        # Fail closed: every step needs its own nonempty fingerprint,
+        # or later steps would act with no target check at all.
+        if len(self.fingerprints) != len(self.steps) or any(
+                not isinstance(f, str) or not f.strip()
+                for f in self.fingerprints):
+            raise ValueError(
+                "one nonempty fingerprint per step is required")
         self.expires = (time.time() if now is None else now) + ttl
         self.consumed = False
         self.done = 0
@@ -47,13 +56,13 @@ class BoundApproval:
         if self.done >= len(self.steps):
             self.consumed = True
             return None, "batch complete"
-        step = self.steps[self.done]
+        step = copy.deepcopy(self.steps[self.done])
         self.done += 1
         if self.done >= len(self.steps):
             self.consumed = True
         return step, None
     def remaining(self):
-        return self.steps[self.done:]
+        return copy.deepcopy(self.steps[self.done:])
 
 def uncertain_outcome():
     """After an uncertain native press, stop: never retry and risk a
@@ -77,7 +86,9 @@ class HeadlessApproval:
     batches are rejected. A fresh code each time means earlier typed
     keys (by user or model) cannot approve a later batch."""
     def __init__(self, steps, has_tty=True):
-        self.steps = list(steps)
+        # Deep-copy so the prompt shows exactly what was approved,
+        # even if the caller mutates its payloads afterwards.
+        self.steps = copy.deepcopy(list(steps))
         self.has_tty = has_tty
         self.code = "%04d" % secrets.randbelow(10000)
         self.used = False
@@ -99,14 +110,21 @@ class HeadlessApproval:
 def check_gateway_url(url):
     """HTTPS for remote, HTTP only on loopback. Reject credentials,
     query, fragment (secrets must not ride in a stored plain-text URL)."""
-    p = urlparse(str(url))
-    if p.scheme not in ("http", "https") or not p.hostname:
+    try:
+        p = urlparse(str(url))
+        # Accessing .port/.hostname validates them: malformed ports
+        # and broken IPv6 literals raise ValueError here.
+        host, port = p.hostname, p.port
+        username, password = p.username, p.password
+    except ValueError:
+        return False, "malformed address"
+    if p.scheme not in ("http", "https") or not host:
         return False, "need an http(s) address"
-    if p.username or p.password:
+    if username or password:
         return False, "no credentials in the address"
     if p.query or p.fragment:
         return False, "no query or fragment in the address"
-    loop = p.hostname in ("localhost", "127.0.0.1", "::1")
+    loop = host in ("localhost", "127.0.0.1", "::1")
     if p.scheme == "http" and not loop:
         return False, "remote servers need HTTPS"
     return True, "loopback" if loop else "remote https"
@@ -116,9 +134,15 @@ def gateway_key_cleared(old_url, new_url):
     listening; a trailing slash alone changes nothing. Never borrow a
     key from another provider."""
     def root(u):
-        p = urlparse(str(u))
-        return (p.scheme, p.hostname, p.port, p.path.rstrip("/"))
-    return root(old_url) != root(new_url)
+        try:
+            p = urlparse(str(u))
+            return (p.scheme, p.hostname, p.port, p.path.rstrip("/"))
+        except ValueError:
+            return None  # malformed: cannot prove same root
+    old, new = root(old_url), root(new_url)
+    if old is None or new is None:
+        return True  # fail safe: clear the key
+    return old != new
 
 def refuse_weak_key_store(backend):
     """Do not save a key where the only store is plain text."""

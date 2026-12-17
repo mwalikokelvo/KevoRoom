@@ -67,6 +67,36 @@ class WorkflowTests(unittest.TestCase):
                          "timeout_s": 5}]}
         # dry-run checks once only
         self.assertEqual(replay.run(wf)["state"], "expect-unmet")
+    def test_expect_absent_without_probe_never_met(self):
+        wf = {"steps": [{"kind": "expect", "absent": "Error",
+                         "timeout_s": 0}]}
+        # dry-run: no probe means no evidence, not an empty screen
+        out = WorkflowReplay().run(wf)
+        self.assertEqual(out["state"], "expect-unmet")
+        self.assertEqual(out["steps"][0]["status"], "unmet")
+        # a probe with no observation is the same
+        out = WorkflowReplay(probe=lambda: None).run(wf)
+        self.assertEqual(out["state"], "expect-unmet")
+        # an actually-observed empty screen can satisfy absent
+        out = WorkflowReplay(probe=lambda: "").run(wf)
+        self.assertEqual(out["state"], "done")
+    def test_live_expect_without_probe_rejected_before_acting(self):
+        acted = []
+        wf = {"steps": [{"kind": "act", "title": "Open Mail"},
+                        {"kind": "expect", "absent": "Error",
+                         "timeout_s": 0}]}
+        replay = WorkflowReplay(
+            executor=lambda step: acted.append(step) or True)
+        sig = sign_workflow(wf, SIGNING)
+        with self.assertRaises(ValueError):
+            replay.run(wf, acts=True, secret=SIGNING, signature=sig)
+        self.assertEqual(acted, [])  # rejected before any live step
+        # live without expect steps still runs probe-less
+        plain = {"steps": [{"kind": "act", "title": "Open Mail"}]}
+        sig = sign_workflow(plain, SIGNING)
+        out = replay.run(plain, acts=True, secret=SIGNING,
+                         signature=sig)
+        self.assertEqual(out["state"], "done")
     def test_drift_refused(self):
         replay = WorkflowReplay()
         wf = {"steps": [{"kind": "act", "title": "Click Save",
