@@ -282,3 +282,124 @@ def ship_check(brief, css=""):
     return {"pass": not problems, "problems": problems, "css": audit,
             "visual": "UNVERIFIED until user real-device judgement",
             "next": "ship to feedback" if not problems else "fix gate problems first"}
+
+
+# --- Motion proof (Dec 17 motion study; see MOTION_UI.md) --------------
+# Budgets mirror kevoroom.motion_ui.TOKENS; a test fails if they drift.
+# This module stays importable without motion_ui (which imports
+# contrast from here), so the numbers are stated, then pinned by test.
+MOTION_BUDGETS = {"stagger_total_ms": 600, "readable_within_ms": 400,
+                  "min_hit_px": 44, "routine_ms": 500, "check_hold_ms": 300}
+_MOTION_OK = {"transform", "opacity"}
+
+
+def check_motion_proof(proof):
+    """Validate motion proof for a surface. [] = pass; omission fails.
+
+    Required: motions (non-empty list of dicts with name, question it
+    answers, entry + exit treatments, duration_ms, properties,
+    reduced treatment, blocks_input False, interruptible True),
+    reduced_motion_proof, ab_same_fixture, action_runs >= 2,
+    cancel_path_shown, cursor_shown, muted_legible, one_hero_at_a_time
+    (all True), hit_area_during_px, stagger_total_ms,
+    time_to_readable_outcome_ms, state_colours ((fg, bg) hex pairs,
+    AA), post_state ({"expected": {...}, "observed": {...}} -- counts
+    and state after the animation, because polish can hide wrong
+    data). Optional: check_hold_ms, height_animation_perf_proof.
+    """
+    if not isinstance(proof, dict):
+        return ["motion proof must be a dict: film it, then check the state"]
+    p = []
+    motions = _list(proof, "motions", p)
+    if not motions:
+        p.append("no motions declared: omission is not a pass")
+    for m in motions:
+        if not isinstance(m, dict):
+            p.append(f"motion {m!r} must be a dict")
+            continue
+        name = m.get("name") if isinstance(m.get("name"), str) and m["name"].strip() else "?"
+        if name == "?":
+            p.append("a motion with no name: name it in the vocabulary first")
+        if not (isinstance(m.get("question"), str) and m["question"].strip()):
+            p.append(f"{name}: answers no question (where did it go / same "
+                     "thing / did that register) -- cut it")
+        if not (isinstance(m.get("entry"), str) and m["entry"].strip()):
+            p.append(f"{name}: no entry treatment declared")
+        if not (isinstance(m.get("exit"), str) and m["exit"].strip()):
+            p.append(f"{name}: entry without an exit; vanishing reads as a glitch")
+        if not (isinstance(m.get("reduced"), str) and m["reduced"].strip()):
+            p.append(f"{name}: no reduced-motion replacement (crossfade or "
+                     "instant, same information)")
+        dur = m.get("duration_ms")
+        if not _num(dur) or dur < 0:
+            p.append(f"{name}: duration_ms must be a number >= 0; numbers end arguments")
+        elif dur > MOTION_BUDGETS["routine_ms"]:
+            p.append(f"{name}: {dur:g}ms over the 500ms routine budget")
+        props = m.get("properties")
+        if not isinstance(props, (list, tuple)) or not props:
+            p.append(f"{name}: properties undeclared (transform + opacity only)")
+        else:
+            bad = sorted({str(x) for x in props} - _MOTION_OK)
+            if bad and not (bad == ["height"]
+                            and proof.get("height_animation_perf_proof") is True):
+                p.append(f"{name}: animates {bad}; transform + opacity only "
+                         "(height needs its own perf proof, blur never)")
+        if m.get("blocks_input") is not False:
+            p.append(f"{name}: motion must never block input, navigation or a save")
+        if m.get("interruptible") is not True:
+            p.append(f"{name}: not interruptible; any frame can be reversed, "
+                     "re-grabbed or navigated away from")
+    for key, why in (
+            ("reduced_motion_proof", "setting actually on in proof, not just a media query"),
+            ("ab_same_fixture", "same fixture, one variable, or the comparison lies"),
+            ("cancel_path_shown", "exits matter most on the path used to back out"),
+            ("cursor_shown", "show the real click that causes it, at real speed"),
+            ("muted_legible", "understandable muted and in screenshots"),
+            ("one_hero_at_a_time", "one hero motion per screen; chrome stays still")):
+        if proof.get(key) is not True:
+            p.append(f"{key} not proven: {why}")
+    runs = proof.get("action_runs")
+    if not _num(runs) or runs < 2:
+        p.append("action shown fewer than twice: once can be luck")
+    hit = proof.get("hit_area_during_px")
+    if not _num(hit) or hit < MOTION_BUDGETS["min_hit_px"]:
+        p.append("hit area during animation under 44px (or unmeasured); a "
+                 "morph may not shrink the only control")
+    total = proof.get("stagger_total_ms")
+    if not _num(total) or total < 0:
+        p.append("stagger_total_ms undeclared: cap the total, not the step")
+    elif total > MOTION_BUDGETS["stagger_total_ms"]:
+        p.append(f"stagger total {total:g}ms over 600ms; the last item is "
+                 "punished for being last")
+    readable = proof.get("time_to_readable_outcome_ms")
+    if not _num(readable) or readable < 0:
+        p.append("time-to-readable-outcome unmeasured: smoothness is not the metric")
+    elif readable > MOTION_BUDGETS["readable_within_ms"]:
+        p.append(f"outcome words {readable:g}ms after the result; motion that "
+                 "adds latency is a regression")
+    hold = proof.get("check_hold_ms", 0)
+    if not _num(hold) or hold < 0 or hold > MOTION_BUDGETS["check_hold_ms"]:
+        p.append("check-hold over 300ms is theatre stacked on finished work")
+    colours = _list(proof, "state_colours", p)
+    if not colours:
+        p.append("no state colour pairs: success/error AA cannot pass unmeasured")
+    for entry in colours:
+        if not isinstance(entry, (list, tuple)) or len(entry) != 2:
+            p.append(f"state_colours entry {entry!r} must be (fg, bg)")
+            continue
+        try:
+            ratio = contrast(entry[0], entry[1])
+        except ValueError:
+            p.append(f"state colours {entry!r}: hex pairs only")
+            continue
+        if ratio < 4.5:
+            p.append(f"state contrast {entry[0]} on {entry[1]} = {ratio:.2f} < 4.5 AA")
+    post = proof.get("post_state")
+    if not isinstance(post, dict) or not isinstance(post.get("expected"), dict) \
+            or not post["expected"] or not isinstance(post.get("observed"), dict):
+        p.append("no post-animation state assertion: polish can hide wrong "
+                 "data (a count that never changed)")
+    elif post["observed"] != post["expected"]:
+        p.append(f"state after animation {post['observed']} != expected "
+                 f"{post['expected']}: the animation was polished, the data was not")
+    return p
