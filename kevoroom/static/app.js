@@ -1302,7 +1302,7 @@ $("tb-check").addEventListener("click", async () => {
     work:["work-h","board-h","routines-h","notifications-h"],
     partners:["presence-h","seats-h","integrations-h","digest-h"],
     code:["lanes-h","gate-h"],
-    more:["teachback-h","automation-h","catalogue-h","moderation-h","optimizer-h","stop-h"]};
+    more:["teachback-h","automation-h","catalogue-h","moderation-h","optimizer-h","desk-h","stop-h"]};
   const owner={}; Object.entries(groups).forEach(([g,ids])=>ids.forEach(id=>owner[id]=g));
   function show(group){
     document.querySelectorAll("main section").forEach(s=>{
