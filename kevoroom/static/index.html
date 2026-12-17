@@ -289,6 +289,72 @@
     </div>
   </section>
 
+
+  <section aria-labelledby="bots-h">
+    <h2 id="bots-h">Your bots</h2>
+    <p>Make a helper in plain words. Every bot starts off, is tested with
+    fake tools first, and only runs after you approve that exact version.
+    Anything that sends, posts, or queues waits for your yes each time.
+    No bot can merge, spend, deploy, approve itself, or make itself stronger.</p>
+    <p id="bots-kill-state" class="meta">Bot state unknown until loaded.</p>
+    <div id="bots"></div>
+    <h3>Make a bot</h3>
+    <label for="bot-template">Start from</label>
+    <select id="bot-template">
+      <option value="">A blank draft</option>
+      <option value="0">Signal brief</option>
+      <option value="1">Repo watcher</option>
+      <option value="2">Missed-call text-back</option>
+      <option value="3">Study miner</option>
+    </select>
+    <label for="bot-name">Name</label>
+    <input id="bot-name" type="text" autocomplete="off">
+    <label for="bot-outcome">Its job, finished</label>
+    <textarea id="bot-outcome" rows="3" placeholder="A short brief of what changed, with sources, drafted for me."></textarea>
+    <label for="bot-room">Room (required for room tools; the bot stays in it)</label>
+    <input id="bot-room" type="text" autocomplete="off">
+    <label for="bot-trigger">When it may run</label>
+    <select id="bot-trigger">
+      <option value="manual">Only when I ask</option>
+      <option value="schedule">On a schedule</option>
+      <option value="pr_merged">When a PR merges</option>
+      <option value="blocker_stale">When a blocker goes stale</option>
+      <option value="request_ready">When a request is ready</option>
+      <option value="missed_call">When I miss a call</option>
+    </select>
+    <label for="bot-interval">Schedule, minutes between runs</label>
+    <input id="bot-interval" type="number" min="15" max="10080" value="1440">
+    <fieldset><legend>What it may use</legend>
+      <label><input type="checkbox" class="bot-tool" value="room.read"> Read a room</label>
+      <label><input type="checkbox" class="bot-tool" value="repo.read"> Read repository state</label>
+      <label><input type="checkbox" class="bot-tool" value="public.read"> Read a public page</label>
+      <label><input type="checkbox" class="bot-tool" value="memory.propose"> Propose memory for me</label>
+      <label><input type="checkbox" class="bot-tool" value="digest.post"> Post a digest (asks me each time)</label>
+      <label><input type="checkbox" class="bot-tool" value="task.queue"> Queue a task (asks me each time)</label>
+      <label><input type="checkbox" class="bot-tool" value="decision.request"> Ask me a decision</label>
+      <label><input type="checkbox" class="bot-tool" value="message.send"> Missed-call text-back only (my exact words below)</label>
+    </fieldset>
+    <label for="bot-tier">Model</label>
+    <select id="bot-tier">
+      <option value="local">Local first, on this computer</option>
+      <option value="A">My private-ok cloud key</option>
+      <option value="B">Public-only cloud</option>
+    </select>
+    <label for="bot-textback">Missed-call only: your exact words</label>
+    <textarea id="bot-textback" rows="2" placeholder="Sorry I missed your call. I will get back to you when I can."></textarea>
+    <p class="meta">An acknowledgement in your words only — never a model-written
+    answer, promise, price, or time. No SMS provider is wired; each text waits
+    for your yes unless you pre-approve exact numbers. STOP is forever.</p>
+    <label for="bot-runs">Most runs a day</label>
+    <input id="bot-runs" type="number" min="1" max="48" value="6">
+    <label for="bot-calls">Most tool calls a run</label>
+    <input id="bot-calls" type="number" min="1" max="20" value="8">
+    <div class="row">
+      <button id="bot-create" type="button">Create draft (off)</button>
+      <button id="bots-kill" type="button" class="danger">Stop all bots</button>
+    </div>
+  </section>
+
   <section aria-labelledby="catalogue-h">
     <h2 id="catalogue-h">Private catalogue</h2>
     <p>Owner-only. Signed skills, bot roles, room templates, adapters and

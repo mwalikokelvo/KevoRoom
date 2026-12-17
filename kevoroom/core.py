@@ -1938,6 +1938,76 @@ class Room:
         from .requests import reopen_request
         with self.lock: return reopen_request(self, actor, request_id, now)
 
+
+    # -- bot creation (bots.py) ------------------------------------------------
+    def _bots(self, name, *a, **kw):
+        from . import bots
+        with self.lock: return getattr(bots, name)(self, *a, **kw)
+    def bots_templates(self, actor):
+        from .bots import templates, TOOLS, HARD_CAPS
+        if self._agent(actor["id"])["revoked"]:
+            raise PermissionError("agent revoked")
+        return {"templates": templates(), "hard_caps": HARD_CAPS,
+                "tools": {k: {"scope": v["scope"], "say": v["say"],
+                              "consequential": v["consequential"]}
+                          for k, v in TOOLS.items()}}
+    def bots_list(self, actor): return self._bots("list_bots", actor)
+    def bots_create(self, actor, definition, **kw):
+        return self._bots("create_bot", actor, definition, **kw)
+    def bots_update(self, actor, bot_id, definition, **kw):
+        return self._bots("update_bot", actor, bot_id, definition, **kw)
+    def bots_test(self, actor, bot_id, candidate_calls=None,
+                  untrusted_text="", **kw):
+        return self._bots("test_bot", actor, bot_id, candidate_calls,
+                          untrusted_text, **kw)
+    def bots_enable(self, actor, bot_id, version_hash, **kw):
+        return self._bots("enable_bot", actor, bot_id, version_hash, **kw)
+    def bots_disable(self, actor, bot_id, **kw):
+        return self._bots("disable_bot", actor, bot_id, **kw)
+    def bots_kill(self, actor, on=True):
+        return self._bots("kill_switch", actor, on)
+    def bots_heartbeat(self, actor, **kw):
+        return self._bots("heartbeat", actor, **kw)
+    def bots_tick(self, actor, **kw):
+        return self._bots("schedule_tick", actor, **kw)
+    def bots_run(self, actor, bot_id, planned_calls, input_text="",
+                 source="manual", tokens=0, elapsed_seconds=0, **kw):
+        return self._bots("run_bot", actor, bot_id, planned_calls,
+                          input_text, source, tokens, elapsed_seconds, **kw)
+    def bots_log(self, actor, bot_id, **kw):
+        return self._bots("run_log", actor, bot_id, **kw)
+    def bots_rollback(self, actor, bot_id, version, **kw):
+        return self._bots("rollback_bot", actor, bot_id, version, **kw)
+    def bots_diff(self, old, new):
+        from .bots import capability_diff
+        return {"diff": capability_diff(old, new)}
+    def bots_export(self, actor, bot_id):
+        return self._bots("export_bot", actor, bot_id)
+    def bots_import(self, actor, payload, **kw):
+        return self._bots("import_bot", actor, payload, **kw)
+    def bots_memory_propose(self, actor, bot_id, room_name, text, source,
+                            **kw):
+        return self._bots("propose_memory", actor, bot_id, room_name,
+                          text, source, **kw)
+    def bots_memory_promote(self, actor, item_id):
+        return self._bots("promote_memory", actor, item_id)
+    def bots_memory(self, actor, bot_id, room_name):
+        return self._bots("list_memory", actor, bot_id, room_name)
+    def bots_trust_check(self, actor, bot_id, **kw):
+        return self._bots("trust_check", actor, bot_id, **kw)
+    def bots_trust_confirm(self, actor, bot_id, version_hash,
+                           preview_hash, **kw):
+        return self._bots("confirm_trust_check", actor, bot_id,
+                          version_hash, preview_hash, **kw)
+    def bots_missed_call(self, actor, bot_id, number, **kw):
+        return self._bots("missed_call", actor, bot_id, number, **kw)
+    def bots_optout(self, actor, number, text="STOP", **kw):
+        return self._bots("record_optout", actor, number, text, **kw)
+    def bots_preapprove(self, actor, bot_id, version_hash, numbers=None,
+                        **kw):
+        return self._bots("preapprove_text_back", actor, bot_id,
+                          version_hash, numbers, **kw)
+
     # -- extension-point validators (interfaces only, no bloat) ----------------
     @staticmethod
     def validate_marketplace_manifest(m):

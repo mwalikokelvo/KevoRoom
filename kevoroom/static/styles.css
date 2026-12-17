@@ -377,3 +377,6 @@ body.contrast #pill button{background:#ffff00;border-color:#ffff00;color:#000}
    the hero chip's cream text would be invisible here. */
 .factory .count-chip{color:var(--ink);background:var(--surface-2,transparent);border-color:var(--line)}
 body.contrast .factory .count-chip{background:#000;color:#ffff00;border-color:#ffff00}
+fieldset{border:1px solid var(--line);border-radius:var(--radius-s);display:grid;gap:.35rem;margin:.6rem 0;padding:.7rem}
+fieldset label{display:flex;gap:.5rem;align-items:center;font-weight:400}
+fieldset input[type=checkbox]{min-height:auto;width:auto}

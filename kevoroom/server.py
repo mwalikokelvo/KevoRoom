@@ -105,7 +105,14 @@ TOOLS = ["whoami", "inbox", "post", "claim_task", "heartbeat_claim", "release_cl
          "token_revoke_all", "token_list",
          "factory_start", "factory_submit", "factory_verdict",
          "factory_escalate", "factory_decide", "factory_job",
-         "factory_board", "factory_export"]
+         "factory_board", "factory_export",
+         "bots_templates", "bots_list", "bots_create", "bots_update",
+         "bots_test", "bots_enable", "bots_disable", "bots_kill",
+         "bots_heartbeat", "bots_tick", "bots_run", "bots_log",
+         "bots_rollback", "bots_diff", "bots_export", "bots_import",
+         "bots_memory_propose", "bots_memory_promote", "bots_memory",
+         "bots_trust_check", "bots_trust_confirm", "bots_missed_call", "bots_optout",
+         "bots_preapprove"]
 
 E2EE_READ_METHODS = {"messages", "inbox", "list_devices", "room_key_wraps",
                      "e2ee_status", "export", "presence"}
@@ -470,6 +477,30 @@ def _dispatch(room, token, method, args):
             room.desk_update_approve_restart(
                 actor, args.get("approve"), args.get("version"),
                 args.get("sha256")),
+        "bots_templates": lambda: room.bots_templates(actor),
+        "bots_list": lambda: room.bots_list(actor),
+        "bots_create": lambda: room.bots_create(actor, args.get("definition")),
+        "bots_update": lambda: room.bots_update(actor, args["bot_id"], args.get("definition")),
+        "bots_test": lambda: room.bots_test(actor, args["bot_id"], args.get("candidate_calls"), args.get("untrusted_text", "")),
+        "bots_enable": lambda: room.bots_enable(actor, args["bot_id"], args.get("version_hash", "")),
+        "bots_disable": lambda: room.bots_disable(actor, args["bot_id"]),
+        "bots_kill": lambda: room.bots_kill(actor, args.get("on", True)),
+        "bots_heartbeat": lambda: room.bots_heartbeat(actor),
+        "bots_tick": lambda: room.bots_tick(actor),
+        "bots_run": lambda: room.bots_run(actor, args["bot_id"], args.get("planned_calls"), args.get("input_text", ""), args.get("source", "manual"), args.get("tokens", 0), args.get("elapsed_seconds", 0)),
+        "bots_log": lambda: room.bots_log(actor, args["bot_id"]),
+        "bots_rollback": lambda: room.bots_rollback(actor, args["bot_id"], args.get("version", 1)),
+        "bots_diff": lambda: room.bots_diff(args.get("old"), args.get("new")),
+        "bots_export": lambda: room.bots_export(actor, args["bot_id"]),
+        "bots_import": lambda: room.bots_import(actor, args.get("payload")),
+        "bots_memory_propose": lambda: room.bots_memory_propose(actor, args["bot_id"], args.get("room", ""), args.get("text", ""), args.get("source", "")),
+        "bots_memory_promote": lambda: room.bots_memory_promote(actor, args["item_id"]),
+        "bots_memory": lambda: room.bots_memory(actor, args["bot_id"], args.get("room", "")),
+        "bots_trust_check": lambda: room.bots_trust_check(actor, args["bot_id"]),
+        "bots_trust_confirm": lambda: room.bots_trust_confirm(actor, args["bot_id"], args.get("version_hash", ""), args.get("preview_hash", "")),
+        "bots_missed_call": lambda: room.bots_missed_call(actor, args["bot_id"], args.get("number", "")),
+        "bots_optout": lambda: room.bots_optout(actor, args.get("number", ""), args.get("text", "STOP")),
+        "bots_preapprove": lambda: room.bots_preapprove(actor, args["bot_id"], args.get("version_hash", ""), args.get("numbers")),
     }
     if method not in fn: raise ValueError(f"unknown method {method}")
     return fn[method]()
