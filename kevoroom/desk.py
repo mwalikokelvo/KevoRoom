@@ -21,7 +21,8 @@ _SECRET_RE = re.compile(
     r"xox[baprs]-\S+|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----|"
     r"eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}|"
     r"Bearer\s+\S{12,}|\b(?:pin|otp|one[- ]time code)\b[^0-9]{0,12}\d|"
-    r"(?:password|passwd|api[_-]?key|secret|token)\s*[:=]\s*\S+)",
+    r"(?:password|passwd|api[_-]?key|secret|token)\s*[:=]\s*\S+|"
+    r"(?:password|passwd|pwd|pin|otp|passcode)\s+(?=\S*\d)\S+)",
     re.I)
 _APPROVAL_WORDS = re.compile(
     r"\b(send|sending|sent|texting|reply|forward|emailing|posting|pay|"
@@ -30,19 +31,24 @@ _APPROVAL_WORDS = re.compile(
     r"publish|merge|deploy|ship|launch|push|spend|spent)\w*\b", re.I)
 
 def classify_step(title):
-    """Approval if ANY clause is approval-class; read-first never hides
-    a second clause, and this never depends on the pill import."""
-    for clause in re.split(r"[;,.]|\band\b|\bthen\b", str(title), flags=re.I):
+    """Approval if any clause carries an approval verb. The read-first
+    exemption covers only a pure read-noun phrase ("check my payment",
+    "read the email") with no second imperative hiding behind it."""
+    text = str(title)
+    if re.fullmatch(
+            r"\s*(read|check|show|list|open|view)\s+(the\s+|my\s+)?"
+            r"(e-?mail|mail|inbox|payment|invoice|draft|cart|files?|"
+            r"account|balance|notes?|release notes)\s*",
+            text, re.I):
+        return None
+    for clause in re.split(r"[;,.]|\band\b|\bthen\b", text, flags=re.I):
         classified = classify_action(clause)
         if classified not in (None, "read"):
             return classified
-        if _APPROVAL_WORDS.search(clause) and not re.match(
-                r"\s*(read|check|show|list|what|how)\b[^;,.]*$", clause, re.I):
-            return "approval"
-        if _APPROVAL_WORDS.search(clause) and re.search(
-                r"\b(it|them|all|now|this|that)\b", clause, re.I):
+        if _APPROVAL_WORDS.search(clause):
             return "approval"
     return None
+
 _VAR_RE = re.compile(r"\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}")
 MAX_STEPS = 100
 
@@ -109,7 +115,7 @@ def what_leaves(provider=None):
 
 # -- environment key stripping for child apps ------------------------------
 _KEYISH = re.compile(
-    r"(KEY|TOKEN|SECRET|PASSWORD|PASSWD|AUTH|CREDENTIAL|PRIVATE|"
+    r"(KEY|TOKEN|SECRET|PASSWORD|PASSWD|PWD|PIN|OTP|PASSCODE|AUTH|CREDENTIAL|PRIVATE|"
     r"SESSION|COOKIE|BEARER|API)", re.I)
 _SAFE_ENV = {"PATH", "HOME", "USER", "USERNAME", "LANG", "LC_ALL", "TERM",
              "TMPDIR", "TEMP", "TMP", "SYSTEMROOT", "WINDIR", "COMSPEC",
@@ -284,11 +290,11 @@ def first_run_test(controls=None):
         if name.strip().lower() == "hello":
             found = name
             break
-    if controls is not None and not found:
+    if not found:
         return {"ok": False, "label": None, "source": "screen",
                 "account": False, "key": False, "network": False,
                 "model_calls": 0,
-                "detail": "Hello label not found on screen; local route not proven."}
+                "detail": "Not proven yet: run label Hello on the device; only a found on-screen label passes."}
     return {"ok": True, "label": found or "Hello",
             "source": "screen" if found else "local-overlay",
             "account": False, "key": False, "network": False,
@@ -356,6 +362,13 @@ def _validate(workflow, variables):
             if isinstance(value, str) and _SECRET_RE.search(value):
                 raise ValueError(f"step {i}: secret-like text refused")
         if kind == "act":
+            for field in ("target", "observed"):
+                if step.get(field) is not None:
+                    check_drift(step[field], step[field])
+            if step.get("tolerance_px") is not None and not (
+                    isinstance(step["tolerance_px"], (int, float))
+                    and 0 <= step["tolerance_px"] <= 100):
+                raise ValueError(f"step {i}: tolerance_px out of range")
             if not isinstance(step.get("title"), str) or \
                     not step["title"].strip() or len(step["title"]) > 500:
                 raise ValueError(f"step {i}: act needs a short title")
@@ -509,6 +522,8 @@ class DeskBoard:
         self.esc = EscHandler(now=now)
         self.update = UpdateGate()
         self.replay = WorkflowReplay(now=now)
+        self.audit = AuditChain()
+        self.recovery = CrashRecovery()
     def snapshot(self):
         return {"what_leaves": what_leaves(),
                 "update": self.update.snapshot(),
@@ -529,9 +544,10 @@ def what_leaves_api(room, actor, provider=None):
     _board(room, actor)
     return what_leaves(provider)
 
-def local_command_api(room, actor, text):
+def local_command_api(room, actor, text, last_action=None,
+                      seconds_since=999):
     _board(room, actor)
-    return local_command(text)
+    return local_grammar(text, last_action, seconds_since)
 
 def esc_api(room, actor):
     return _board(room, actor).esc.press()
@@ -689,7 +705,8 @@ def workflow_export(workflow):
         for value in (step or {}).values():
             if isinstance(value, str):
                 names.update(_VAR_RE.findall(value))
-    steps = _validate(workflow, {n: "{{" + n + "}}" for n in names})
+    _validate(workflow, {n: "1" for n in names})
+    steps = [dict(step) for step in workflow["steps"]]
     name = str(workflow.get("name") or "workflow")
     if not re.fullmatch(r"[A-Za-z][A-Za-z0-9-]{0,47}", name):
         raise ValueError("workflow name: letter, then letters/numbers/-")
@@ -775,13 +792,23 @@ class AuditChain:
     def append(self, action, detail=""):
         detail = _SECRET_RE.sub("[redacted]", str(detail))[:500]
         prev = self.entries[-1]["hash"] if self.entries else "genesis"
-        body = {"seq": len(self.entries), "action": str(action),
+        body = {"seq": len(self.entries),
+                "action": _SECRET_RE.sub("[redacted]", str(action))[:100],
                 "detail": detail, "prev": prev}
         body["hash"] = hashlib.sha256(
             _canonical(body)).hexdigest()
         self.entries.append(body)
         return dict(body)
-    def verify(self):
+    def head(self):
+        return self.entries[-1]["hash"] if self.entries else "genesis"
+    def verify(self, expected_entries=None, expected_head=None):
+        if expected_entries is not None and \
+                len(self.entries) != expected_entries:
+            return {"ok": False, "at": len(self.entries),
+                    "reason": "truncated-or-extended"}
+        if expected_head is not None and self.head() != expected_head:
+            return {"ok": False, "at": len(self.entries),
+                    "reason": "head-mismatch"}
         prev = "genesis"
         for i, entry in enumerate(self.entries):
             body = {k: entry[k] for k in ("seq", "action", "detail",
@@ -808,3 +835,40 @@ def resolve_target_api(room, actor, controls, query):
 def workflow_import_api(room, actor, payload):
     _board(room, actor)
     return workflow_import_preview(payload)
+
+
+def capture_api(room, actor, mode, changed, dedup_send=True,
+                listening=False):
+    _board(room, actor)
+    return capture_decision(mode, bool(changed), bool(dedup_send),
+                            bool(listening))
+
+def workflow_export_api(room, actor, workflow):
+    _board(room, actor)
+    return workflow_export(workflow)
+
+def display_point_api(room, actor, point, display):
+    _board(room, actor)
+    return display_point(point, display)
+
+def workflow_approve_pending_api(room, actor, approve=None):
+    return _board(room, actor).replay.approve_pending(approve)
+
+def audit_append_api(room, actor, action, detail=""):
+    return _board(room, actor).audit.append(action, detail)
+
+def audit_verify_api(room, actor, expected_entries=None,
+                     expected_head=None):
+    board = _board(room, actor)
+    return {**board.audit.verify(expected_entries, expected_head),
+            "head": board.audit.head(),
+            "entries": len(board.audit.entries),
+            "persisted": False}
+
+def recovery_checkpoint_api(room, actor, index, status):
+    return _board(room, actor).recovery.checkpoint(index, status)
+
+def recovery_resume_api(room, actor, total_steps):
+    board = _board(room, actor)
+    return {**board.recovery.resume_from(total_steps),
+            "persisted": False}

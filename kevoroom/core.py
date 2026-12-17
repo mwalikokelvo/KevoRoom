@@ -1633,9 +1633,11 @@ class Room:
     def desk_what_leaves(self, actor, provider=None):
         from .desk import what_leaves_api
         with self.lock: return what_leaves_api(self, actor, provider)
-    def desk_local_command(self, actor, text):
+    def desk_local_command(self, actor, text, last_action=None,
+                           seconds_since=999):
         from .desk import local_command_api
-        with self.lock: return local_command_api(self, actor, text)
+        with self.lock: return local_command_api(
+            self, actor, text, last_action, seconds_since)
     def desk_esc(self, actor):
         from .desk import esc_api
         with self.lock: return esc_api(self, actor)
@@ -1674,6 +1676,37 @@ class Room:
     def desk_workflow_import_preview(self, actor, payload):
         from .desk import workflow_import_api
         with self.lock: return workflow_import_api(self, actor, payload)
+    def desk_capture_decision(self, actor, mode, changed,
+                              dedup_send=True, listening=False):
+        from .desk import capture_api
+        with self.lock: return capture_api(
+            self, actor, mode, changed, dedup_send, listening)
+    def desk_workflow_export(self, actor, workflow):
+        from .desk import workflow_export_api
+        with self.lock: return workflow_export_api(self, actor, workflow)
+    def desk_display_point(self, actor, point, display):
+        from .desk import display_point_api
+        with self.lock: return display_point_api(self, actor, point, display)
+    def desk_workflow_approve_pending(self, actor, approve=None):
+        from .desk import workflow_approve_pending_api
+        with self.lock: return workflow_approve_pending_api(
+            self, actor, approve)
+    def desk_audit_append(self, actor, action, detail=""):
+        from .desk import audit_append_api
+        with self.lock: return audit_append_api(self, actor, action, detail)
+    def desk_audit_verify(self, actor, expected_entries=None,
+                          expected_head=None):
+        from .desk import audit_verify_api
+        with self.lock: return audit_verify_api(
+            self, actor, expected_entries, expected_head)
+    def desk_recovery_checkpoint(self, actor, index, status):
+        from .desk import recovery_checkpoint_api
+        with self.lock: return recovery_checkpoint_api(
+            self, actor, index, status)
+    def desk_recovery_resume(self, actor, total_steps):
+        from .desk import recovery_resume_api
+        with self.lock: return recovery_resume_api(
+            self, actor, total_steps)
     def desk_update_approve_restart(self, actor, approve=None,
                                     version=None, sha256=None):
         from .desk import update_approve_restart

@@ -173,7 +173,7 @@ only, imported = dry-run only, approval steps listed), update
 channel (stable default, daily check opt-in, version-only payload),
 crash recovery (completed steps never re-act, uncertain step stops),
 multi-monitor/DPI point transform, keyboard-only path, hash-chained
-redacted audit with verify/replay. Tests 23 in test_desk.py.
+redacted audit with verify/replay. Tests 27 in test_desk.py. Audit chain and crash recovery are in-memory API surfaces (persisted: false in responses); durable persistence is queued with the device side, not claimed built.
 
 Queued gated (device side, AnF): real accessibility tree per OS and
 native invoke, multi-monitor capture beyond primary, temp-media
