@@ -54,6 +54,7 @@ CREATE TABLE IF NOT EXISTS ao_events(id TEXT PRIMARY KEY, source TEXT,
  status TEXT DEFAULT 'pending', claimant TEXT DEFAULT '',
  lease_until INTEGER DEFAULT 0, available_at INTEGER DEFAULT 0,
  attempts INTEGER DEFAULT 0, detail TEXT DEFAULT '',
+ claim_token TEXT DEFAULT '',
  created INTEGER, updated INTEGER, UNIQUE(source, external_id));
 CREATE TABLE IF NOT EXISTS ao_timers(id TEXT PRIMARY KEY, name TEXT UNIQUE,
  kind TEXT, at TEXT, tz TEXT, on_date TEXT DEFAULT '', weekday INTEGER,
@@ -83,10 +84,54 @@ OUTBOX_BACKOFF = (10, 60, 600, 3600)
 TIMER_KINDS = ("once", "daily", "weekdays", "weekly", "monthly")
 EVAL_SURFACES = ("memory", "skill", "code", "model", "prompt")
 STATUS_STATES = ("live", "built-unverified", "fake-only", "skeleton")
+# Failure-drill bounds (FAILURE_DRILLS.md): a 4-partner room, so these
+# are "consumer is behind, say so" caps, not scale machinery.
+MAX_PENDING_PER_SOURCE = 500
+MAX_OUTBOX_WAITING = 500
+EXECUTING_STALE_SECONDS = 900
+
+
+class RateLimited(Exception):
+    """A sender may raise this (or any exception carrying a
+    ``retry_after`` attribute) for a channel 429. Honoured exactly:
+    the row waits at least that long and the refusal does not burn
+    its dead-letter budget -- being told to slow down is not a
+    delivery failure."""
+
+    def __init__(self, retry_after, message="rate limited"):
+        super().__init__(message)
+        self.retry_after = retry_after
+
+
+def _jitter(row_id, attempt, base):
+    """Deterministic retry spread: same row+attempt always lands on
+    the same second (tests need no sleeps or seeds), but a backlog
+    that failed together does not retry in the same second."""
+    spread = max(1, min(300, base // 2))
+    digest = hashlib.sha256(f"{row_id}:{attempt}".encode()).hexdigest()
+    return int(digest[:8], 16) % spread
+
+
+def _lease(value, high):
+    if isinstance(value, bool):
+        raise ValueError("lease_seconds must be an integer")
+    try:
+        value = int(value)
+    except (TypeError, ValueError):
+        raise ValueError("lease_seconds must be an integer")
+    if not 10 <= value <= high:
+        raise ValueError(f"lease_seconds must be 10..{high} "
+                         "(a negative or endless lease is a bug, "
+                         "refused rather than clamped quietly)")
+    return value
 
 
 def _ensure(room):
     room.db.executescript(SCHEMA)
+    cols = {r[1] for r in room.db.execute("PRAGMA table_info(ao_events)")}
+    if "claim_token" not in cols:  # fencing token, added Dec 17 drills
+        room.db.execute("ALTER TABLE ao_events ADD COLUMN "
+                        "claim_token TEXT DEFAULT ''")
     room.db.commit()
 
 
@@ -256,6 +301,14 @@ def record_event(room, actor, source, external_id, kind="event",
         return {"id": row["id"], "duplicate": True,
                 "payload_mismatch": row["payload_hash"] != digest,
                 "status": row["status"]}
+    waiting = room.db.execute(
+        "SELECT COUNT(*) FROM ao_events WHERE source=? AND "
+        "status IN ('pending','claimed')", (source,)).fetchone()[0]
+    if waiting >= MAX_PENDING_PER_SOURCE:
+        raise PermissionError(
+            f"inbox full for source {source!r}: {waiting} events "
+            "waiting, consumer behind; new events refused, "
+            "redeliveries of known events still answered")
     eid = _id()
     try:
         room.db.execute(
@@ -285,28 +338,66 @@ def claim_events(room, actor, limit=10, lease_seconds=600, now=None):
     agent = _active(room, actor)
     now = _now() if now is None else int(now)
     limit = max(1, min(int(limit), 100))
-    room.db.execute(
-        "UPDATE ao_events SET status='pending', claimant='', updated=? "
-        "WHERE status='claimed' AND lease_until<=?", (now, now))
+    lease = _lease(lease_seconds, 86400)
+    # An expired claim is a failed attempt, counted here: a worker
+    # that crashes before fail_event every time (the poison shape
+    # polite failures never show) spends the same budget and dies
+    # visible instead of crash-looping forever. Recovery stays
+    # immediate -- no extra backoff on top of the lost lease.
+    for r in room.db.execute(
+            "SELECT id, attempts FROM ao_events WHERE status='claimed' "
+            "AND lease_until<=?", (now,)).fetchall():
+        attempts = r["attempts"] + 1
+        if attempts > len(EVENT_BACKOFF):
+            room.db.execute(
+                "UPDATE ao_events SET status='dead', attempts=?, "
+                "claimant='', claim_token='', detail=?, updated=? "
+                "WHERE id=? AND status='claimed' AND lease_until<=?",
+                (attempts,
+                 f"lease expired without finishing (attempt {attempts}); "
+                 "crash-loop budget spent, owner may requeue",
+                 now, r["id"], now))
+        else:
+            room.db.execute(
+                "UPDATE ao_events SET status='pending', attempts=?, "
+                "claimant='', claim_token='', updated=? WHERE id=? "
+                "AND status='claimed' AND lease_until<=?",
+                (attempts, now, r["id"], now))
+    room.db.commit()
     rows = room.db.execute(
         "SELECT * FROM ao_events WHERE status='pending' AND available_at<=? "
         "ORDER BY created, id LIMIT ?", (now, limit)).fetchall()
     claimed = []
     for r in rows:
+        try:
+            payload = json.loads(r["payload"])
+        except (ValueError, TypeError):
+            # One corrupt row dies named; it never aborts the claim.
+            room.db.execute(
+                "UPDATE ao_events SET status='dead', detail=?, updated=? "
+                "WHERE id=? AND status='pending'",
+                ("corrupt payload JSON; isolated, owner may inspect",
+                 now, r["id"]))
+            continue
+        token = _id() + _id()  # fencing: minted per claim, never reused
         cur = room.db.execute(
             "UPDATE ao_events SET status='claimed', claimant=?, "
-            "lease_until=?, updated=? WHERE id=? AND status='pending'",
-            (agent["id"], now + int(lease_seconds), now, r["id"]))
+            "claim_token=?, lease_until=?, updated=? WHERE id=? "
+            "AND status='pending'",
+            (agent["id"], token, now + lease, now, r["id"]))
         if cur.rowcount == 1:
             claimed.append({"id": r["id"], "source": r["source"],
                             "external_id": r["external_id"], "kind": r["kind"],
-                            "payload": json.loads(r["payload"]),
-                            "attempts": r["attempts"]})
+                            "payload": payload, "attempts": r["attempts"],
+                            "claim_token": token, "lease_until": now + lease})
     room.db.commit()
     return claimed
 
-
-def _claimed_event(room, actor, event_id):
+def _claimed_event(room, actor, event_id, claim_token, now):
+    """Fencing: claimant id alone is not proof. The write must carry
+    this claim's token (a restarted bot's zombie incarnation holds
+    the old one) and land inside the lease (an expired holder that
+    nobody reclaimed yet still cannot write)."""
     agent = _active(room, actor)
     r = room.db.execute("SELECT * FROM ao_events WHERE id=?",
                         (event_id,)).fetchone()
@@ -314,40 +405,52 @@ def _claimed_event(room, actor, event_id):
         raise ValueError("unknown event")
     if r["status"] != "claimed" or r["claimant"] != agent["id"]:
         raise PermissionError("only the current claimant can finish an event")
+    if not claim_token or claim_token != r["claim_token"]:
+        raise PermissionError("claim token does not match the current "
+                              "claim; a stale incarnation cannot write")
+    if r["lease_until"] <= now:
+        raise PermissionError("claim lease has expired; reclaim before "
+                              "finishing, expired holders cannot write")
     return r, agent
 
 
-def complete_event(room, actor, event_id, detail="", now=None):
+def complete_event(room, actor, event_id, detail="", now=None,
+                   claim_token=None):
     _ensure(room)
     now = _now() if now is None else int(now)
-    _, agent = _claimed_event(room, actor, event_id)
+    _, agent = _claimed_event(room, actor, event_id, claim_token, now)
     cur = room.db.execute(
-        "UPDATE ao_events SET status='done', detail=?, updated=? "
-        "WHERE id=? AND status='claimed' AND claimant=?",
-        (_safe_detail(detail), now, event_id, agent["id"]))
+        "UPDATE ao_events SET status='done', claim_token='', detail=?, "
+        "updated=? WHERE id=? AND status='claimed' AND claimant=? "
+        "AND claim_token=? AND lease_until>?",
+        (_safe_detail(detail), now, event_id, agent["id"], claim_token, now))
     room.db.commit()
     if cur.rowcount != 1:
         raise PermissionError("claim changed; event not finished by you")
     return {"id": event_id, "status": "done"}
 
 
-def fail_event(room, actor, event_id, detail="", now=None):
+def fail_event(room, actor, event_id, detail="", now=None,
+               claim_token=None):
     """Bounded retry with backoff, then dead and visible -- a poison
     event cannot spin a worker forever or vanish quietly."""
     _ensure(room)
     now = _now() if now is None else int(now)
-    r, agent = _claimed_event(room, actor, event_id)
+    r, agent = _claimed_event(room, actor, event_id, claim_token, now)
     attempts = r["attempts"] + 1
     if attempts > len(EVENT_BACKOFF):
         status, available = "dead", now
     else:
-        status, available = "pending", now + EVENT_BACKOFF[attempts - 1]
+        base = EVENT_BACKOFF[attempts - 1]
+        status = "pending"
+        available = now + base + _jitter(event_id, attempts, base)
     cur = room.db.execute(
         "UPDATE ao_events SET status=?, attempts=?, available_at=?, "
-        "claimant='', detail=?, updated=? WHERE id=? AND "
-        "status='claimed' AND claimant=?",
+        "claimant='', claim_token='', detail=?, updated=? WHERE id=? "
+        "AND status='claimed' AND claimant=? AND claim_token=? "
+        "AND lease_until>?",
         (status, attempts, available, _safe_detail(detail), now, event_id,
-         agent["id"]))
+         agent["id"], claim_token, now))
     room.db.commit()
     if cur.rowcount != 1:
         raise PermissionError("claim changed; event not finished by you")
@@ -483,68 +586,77 @@ def timers_tick(room, actor, now=None):
     owner = room._require_owner(actor)
     now = _now() if now is None else int(now)
     if _paused(room):
-        return {"paused": True, "fired": [], "skipped": []}
-    fired, skipped = [], []
+        return {"paused": True, "fired": [], "skipped": [], "errors": []}
+    fired, skipped, errors = [], [], []
     due = [dict(r) for r in room.db.execute(
         "SELECT * FROM ao_timers WHERE enabled=1 AND next_utc IS NOT NULL "
         "AND next_utc<=? ORDER BY next_utc", (now,))]
     for t in due:
-        spec = {"kind": t["kind"], "at": t["at"], "tz": t["tz"],
-                "on_date": t["on_date"], "weekday": t["weekday"],
-                "month_day": t["month_day"]}
-        # Walk every due occurrence, however long the downtime: a cap
-        # here would leave `cur` still in the past and a naive update
-        # could disable a live series. Daily for a decade is ~3650
-        # cheap steps; the loop ends because occurrences strictly rise.
-        occurrences, cur = [], (t["next_utc"], t["next_key"])
-        while cur and cur[0] <= now:
-            occurrences.append(cur)
-            nxt = _next_occurrence(spec, cur[0])
-            if nxt and nxt[0] <= cur[0]:  # never spin on a bad spec
-                raise ValueError(f"timer {t['name']!r} does not advance")
-            cur = nxt
-        latest = occurrences[-1]
-        within = now - latest[0] <= t["grace_seconds"]
-        n_skipped = len(occurrences) - (1 if within else 0)
-        # A recurring series is disabled only if it truly has no future
-        # occurrence; a one-shot that never fired ends expired, named.
-        ended = cur is None
-        # Record the idempotent event first, then advance the series,
-        # both before any downstream work runs: a crash between the two
-        # retries into the same deduped event instead of losing the
-        # fire, and a failing job never ends the schedule.
-        ev = None
-        if within:
-            ev = record_event(
-                room, owner, "timer", f"timer:{t['id']}:{latest[1]}",
-                kind="timer", now=now, payload={
-                    "timer": t["name"], "scheduled_for": latest[0],
-                    "local_date": latest[1], "late_seconds": now - latest[0],
-                    "skipped_before": n_skipped,
-                    "data": json.loads(t["payload"])})
-        upd = room.db.execute(
-            "UPDATE ao_timers SET next_utc=?, next_key=?, enabled=?, "
-            "skipped_total=skipped_total+?, last_fired_key=?, updated=? "
-            "WHERE id=? AND next_utc=?",
-            (cur[0] if cur else None, cur[1] if cur else "",
-             0 if ended else 1, n_skipped,
-             latest[1] if within else t["last_fired_key"], now,
-             t["id"], t["next_utc"]))
-        room.db.commit()
-        if upd.rowcount != 1:
-            continue  # another ticker advanced this series; it owns the report
-        if n_skipped:
-            entry = {"timer": t["name"], "occurrences": n_skipped,
-                     "why": "older than grace" if not within
-                     else "only the latest missed occurrence fires"}
-            if ended and not within:
-                entry["state"] = "expired: one-shot never fired"
-            skipped.append(entry)
-        if ev is not None:
-            fired.append({"timer": t["name"], "event_id": ev["id"],
-                          "duplicate": ev["duplicate"],
-                          "late_seconds": now - latest[0]})
-    return {"paused": False, "fired": fired, "skipped": skipped}
+        try:
+            spec = {"kind": t["kind"], "at": t["at"], "tz": t["tz"],
+                    "on_date": t["on_date"], "weekday": t["weekday"],
+                    "month_day": t["month_day"]}
+            # Walk every due occurrence, however long the downtime: a cap
+            # here would leave `cur` still in the past and a naive update
+            # could disable a live series. Daily for a decade is ~3650
+            # cheap steps; the loop ends because occurrences strictly rise.
+            occurrences, cur = [], (t["next_utc"], t["next_key"])
+            while cur and cur[0] <= now:
+                occurrences.append(cur)
+                nxt = _next_occurrence(spec, cur[0])
+                if nxt and nxt[0] <= cur[0]:  # never spin on a bad spec
+                    raise ValueError(f"timer {t['name']!r} does not advance")
+                cur = nxt
+            latest = occurrences[-1]
+            within = now - latest[0] <= t["grace_seconds"]
+            n_skipped = len(occurrences) - (1 if within else 0)
+            # A recurring series is disabled only if it truly has no future
+            # occurrence; a one-shot that never fired ends expired, named.
+            ended = cur is None
+            # Record the idempotent event first, then advance the series,
+            # both before any downstream work runs: a crash between the two
+            # retries into the same deduped event instead of losing the
+            # fire, and a failing job never ends the schedule.
+            ev = None
+            if within:
+                ev = record_event(
+                    room, owner, "timer", f"timer:{t['id']}:{latest[1]}",
+                    kind="timer", now=now, payload={
+                        "timer": t["name"], "scheduled_for": latest[0],
+                        "local_date": latest[1], "late_seconds": now - latest[0],
+                        "skipped_before": n_skipped,
+                        "data": json.loads(t["payload"])})
+            upd = room.db.execute(
+                "UPDATE ao_timers SET next_utc=?, next_key=?, enabled=?, "
+                "skipped_total=skipped_total+?, last_fired_key=?, updated=? "
+                "WHERE id=? AND next_utc=?",
+                (cur[0] if cur else None, cur[1] if cur else "",
+                 0 if ended else 1, n_skipped,
+                 latest[1] if within else t["last_fired_key"], now,
+                 t["id"], t["next_utc"]))
+            room.db.commit()
+            if upd.rowcount != 1:
+                continue  # another ticker advanced this series; it owns the report
+            if n_skipped:
+                entry = {"timer": t["name"], "occurrences": n_skipped,
+                         "why": "older than grace" if not within
+                         else "only the latest missed occurrence fires"}
+                if ended and not within:
+                    entry["state"] = "expired: one-shot never fired"
+                skipped.append(entry)
+            if ev is not None:
+                fired.append({"timer": t["name"], "event_id": ev["id"],
+                              "duplicate": ev["duplicate"],
+                              "late_seconds": now - latest[0]})
+        except Exception as e:
+            # One poison timer (corrupt payload, bad spec) errors
+            # named every tick and blocks nothing else; it is not
+            # auto-disabled -- the owner sees it and cancels it.
+            room.db.rollback()
+            errors.append({"timer": t["name"],
+                           "why": _safe_detail(f"{type(e).__name__}: {e}")})
+    return {"paused": False, "fired": fired, "skipped": skipped,
+            "errors": errors}
 
 
 # -- parked approvals ---------------------------------------------------------------
@@ -742,6 +854,14 @@ def _enqueue_reserved(room, actor, idempotency_key, channel, body, now=None,
                 "status": row["status"],
                 "payload_mismatch": row["body"] != body
                 or row["channel"] != channel}
+    if commit:  # reserved owner-approved replies are never capped out
+        waiting = room.db.execute(
+            "SELECT COUNT(*) FROM ao_outbox WHERE status IN "
+            "('queued','retry','sending')").fetchone()[0]
+        if waiting >= MAX_OUTBOX_WAITING:
+            raise PermissionError(
+                f"outbox full: {waiting} sends waiting, channel "
+                "behind; new rows refused, duplicates still answered")
     oid = _id()
     try:
         room.db.execute(
@@ -762,7 +882,8 @@ def _enqueue_reserved(room, actor, idempotency_key, channel, body, now=None,
     return {"queued": True, "id": oid, "duplicate": False, "status": "queued"}
 
 
-def send_outbox(room, actor, sender, now=None, lease_seconds=120):
+def send_outbox(room, actor, sender, now=None, lease_seconds=120,
+                limit=50):
     """Send due rows through ``sender(message)``; the message carries
     its idempotency key so a channel that can dedup, does. A row found
     mid-send past its lease is ``uncertain`` -- the channel may already
@@ -773,21 +894,24 @@ def send_outbox(room, actor, sender, now=None, lease_seconds=120):
     if _paused(room):
         return {"paused": True, "sent": [], "retried": [], "dead": [],
                 "uncertain": []}
+    lease = _lease(lease_seconds, 3600)
+    limit = max(1, min(int(limit), 500))
     uncertain = []
     for r in room.db.execute(
             "SELECT id FROM ao_outbox WHERE status='sending' "
-            "AND claimed_at<=?", (now - int(lease_seconds),)).fetchall():
+            "AND claimed_at<=?", (now - lease,)).fetchall():
         cur = room.db.execute(
             "UPDATE ao_outbox SET status='uncertain', updated=? WHERE "
             "id=? AND status='sending' AND claimed_at<=?",
-            (now, r["id"], now - int(lease_seconds)))
+            (now, r["id"], now - lease))
         if cur.rowcount == 1:
             uncertain.append(r["id"])
     room.db.commit()
     sent, retried, dead = [], [], []
     due = [dict(r) for r in room.db.execute(
         "SELECT * FROM ao_outbox WHERE status IN ('queued','retry') "
-        "AND available_at<=? ORDER BY created", (now,))]
+        "AND available_at<=? ORDER BY created, id LIMIT ?",
+        (now, limit))]  # a backlog drains over ticks, never one herd
     for r in due:
         cur = room.db.execute(
             "UPDATE ao_outbox SET status='sending', claimed_at=?, "
@@ -806,19 +930,40 @@ def send_outbox(room, actor, sender, now=None, lease_seconds=120):
                 raise RuntimeError("sender refused")
         except Exception as e:
             # The reason stays in the row, never in a user-facing message.
-            if attempts > len(OUTBOX_BACKOFF):
+            keep_attempts, entry = attempts, None
+            retry_after = getattr(e, "retry_after", None)
+            if isinstance(retry_after, bool) or not isinstance(
+                    retry_after, (int, float)):
+                retry_after = None
+            if retry_after is not None:
+                # Channel 429: wait at least as long as told, spread
+                # the herd deterministically, burn no budget.
+                told = max(1, min(int(retry_after), 86400))
+                base = max(told, OUTBOX_BACKOFF[
+                    min(attempts, len(OUTBOX_BACKOFF)) - 1])
+                status, keep_attempts = "retry", r["attempts"]
+                available = now + base + _jitter(r["id"], attempts, base)
+                detail = _safe_detail(
+                    f"rate limited; retry after {told}s honoured: {e}")
+                entry = {"id": r["id"], "attempts": keep_attempts,
+                         "available_at": available, "rate_limited": True}
+                retried.append(entry)
+            elif attempts > len(OUTBOX_BACKOFF):
                 status, available = "dead", now
+                detail = _safe_detail(f"{type(e).__name__}: {e}")
                 dead.append(r["id"])
             else:
+                base = OUTBOX_BACKOFF[attempts - 1]
                 status = "retry"
-                available = now + OUTBOX_BACKOFF[attempts - 1]
+                available = now + base + _jitter(r["id"], attempts, base)
+                detail = _safe_detail(f"{type(e).__name__}: {e}")
                 retried.append({"id": r["id"], "attempts": attempts,
                                 "available_at": available})
             cur = room.db.execute(
-                "UPDATE ao_outbox SET status=?, available_at=?, detail=?, "
-                "updated=? WHERE id=? AND status='sending'",
-                (status, available, _safe_detail(f"{type(e).__name__}: {e}"),
-                 now, r["id"]))
+                "UPDATE ao_outbox SET status=?, attempts=?, "
+                "available_at=?, detail=?, updated=? WHERE id=? "
+                "AND status='sending'",
+                (status, keep_attempts, available, detail, now, r["id"]))
             room.db.commit()
             if cur.rowcount != 1:  # row moved under us; claim nothing
                 dead[:] = [x for x in dead if x != r["id"]]
@@ -852,6 +997,57 @@ def resolve_uncertain(room, actor, outbox_id, decision, now=None):
     return {"id": outbox_id, "status": status}
 
 
+def resolve_executing(room, actor, approval_id, decision, now=None):
+    """Only the owner closes a crashed approval, mirroring the outbox
+    crash window: a process that died mid-executor leaves ``executing``
+    with an outcome nobody may guess. Never auto-re-executed; the
+    owner looks at the real thing and says executed or failed. A
+    fresh ``executing`` row may be a live executor and is refused."""
+    _ensure(room)
+    room._require_owner(actor)
+    now = _now() if now is None else int(now)
+    if decision not in ("executed", "failed"):
+        raise ValueError("decision must be executed or failed")
+    cur = room.db.execute(
+        "UPDATE ao_approvals SET status=?, detail=?, updated=? "
+        "WHERE id=? AND status='executing' AND updated<=?",
+        (decision, "owner resolved a crashed execution; outcome "
+                   "checked on the real thing, never re-run on a guess",
+         now, approval_id, now - EXECUTING_STALE_SECONDS))
+    room.db.commit()
+    if cur.rowcount != 1:
+        raise ValueError("that approval is not a stale executing row")
+    return {"id": approval_id, "status": decision}
+
+
+def requeue_dead(room, actor, kind, row_id, now=None):
+    """Dead letters are actionable, not just visible: the owner may
+    reset one dead event or send after fixing the cause. Only dead
+    rows; uncertain keeps its own verb, done/sent never replay."""
+    _ensure(room)
+    room._require_owner(actor)
+    now = _now() if now is None else int(now)
+    if kind == "event":
+        cur = room.db.execute(
+            "UPDATE ao_events SET status='pending', attempts=0, "
+            "claimant='', claim_token='', available_at=?, detail=?, "
+            "updated=? WHERE id=? AND status='dead'",
+            (now, "requeued by owner", now, row_id))
+        status = "pending"
+    elif kind == "outbox":
+        cur = room.db.execute(
+            "UPDATE ao_outbox SET status='queued', attempts=0, "
+            "available_at=?, detail=?, updated=? WHERE id=? "
+            "AND status='dead'", (now, "requeued by owner", now, row_id))
+        status = "queued"
+    else:
+        raise ValueError("kind must be event or outbox")
+    room.db.commit()
+    if cur.rowcount != 1:
+        raise ValueError("that row is not dead")
+    return {"id": row_id, "kind": kind, "status": status}
+
+
 def waiting_list(room, actor, now=None):
     """One place that answers "what is waiting on whom": parked calls,
     next timers, dead/uncertain sends, dead events. Batch, don't drip."""
@@ -874,6 +1070,10 @@ def waiting_list(room, actor, now=None):
         "outbox_needing_owner": [dict(r) for r in room.db.execute(
             "SELECT id,channel,status,attempts,detail FROM ao_outbox "
             "WHERE status IN ('dead','uncertain') ORDER BY created")],
+        "uncertain_approvals": [dict(r) for r in room.db.execute(
+            "SELECT id,action,reason,conversation,requested_by,updated "
+            "FROM ao_approvals WHERE status='executing' AND updated<=? "
+            "ORDER BY created", (now - EXECUTING_STALE_SECONDS,))],
         "dead_events": [dict(r) for r in room.db.execute(
             "SELECT id,source,external_id,kind,attempts,detail FROM "
             "ao_events WHERE status='dead' ORDER BY created")],

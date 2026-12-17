@@ -502,6 +502,47 @@ def handle_github_webhook(room, raw_body, headers, environ=None):
         return room.github_event(actor, room_id, event_type, payload, delivery_id,
                                  expected_repo=expected_repo)
 
+def _scheduler_cycle(room):
+    """One scheduler pass, each subsystem isolated: a poison
+    automation can no longer silently block routines every cycle.
+    Failures are audited named, never swallowed; the server lives."""
+    try:
+        row = room.db.execute(
+            "SELECT id FROM agents WHERE role='owner' AND revoked=0 "
+            "ORDER BY created LIMIT 1").fetchone()
+    except Exception:
+        return {"ran": [], "errors": ["owner lookup failed"]}
+    if not row:
+        return {"ran": [], "errors": []}
+    owner = room._agent(row[0])
+    ran, errors = [], []
+    for name, fn in (("automation", lambda: room.automation_tick(owner)),
+                     ("routines", lambda: room.routines_tick(owner)),
+                     ("optimizer", lambda: _optimizer_overnight(room, owner))):
+        try:
+            fn(); ran.append(name)
+        except Exception as e:
+            errors.append(name)
+            try:
+                room.db.rollback()
+                room._audit(owner["id"], "scheduler_error",
+                            f"{name}: {type(e).__name__}: {e}"[:400])
+            except Exception:
+                pass  # DB itself broken; /health says so, loop survives
+    return {"ran": ran, "errors": errors}
+
+
+def health(room):
+    """Honest health: the database must actually answer. A locked,
+    full, or corrupt DB is 503, never a cheerful 200."""
+    try:
+        room.db.execute("SELECT 1 FROM agents LIMIT 1").fetchone()
+    except Exception:
+        return 503, {"ok": False, "service": "kevo-room",
+                     "error": "database unavailable"}
+    return 200, {"ok": True, "service": "kevo-room"}
+
+
 def start_scheduler(room, interval_seconds, stop_event=None):
     """Interval automation_tick wiring. Owner actor; emergency stop inside
     automation_tick still wins. Returns (thread, stop_event)."""
@@ -509,17 +550,7 @@ def start_scheduler(room, interval_seconds, stop_event=None):
     stop_event = stop_event or threading.Event()
     def loop():
         while not stop_event.wait(interval):
-            try:
-                row = room.db.execute(
-                    "SELECT id FROM agents WHERE role='owner' AND revoked=0 "
-                    "ORDER BY created LIMIT 1").fetchone()
-                if row:
-                    owner = room._agent(row[0])
-                    room.automation_tick(owner)
-                    room.routines_tick(owner)
-                    _optimizer_overnight(room, owner)
-            except Exception:
-                pass  # tick failures are audited inside automation; never kill server
+            _scheduler_cycle(room)
     thread = threading.Thread(target=loop, daemon=True, name="kevoroom-scheduler")
     thread.start()
     return thread, stop_event
@@ -565,7 +596,7 @@ def make_handler(room, limiter=None, policy=None):
     class H(BaseHTTPRequestHandler):
         _cors_origin = None
         def log_message(self, *a): pass
-        def _headers(self, code, ctype, length):
+        def _headers(self, code, ctype, length, extra=None):
             self.send_response(code); self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(length))
             if self._cors_origin:
@@ -579,10 +610,13 @@ def make_handler(room, limiter=None, policy=None):
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Frame-Options", "DENY")
             self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+            for k, v in (extra or {}).items():
+                self.send_header(k, str(v))
             self.end_headers()
-        def _send(self, code, obj):
+        def _send(self, code, obj, extra=None):
             b = json.dumps(obj).encode()
-            self._headers(code, "application/json", len(b)); self.wfile.write(b)
+            self._headers(code, "application/json", len(b), extra)
+            self.wfile.write(b)
         def _check(self, method, path):
             bearer = self.headers.get("Authorization", "").startswith("Bearer ") \
                 and bool(self.headers.get("Authorization", "")[7:].strip())
@@ -613,7 +647,7 @@ def make_handler(room, limiter=None, policy=None):
                 self._check("GET", path)
             except PermissionError as e:
                 self._send(403, {"error": str(e)}); return
-            if path == "/health": self._send(200, {"ok": True, "service": "kevo-room"})
+            if path == "/health": self._send(*health(room))
             elif path in STATIC_FILES:
                 name, ctype = STATIC_FILES[path]
                 b = (STATIC / name).read_bytes()
@@ -660,7 +694,10 @@ def make_handler(room, limiter=None, policy=None):
                 else: self._send(404, {"error": "not found"})
             except PermissionError as e:
                 code = 429 if "rate limit" in str(e) else 403
-                self._send(code, {"error": str(e)})
+                extra = ({"Retry-After": e.retry_after}
+                         if code == 429 and getattr(e, "retry_after", None)
+                         else None)
+                self._send(code, {"error": str(e)}, extra)
             except (ValueError, KeyError, TypeError) as e:
                 self._send(400, {"error": str(e) or "bad request"})
             except Exception:

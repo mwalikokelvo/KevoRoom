@@ -252,12 +252,12 @@ class Room:
                          "role": fresh["role"], "kind": fresh.get("kind"),
                          "paused": fresh["paused"], "revoked": fresh["revoked"],
                          "last_heartbeat": fresh["last_heartbeat"],
-                         "online": _now() - fresh["last_heartbeat"] < 300,
+                         "online": 0 <= _now() - fresh["last_heartbeat"] < 300,
                          "current_claim": None}]
             actor = fresh
         out = []
         for r in self.db.execute("SELECT id,name,role,kind,paused,revoked,last_heartbeat FROM agents"):
-            d = dict(r); d["online"] = _now() - d["last_heartbeat"] < 300
+            d = dict(r); d["online"] = 0 <= _now() - d["last_heartbeat"] < 300  # future heartbeat is skew, not presence
             t = self.db.execute(
                 "SELECT t.title,t.room_id FROM tasks t JOIN rooms rm ON rm.id=t.room_id "
                 "WHERE t.owner_id=? AND t.status IN ('Claimed','In flight') "
@@ -825,9 +825,12 @@ class Room:
         t = self._task(task_id); self._require_not_public(self._room(t["room_id"]), "task claims")
         self._require_active(actor, self._room(t["room_id"]))
         if t["owner_id"] != actor["id"]: raise PermissionError("not claim owner")
+        if t["lease_expires"] <= _now():
+            raise PermissionError("claim lease has expired; reclaim the task, "
+                                  "a heartbeat never resurrects an expired claim")
         lease_minutes = max(1, min(int(lease_minutes), 1440))
-        cur = self.db.execute("UPDATE tasks SET lease_expires=?,updated=? WHERE id=? AND owner_id=? AND status IN ('Claimed','In flight')",
-                        (_now() + lease_minutes * 60, _now(), task_id, actor["id"])); self.db.commit()
+        cur = self.db.execute("UPDATE tasks SET lease_expires=?,updated=? WHERE id=? AND owner_id=? AND status IN ('Claimed','In flight') AND lease_expires>?",
+                        (_now() + lease_minutes * 60, _now(), task_id, actor["id"], _now())); self.db.commit()
         if cur.rowcount != 1: raise ValueError("only a claimed task can heartbeat")
         return {"ok": True}
     def release_claim(self, actor, task_id):
@@ -863,11 +866,14 @@ class Room:
                     raise PermissionError("task repo is not in this runner's allowlist")
         if t["owner_id"] != actor["id"]: raise PermissionError("not claim owner")
         if t["status"] not in ("Claimed", "In flight"): raise ValueError("only a claimed task can complete")
+        if t["lease_expires"] <= _now():
+            raise PermissionError("claim lease has expired; reclaim before "
+                                  "completing, expired holders cannot write")
         evidence = (evidence or "").strip()
         if not evidence and not unverified: raise ValueError("evidence required, or mark UNVERIFIED")
         ev = evidence or "UNVERIFIED"
-        cur = self.db.execute("UPDATE tasks SET status='In review',evidence=?,updated=? WHERE id=? AND owner_id=? AND status IN ('Claimed','In flight')",
-                        (ev, _now(), task_id, actor["id"])); self.db.commit()
+        cur = self.db.execute("UPDATE tasks SET status='In review',evidence=?,updated=? WHERE id=? AND owner_id=? AND status IN ('Claimed','In flight') AND lease_expires>?",
+                        (ev, _now(), task_id, actor["id"], _now())); self.db.commit()
         if cur.rowcount != 1: raise ValueError("task state changed; cannot complete")
         self._audit(actor["id"], "complete", t["title"]); return {"ok": True, "status": "In review"}
     def verify_task(self, actor, task_id, approve=True):
