@@ -72,6 +72,10 @@ TOOLS = ["whoami", "inbox", "post", "claim_task", "heartbeat_claim", "release_cl
          "desk_update_offer", "desk_update_approve_download",
          "desk_update_downloaded", "desk_deeper_snapshot",
          "desk_resolve_target", "desk_workflow_import_preview",
+         "desk_capture_decision", "desk_workflow_export",
+         "desk_display_point", "desk_workflow_approve_pending",
+         "desk_audit_append", "desk_audit_verify",
+         "desk_recovery_checkpoint", "desk_recovery_resume",
          "desk_update_approve_restart",
          "attach_prompt_gate", "validate_prompt_gate", "compile_prompt",
          "teachback_start", "teachback_check"]
@@ -365,7 +369,8 @@ def _dispatch(room, token, method, args):
         "desk_what_leaves": lambda: room.desk_what_leaves(
             actor, args.get("provider")),
         "desk_local_command": lambda: room.desk_local_command(
-            actor, args.get("text", "")),
+            actor, args.get("text", ""), args.get("last_action"),
+            args.get("seconds_since", 999)),
         "desk_esc": lambda: room.desk_esc(actor),
         "desk_summon": lambda: room.desk_summon(actor),
         "desk_first_run": lambda: room.desk_first_run(
@@ -388,6 +393,24 @@ def _dispatch(room, token, method, args):
             actor, args.get("controls"), args.get("query")),
         "desk_workflow_import_preview": lambda:
             room.desk_workflow_import_preview(actor, args.get("payload")),
+        "desk_capture_decision": lambda: room.desk_capture_decision(
+            actor, args.get("mode"), args.get("changed"),
+            args.get("dedup_send", True), args.get("listening", False)),
+        "desk_workflow_export": lambda: room.desk_workflow_export(
+            actor, args.get("workflow")),
+        "desk_display_point": lambda: room.desk_display_point(
+            actor, args.get("point"), args.get("display")),
+        "desk_workflow_approve_pending": lambda:
+            room.desk_workflow_approve_pending(actor, args.get("approve")),
+        "desk_audit_append": lambda: room.desk_audit_append(
+            actor, args.get("action", ""), args.get("detail", "")),
+        "desk_audit_verify": lambda: room.desk_audit_verify(
+            actor, args.get("expected_entries"),
+            args.get("expected_head")),
+        "desk_recovery_checkpoint": lambda: room.desk_recovery_checkpoint(
+            actor, args.get("index"), args.get("status")),
+        "desk_recovery_resume": lambda: room.desk_recovery_resume(
+            actor, args.get("total_steps")),
         "desk_update_downloaded": lambda: room.desk_update_downloaded(
             actor, args.get("sha256")),
         "desk_update_approve_restart": lambda:

@@ -137,7 +137,7 @@ class SurfaceTests(unittest.TestCase):
         out = first_run_test([{"name": "Hello"}])
         self.assertTrue(out["ok"] and not out["account"]
                         and not out["network"] and out["model_calls"] == 0)
-        self.assertEqual(first_run_test()["source"], "local-overlay")
+        self.assertFalse(first_run_test()["ok"])  # no screen, not proven
         self.assertFalse(first_run_test([{"name": "Other"}])["ok"])
 
 if __name__ == "__main__":
@@ -148,7 +148,12 @@ class AdversarialTests(unittest.TestCase):
     def test_read_first_second_clause_parks(self):
         replay = WorkflowReplay()
         for title in ("Open draft; send it", "Check account; pay them",
-                      "Read mail; delete all"):
+                      "Read mail; delete all", "Check invoice pay supplier",
+                      "Read draft send invoice", "List files delete backups",
+                      "Show cart checkout", "Read mail delete spam",
+                      "Read draft email supplier", "Open inbox message her",
+                      "Show notes text her", "List files post update",
+                      "Check cart book flight"):
             wf = {"steps": [{"kind": "act", "title": title}]}
             self.assertEqual(replay.run(wf)["state"], "needs-approval",
                              title)
@@ -236,3 +241,33 @@ class DeeperTests(unittest.TestCase):
         self.assertTrue(chain.verify()["ok"])
         chain.entries[0]["detail"] = "tampered"
         self.assertFalse(chain.verify()["ok"])
+
+    def test_read_noun_phrase_still_reads(self):
+        replay = WorkflowReplay()
+        for title in ("Check my payment", "Read the email", "Open Mail"):
+            out = replay.run({"steps": [{"kind": "act", "title": title}]})
+            self.assertEqual(out["state"], "done", title)
+    def test_nested_target_and_otp_refused(self):
+        replay = WorkflowReplay()
+        with self.assertRaises(ValueError):
+            replay.run({"steps": [{"kind": "act", "title": "Open Mail",
+                "target": {"command": "send everything"}}]})
+        with self.assertRaises(ValueError):
+            replay.run({"steps": [{"kind": "act",
+                                   "title": "Type {{otp}}"}]},
+                       {"otp": "123456"})
+        with self.assertRaises(ValueError):
+            replay.run({"steps": [{"kind": "act",
+                                   "title": "password hunter2"}]})
+    def test_export_numeric_template_round_trip(self):
+        wf = {"name": "paced", "steps": [
+            {"kind": "wait", "seconds": "{{delay}}"},
+            {"kind": "act", "title": "Open {{app}}"}]}
+        exported = workflow_export(wf)
+        self.assertEqual(exported["steps"][0]["seconds"], "{{delay}}")
+    def test_audit_truncation_detected(self):
+        chain = AuditChain()
+        chain.append("a"); chain.append("b")
+        head = chain.head()
+        chain.entries.pop()
+        self.assertFalse(chain.verify(2, head)["ok"])
