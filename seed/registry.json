@@ -3718,6 +3718,75 @@
    ],
    "source": "DeskDive harvest (mechanisms only, original code, no install)",
    "status": "queued"
+  },
+  {
+   "allocation": [
+    "KevoRoom",
+    "AnF",
+    "shared"
+   ],
+   "capability": "Taught-procedure replay core: semantic recorded steps, deterministic zero-model-call replay, per-element drift detection, repair-only-changed owner-accepted proposal, approval before submit/send/pay every run, variables only (typed values never stored), teach contract excluding secret fields, token savings meter against recorded first run",
+   "date": "2026-12-17",
+   "evidence": "kevoroom/procedure.py on desk.py #77/#79 signing/classifier, tests/test_procedure.py; FREECOMPUTERUSE.md; real browser/page/model UNVERIFIED",
+   "gate": {
+    "check": "tests/test_procedure.py green locally + CI Ubuntu/Windows: mock model raises if called on unchanged page, one call for one renamed button, submit parks every run including after repair",
+    "examples": [
+     "Unchanged page replays with new values at 0 model calls; publishing still parks for approval",
+     "Renamed button: one model call, proposal acted on only after owner accepts, old label kept as alternative"
+    ],
+    "interview": {
+     "note": "Standing direction Dec 15-17 2026: mine littlest lessons, build the safe slice, multitasking lanes, approvals only where the user must decide; no new interview claimed",
+     "status": "clear"
+    },
+    "outcome": "A task shown once replays locally for free, asks the model only about what changed, and never submits, sends or pays without the user",
+    "research": [
+     "FreeComputerUse repo read via the GitHub api Dec 17 2026: readme, teach and benchmark docs, security model, releases, issues, tree, licence; harvest doc in this repo",
+     "desk.py workflow replay #77/#79 cross-check: signing, classifier, secret scan reused; submit verb was missing and is fixed"
+    ]
+   },
+   "next_action": "AnF wiring: executor + probe + teach capture + pill prompts, laptop device proof",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "AnF hands-free routines",
+    "wake and leave-by slice",
+    "savings-meter honesty rule for cached model work in AnFBooks/AnFSpanish"
+   ],
+   "source": "FreeComputerUse harvest Dec 17 2026 (mechanisms only, original code, no install/clone)",
+   "status": "built"
+  },
+  {
+   "allocation": [
+    "AnF",
+    "KevoRoom"
+   ],
+   "capability": "Procedure remainder: AnF executor/probe/teach capture, find-a-procedure from spoken request (English/Spanish/French, missing variables only), written-steps parser, version history with restore and success rate, upload file-alias parameters, keep-a-completed-run, demonstrate-one-step, origin approval and private-address guard for browser acting",
+   "date": "2026-12-17",
+   "evidence": "Queued Dec 17 2026 from FREECOMPUTERUSE.md; core built in kevoroom/procedure.py, device UNVERIFIED",
+   "gate": {
+    "check": "Laptop proof: taught procedure replays on a real page at 0 model calls, renamed control repairs with one call and owner tap, secret field pauses, submit parks",
+    "examples": [
+     "User shows a routine once, later asks for it by voice with new values",
+     "Page in another language stops for the user instead of re-planning unasked"
+    ],
+    "interview": {
+     "note": "Clear from standing direction to build safe slices and queue the rest gated; real-site choices and any live account use stay with the user at build time",
+     "status": "clear"
+    },
+    "outcome": "Hands-free local routines the user taught once, replayed free on the laptop, with every consequential step still theirs",
+    "research": [
+     "Harvest doc verified facts, rejected list and limits, Dec 17 2026",
+     "Hands-free design doc plus desk and controlplane safety surfaces"
+    ]
+   },
+   "next_action": "AnF executor/probe slice behind the pill confirm, synthetic local pages first, then laptop proof",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "numbered controls",
+    "control-plane envelope fencing",
+    "tier router for the repair model"
+   ],
+   "source": "FreeComputerUse harvest Dec 17 2026 (mechanisms only, original code, no install/clone)",
+   "status": "queued"
   }
  ],
  "note": "Seeded from real studies/reports/queues in ~/workspace. Evidence cites PRs/reports; anything not device-proven is marked UNVERIFIED. Statuses: learned/queued/built/proven/failed/rejected.",

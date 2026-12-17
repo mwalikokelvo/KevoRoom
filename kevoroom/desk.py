@@ -28,7 +28,8 @@ _APPROVAL_WORDS = re.compile(
     r"\b(send|sending|sent|text|reply|forward|e-?mail|messag|post|pay|"
     r"paid|buy|bought|order|purchase|checkout|transfer|wire|donate|"
     r"subscribe|book|delete|remove|erase|wipe|trash|purge|release|"
-    r"publish|merge|deploy|ship|launch|push|spend|spent)\w*\b", re.I)
+    r"publish|merge|deploy|ship|launch|push|spend|spent|submit|share|"
+    r"grant|invite|finali[sz]e)\w*\b", re.I)
 
 def classify_step(title):
     """Approval if any clause carries an approval verb. The read-first
