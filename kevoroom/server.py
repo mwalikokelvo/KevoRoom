@@ -63,6 +63,16 @@ TOOLS = ["whoami", "inbox", "post", "claim_task", "heartbeat_claim", "release_cl
          "pill_safety_check", "pill_confirm", "pill_finish_lane",
          "pill_stop_lane", "pill_kill", "pill_set_action_mode",
          "pill_tick", "pill_user_takeover", "pill_start_step", "pill_finish_step",
+         "pill_register_numbered", "pill_select_numbered", "pill_hide_numbered",
+         "pill_set_approval_mode", "pill_set_share_names",
+         "pill_provider_changed",
+         "desk_snapshot", "desk_what_leaves", "desk_local_command",
+         "desk_esc", "desk_summon", "desk_first_run", "desk_dedup",
+         "desk_strip_env_preview", "desk_workflow_dry_run",
+         "desk_update_offer", "desk_update_approve_download",
+         "desk_update_downloaded", "desk_deeper_snapshot",
+         "desk_resolve_target", "desk_workflow_import_preview",
+         "desk_update_approve_restart",
          "attach_prompt_gate", "validate_prompt_gate", "compile_prompt",
          "teachback_start", "teachback_check"]
 
@@ -340,6 +350,50 @@ def _dispatch(room, token, method, args):
         "pill_start_step": lambda: room.pill_start_step(actor, args.get("index")),
         "pill_finish_step": lambda: room.pill_finish_step(
             actor, args.get("index"), args.get("ok")),
+        "pill_register_numbered": lambda: room.pill_register_numbered(
+            actor, args.get("window_id"), args.get("controls")),
+        "pill_select_numbered": lambda: room.pill_select_numbered(
+            actor, args.get("number")),
+        "pill_hide_numbered": lambda: room.pill_hide_numbered(actor),
+        "pill_set_approval_mode": lambda: room.pill_set_approval_mode(
+            actor, args.get("mode")),
+        "pill_set_share_names": lambda: room.pill_set_share_names(
+            actor, args.get("share")),
+        "pill_provider_changed": lambda: room.pill_provider_changed(
+            actor, args.get("provider")),
+        "desk_snapshot": lambda: room.desk_snapshot(actor),
+        "desk_what_leaves": lambda: room.desk_what_leaves(
+            actor, args.get("provider")),
+        "desk_local_command": lambda: room.desk_local_command(
+            actor, args.get("text", "")),
+        "desk_esc": lambda: room.desk_esc(actor),
+        "desk_summon": lambda: room.desk_summon(actor),
+        "desk_first_run": lambda: room.desk_first_run(
+            actor, args.get("controls")),
+        "desk_dedup": lambda: room.desk_dedup(
+            actor, args.get("frame", ""), args.get("window_id"),
+            args.get("force", False)),
+        "desk_strip_env_preview": lambda: room.desk_strip_env_preview(
+            actor, args.get("names")),
+        "desk_workflow_dry_run": lambda: room.desk_workflow_dry_run(
+            actor, args.get("workflow"), args.get("variables")),
+        "desk_update_offer": lambda: room.desk_update_offer(
+            actor, args.get("version"), args.get("sha256")),
+        "desk_update_approve_download": lambda:
+            room.desk_update_approve_download(
+                actor, args.get("approve"), args.get("version"),
+                args.get("sha256")),
+        "desk_deeper_snapshot": lambda: room.desk_deeper_snapshot(actor),
+        "desk_resolve_target": lambda: room.desk_resolve_target(
+            actor, args.get("controls"), args.get("query")),
+        "desk_workflow_import_preview": lambda:
+            room.desk_workflow_import_preview(actor, args.get("payload")),
+        "desk_update_downloaded": lambda: room.desk_update_downloaded(
+            actor, args.get("sha256")),
+        "desk_update_approve_restart": lambda:
+            room.desk_update_approve_restart(
+                actor, args.get("approve"), args.get("version"),
+                args.get("sha256")),
     }
     if method not in fn: raise ValueError(f"unknown method {method}")
     return fn[method]()

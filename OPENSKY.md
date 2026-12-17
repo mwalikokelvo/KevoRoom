@@ -124,3 +124,59 @@ per-provider table UI; environment-key stripping for child apps
 the agent launches; first-run no-account test of the local route.
 Each needs its Prompt Pyramid gate and device proof before Done.
 Registry 128 -> 130.
+
+## Remainder built (Dec 16-17, 2026)
+
+`kevoroom/desk.py` (original code) + core/server dispatch + Desk UI
+section: workflow replay with act/wait/expect steps and
+`{{variables}}` (unknown or secret-like variables refused before any
+step), dry-run default that plans and never sleeps or acts, live
+acting only with an injected executor and an owner-signed (HMAC)
+workflow, approval-class steps park for explicit owner approval,
+pointer-drift check refuses a moved centre, unchanged-screen dedup
+by fingerprint with window/stale/force reasons, what-leaves table
+per provider (local/A/B tiers, live-stream warning) in the UI,
+environment key stripping for child apps (names only ever
+returned), first-run no-account Hello label test, exact local
+commands with zero model calls, Esc stop then Esc-again hide, and
+an update gate that asks before download, verifies the checksum,
+and asks again before restart. Numbered-control actions are now
+wired through core/server dispatch too. KevoRoom plans and checks;
+live acting, accessibility lookup, and badge overlay stay on the
+device side (AnF) and remain UNVERIFIED on a real device.
+
+## Deeper mine (Dec 16-17, 2026)
+
+Verified from README/docs/SECURITY/ROADMAP: accessibility lookup is
+local-first (macOS Accessibility, Windows UI Automation, Linux AT-SPI
+on X11 at normal scaling; editable/password excluded; map dropped
+after the task), supported buttons can be invoked without moving the
+pointer, screenshots are on demand except live routes that check for
+screen changes about once a second, exact local commands measured at
+266 ms for a spoken scroll in their test (generated speech, M3 Max --
+their conditions, not ours), label overlay median 7.7 ms, workflows
+stored as plain-text templates with wait-for/expect/click re-lookup
+and approval for sensitive steps, pointer tolerance presets
+(5/10/16 logical px, controller drift follow), update check payload
+is version-only with ask-before-download/restart and SHA-512 (Mac
+signature too; same-release digest cannot stop a compromised release
+account), env keys ending _API_KEY stripped for child apps, primary
+display only for screenshots, uncertain native press stops to avoid
+double-click, changed-pixel feedback check around the click.
+
+Built original in desk.py: resolve_target (invoke > click-centre >
+screenshot-on-demand, ambiguity never guesses), capture_decision
+(on-demand default, stream change-gated), provider capability matrix
+(capability never overrides Tier A/B), wider exact local grammar
+with 15s follow-up window, workflow export/import preview (templates
+only, imported = dry-run only, approval steps listed), update
+channel (stable default, daily check opt-in, version-only payload),
+crash recovery (completed steps never re-act, uncertain step stops),
+multi-monitor/DPI point transform, keyboard-only path, hash-chained
+redacted audit with verify/replay. Tests 23 in test_desk.py.
+
+Queued gated (device side, AnF): real accessibility tree per OS and
+native invoke, multi-monitor capture beyond primary, temp-media
+cleanup on crash, workflow store with owner-only integrity, changed-
+pixel feedback sampling, pointer-tolerance presets in UI. Registry
+130 -> 131.

@@ -329,6 +329,7 @@ async function load(quiet = false) {
     applySearch();
     await loadRecipes(gen);
     await loadOptimizer(gen);
+    await loadDesk(gen);
     await loadPill(gen);
     await loadCatalogue(gen);
     if (!quiet) setStatus("Loaded " + new Date(d.generated_at * 1000).toLocaleTimeString() + ".");
@@ -1301,7 +1302,7 @@ $("tb-check").addEventListener("click", async () => {
     work:["work-h","board-h","routines-h","notifications-h"],
     partners:["presence-h","seats-h","integrations-h","digest-h"],
     code:["lanes-h","gate-h"],
-    more:["teachback-h","automation-h","catalogue-h","moderation-h","optimizer-h","stop-h"]};
+    more:["teachback-h","automation-h","catalogue-h","moderation-h","optimizer-h","desk-h","stop-h"]};
   const owner={}; Object.entries(groups).forEach(([g,ids])=>ids.forEach(id=>owner[id]=g));
   function show(group){
     document.querySelectorAll("main section").forEach(s=>{
@@ -1325,6 +1326,29 @@ $("tb-check").addEventListener("click", async () => {
     jump(); requestAnimationFrame(jump);}
 })();
 
+async function loadDesk(gen) {
+  try {
+    const out = await api("desk_snapshot");
+    if (gen !== generation) return;
+    const first = document.getElementById("desk-first-run");
+    if (first) first.textContent = "First-run local test: " +
+      out.first_run.label + " \u2014 " + out.first_run.detail;
+    const host = document.getElementById("desk-what-leaves");
+    if (!host) return;
+    const table = el("table", "", "desk-table");
+    const head = el("tr");
+    ["Route", "Tier", "Screen", "Mic", "Text", "Training"].forEach(
+      (h) => head.append(el("th", h)));
+    table.append(head);
+    out.what_leaves.rows.forEach((r) => {
+      const tr = el("tr");
+      [r.label, r.tier, r.screen, r.mic, r.text, r.training].forEach(
+        (v) => tr.append(el("td", v)));
+      table.append(tr);
+    });
+    host.replaceChildren(table);
+  } catch (e) { /* desk optional until owner sign-in */ }
+}
 async function loadOptimizer(gen) {
   try {
     const out = await api("optimizer_proposals");

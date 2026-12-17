@@ -3478,8 +3478,7 @@
      "Background acts, pointer stays put; Drive takeover on touch"
     ]
    }
-  }
-,
+  },
   {
    "allocation": [
     "KevoRoom",
@@ -3520,11 +3519,11 @@
     "KevoRoom",
     "shared"
    ],
-   "capability": "Local workflow replay wait/expect, pointer-drift tolerance, unchanged-screen dedup, what-leaves table, env-key stripping, first-run no-account test",
+   "capability": "Local workflow replay wait/expect + variables, pointer-drift, screen dedup, what-leaves table UI/API, env-key stripping, first-run no-account test, exact local commands, Esc stop/hide, update ask-before-download",
    "date": "2026-12-16",
-   "evidence": "OPENSKY.md queued gated remainder; no code copied, no install",
+   "evidence": "kevoroom/desk.py + core/server dispatch + Desk what-leaves UI, tests/test_desk.py 16 tests; OPENSKY.md remainder; screenshot replica workspace proof; live acting/accessibility/device UNVERIFIED",
    "gate": {
-    "check": "Fixture tests + screenshot/device proof per slice; workflow store owner-only and integrity-checked; replay never bypasses approval class",
+    "check": "Core tests green (tests/test_desk.py): dry-run plans, approval parks incl. read-first second clause, signed workflow+variables, resume never re-runs earlier steps, env allowlist, bound update approvals; what-leaves screenshot replica; device proof still owed in next_action",
     "examples": [
      "Replay a saved workflow with wait/expect steps, confirm before send",
      "First run with no account proves the local route offline"
@@ -3538,7 +3537,7 @@
      "OpenSky primary repo verified Dec 16-17 2026, OPENSKY.md"
     ]
    },
-   "next_action": "Gated slices in order: workflow replay through safety gate, drift/dedup, what-leaves UI, env stripping, no-account test; device proof each",
+   "next_action": "AnF device wiring: executor, accessibility lookup, badge overlay, screenshot/device proof",
    "owner": "kevo",
    "reuse_candidates": [
     "optimizer audit",
@@ -3546,7 +3545,41 @@
     "tier router"
    ],
    "source": "OpenSky harvest Dec 16-17 2026",
-   "status": "queued"
+   "status": "built"
+  },
+  {
+   "allocation": [
+    "AnF",
+    "KevoRoom",
+    "shared"
+   ],
+   "capability": "Accessibility-tree-first targeting (invoke>click>screenshot), capture policy, provider matrix, local grammar, workflow share/import, update channel, crash recovery, DPI transform, keyboard path, audit chain",
+   "date": "2026-12-16",
+   "evidence": "kevoroom/desk.py deeper mine + dispatch, tests/test_desk.py 23 tests; OPENSKY.md deeper mine; native a11y/invoke/device UNVERIFIED",
+   "gate": {
+    "check": "Core tests green: invoke/click/screenshot routes, ambiguity fallback, capture gating, grammar follow-up window, import dry-run-only, recovery never re-acts, DPI transform, audit chain tamper detection; device proof owed in next_action",
+    "examples": [
+     "Replay a saved workflow with wait/expect steps, confirm before send",
+     "First run with no account proves the local route offline"
+    ],
+    "interview": {
+     "note": "Standing direction: mine littlest lessons, implement safe thin slice, queue rest gated",
+     "status": "clear"
+    },
+    "outcome": "Targets resolve locally before screenshots; sharing/recovery/update paths stay owner-approved and auditable",
+    "research": [
+     "OpenSky primary repo verified Dec 16-17 2026, OPENSKY.md"
+    ]
+   },
+   "next_action": "AnF device side: real accessibility tree per OS, native invoke, multi-monitor capture, temp cleanup, changed-pixel feedback; screenshot/device proof",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "optimizer audit",
+    "guardrails scanner",
+    "tier router"
+   ],
+   "source": "OpenSky deeper harvest Dec 16-17 2026 (mechanisms only, original code, no install)",
+   "status": "built"
   }
  ],
  "note": "Seeded from real studies/reports/queues in ~/workspace. Evidence cites PRs/reports; anything not device-proven is marked UNVERIFIED. Statuses: learned/queued/built/proven/failed/rejected.",
@@ -3583,7 +3616,7 @@
   },
   {
    "date": "2026-12-13",
-   "rule": "Prompt Pyramid FOREVER gate (Dec 13 2026): everything passes through — outcome + pass/fail check, research-first evidence, interview when unclear, real examples/taste before building; massive prompts/ALL CAPS/think-hard pressure rejected as substitutes in Ask, task creation, PR checklist and registry harvest",
+   "rule": "Prompt Pyramid FOREVER gate (Dec 13 2026): everything passes through \u2014 outcome + pass/fail check, research-first evidence, interview when unclear, real examples/taste before building; massive prompts/ALL CAPS/think-hard pressure rejected as substitutes in Ask, task creation, PR checklist and registry harvest",
    "source": "User Dec 13 2026"
   },
   {
@@ -3602,7 +3635,7 @@
   },
   {
    "date": "2026-12-13",
-   "rule": "Local-AI safety (Dec 13 video): right-size the model (smallest that does the task); local != safe if exposed — bind 127.0.0.1 only, never 0.0.0.0/LAN, Ollama expose off, remote via HTTPS tunnel/proxy to localhost; model weights data-only .gguf/.safetensors (+ears .onnx) with pinned SHA-256, pickle-family (.pkl/.pt/.pth/.bin/.ckpt/.joblib), executables and archives refused, trust_remote_code always OFF; free tokens but RAM/battery/heat real, honest RAM tiers (<16GB escalation can page/slow, 8GB = small always-on brain)",
+   "rule": "Local-AI safety (Dec 13 video): right-size the model (smallest that does the task); local != safe if exposed \u2014 bind 127.0.0.1 only, never 0.0.0.0/LAN, Ollama expose off, remote via HTTPS tunnel/proxy to localhost; model weights data-only .gguf/.safetensors (+ears .onnx) with pinned SHA-256, pickle-family (.pkl/.pt/.pth/.bin/.ckpt/.joblib), executables and archives refused, trust_remote_code always OFF; free tokens but RAM/battery/heat real, honest RAM tiers (<16GB escalation can page/slow, 8GB = small always-on brain)",
    "source": "User video Dec 13 2026; audit AnF #399, KevoRoom #29, OmniRoute loopback fix"
   },
   {
@@ -3611,6 +3644,6 @@
    "source": "User Dec 13 2026"
   }
  ],
- "updated": "2026-12-16",
+ "updated": "2026-12-17",
  "version": 1
 }
