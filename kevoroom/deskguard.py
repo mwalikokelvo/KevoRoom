@@ -16,6 +16,9 @@ class BoundApproval:
     A timer expiring is never consent."""
     def __init__(self, steps, window_id, display, fingerprints,
                  ttl=30.0, now=None):
+        if isinstance(steps, (str, bytes)) or \
+                isinstance(fingerprints, (str, bytes)):
+            raise ValueError("steps and fingerprints must be sequences")
         # Deep-copy: mutating the caller's payloads after preview must
         # not change what was approved.
         self.steps = copy.deepcopy(list(steps))
@@ -117,6 +120,8 @@ def check_gateway_url(url):
         host, port = p.hostname, p.port
         username, password = p.username, p.password
     except ValueError:
+        return False, "malformed address"
+    if port == 0:
         return False, "malformed address"
     if p.scheme not in ("http", "https") or not host:
         return False, "need an http(s) address"

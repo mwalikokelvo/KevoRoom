@@ -77,8 +77,13 @@ class WorkflowTests(unittest.TestCase):
         # a probe with no observation is the same
         out = WorkflowReplay(probe=lambda: None).run(wf)
         self.assertEqual(out["state"], "expect-unmet")
+        # an observation with no fields is not an empty screen either
+        out = WorkflowReplay(probe=lambda: {}).run(wf)
+        self.assertEqual(out["state"], "expect-unmet")
         # an actually-observed empty screen can satisfy absent
         out = WorkflowReplay(probe=lambda: "").run(wf)
+        self.assertEqual(out["state"], "done")
+        out = WorkflowReplay(probe=lambda: {"text": ""}).run(wf)
         self.assertEqual(out["state"], "done")
     def test_live_expect_without_probe_rejected_before_acting(self):
         acted = []

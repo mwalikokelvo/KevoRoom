@@ -33,6 +33,9 @@ class Bound(unittest.TestCase):
         for bad in ([""], ["  "], [None], [123]):
             with self.assertRaises(ValueError):
                 BoundApproval(["a"], "w1", D, bad, now=0)
+        # a bare string would split into per-character fingerprints
+        with self.assertRaises(ValueError):
+            BoundApproval(["a", "b"], "w1", D, "f1", now=0)
     def test_step_payloads_deep_copied(self):
         steps = [{"type": "hi", "keys": ["a"]}, {"type": "yo"}]
         a = BoundApproval(steps, "w1", D, ["f1", "f2"], now=0)
@@ -82,7 +85,7 @@ class Hygiene(unittest.TestCase):
         for url in ("https://example.com:99999/v1",
                     "https://example.com:abc/v1",
                     "http://[::1", "https://[::1]:99999/",
-                    "https://[::1]:abc/"):
+                    "https://[::1]:abc/", "https://example.com:0/v1"):
             ok, why = check_gateway_url(url)
             self.assertFalse(ok, url)
             self.assertEqual(why, "malformed address", url)

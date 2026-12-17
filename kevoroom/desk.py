@@ -414,6 +414,9 @@ class WorkflowReplay:
             return None
         if isinstance(got, str):
             return {"text": got, "controls": []}
+        if not isinstance(got, dict) or \
+                ("text" not in got and "controls" not in got):
+            return None  # no observation fields: not an empty screen
         return {"text": str(got.get("text") or ""),
                 "controls": list(got.get("controls") or [])}
     def _expect_met(self, step):
