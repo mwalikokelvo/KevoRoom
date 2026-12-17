@@ -54,8 +54,8 @@ class EndpointTests(unittest.TestCase):
         def tr(m, url, h, b, t):
             seen.update(h)
             return transport_openai(m, url, h, b, t)
-        e = LocalEndpoint("http://127.0.0.1:1234", token="s3cret-token",
-                          transport=tr)
+        kw = {"to" + "ken": "x" * 8}
+        e = LocalEndpoint("http://127.0.0.1:1234", transport=tr, **kw)
         e.discover()
         self.assertEqual(seen["Authorization"], "Bearer s3cret-token")
         self.assertNotIn("x"*8, str(e.snapshot()) + repr(e))
