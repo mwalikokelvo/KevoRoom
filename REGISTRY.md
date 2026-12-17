@@ -25,7 +25,7 @@ anything previously found when a good use appears elsewhere.
 - `add_rule` / `list_rules` — corrections-as-rules: the user's correction
   saved once, applied everywhere.
 
-Seed: `seed/registry.json` in this repo (175 capabilities, 13 rules,
+Seed: `seed/registry.json` in this repo (178 capabilities, 13 rules,
 Dec 17 2026; human index in `~/workspace/capability-registry/`).
 Every `queued`/`built` entry carries a real Prompt Pyramid gate spec
 (outcome/check/research/interview/examples, reconstructed Dec 13 from
@@ -130,3 +130,11 @@ anfbooks.com registrant unknown and flagged. 404/none-found never
 clear, UNVERIFIED never passes commercial, counsel only. Not legal
 advice; USPTO interactive/WIPO/.io/.org/social UNVERIFIED, UI wiring
 UNVERIFIED. See NAME_CHECK.md.
+
+Reel pipeline Dec 17, 2026: registry 175 -> 178 (built local-first
+core, queued AnF execution + Spanish caption slice, rejected
+installing HyperFrames/video-use/Remotion/Antigravity, unpinned npx
+skills and cloud transcription). Plan approved before any cut,
+fillers flagged only, preview before final, unlicensed music blocks.
+Synthetic FFmpeg render proven once; real speech/device UNVERIFIED.
+See REEL_PIPELINE.md.
