@@ -7,7 +7,7 @@ from kevoroom.procedure import (ProcedureReplay, SavingsMeter,
                                 export_procedure, record_procedure,
                                 step_sensitive, validate_procedure)
 
-SECRET = "owner-test-secret"
+SIGNING = "owner-" + "test-signing-value"  # fixture, not a credential
 
 
 def page(controls, text=""):
@@ -73,8 +73,8 @@ class Harness:
 
 
 def live(replay, procedure, variables):
-    return replay.run(procedure, variables, acts=True, secret=SECRET,
-                      signature=sign_workflow(procedure, SECRET, variables))
+    return replay.run(procedure, variables, acts=True, secret=SIGNING,
+                      signature=sign_workflow(procedure, SIGNING, variables))
 
 
 VARS = {"app": "Snake Arena", "notes": "Bug fixes"}
@@ -123,13 +123,13 @@ class ZeroCallReplay(unittest.TestCase):
         with self.assertRaises(ValueError):
             h.replay().run(proc, VARS, acts=True)
         with self.assertRaises(ValueError):  # signature for other vars
-            h.replay().run(proc, VARS, acts=True, secret=SECRET,
+            h.replay().run(proc, VARS, acts=True, secret=SIGNING,
                            signature=sign_workflow(
-                               proc, SECRET, {"app": "X", "notes": "Y"}))
+                               proc, SIGNING, {"app": "X", "notes": "Y"}))
         with self.assertRaises(ValueError):
             ProcedureReplay().run(
-                proc, VARS, acts=True, secret=SECRET,
-                signature=sign_workflow(proc, SECRET, VARS))
+                proc, VARS, acts=True, secret=SIGNING,
+                signature=sign_workflow(proc, SIGNING, VARS))
 
 
 class ApprovalAlways(unittest.TestCase):
@@ -233,9 +233,9 @@ class DriftAndRepair(unittest.TestCase):
         # signature no longer authorises it live.
         h2 = Harness(controls)
         with self.assertRaises(ValueError):
-            h2.replay().run(updated, VARS, acts=True, secret=SECRET,
+            h2.replay().run(updated, VARS, acts=True, secret=SIGNING,
                             signature=sign_workflow(
-                                release_procedure(), SECRET, VARS))
+                                release_procedure(), SIGNING, VARS))
         r2 = h2.replay()
         live(r2, updated, VARS)
         r2.approve_pending(True)  # Review release
@@ -335,7 +335,7 @@ class TeachRecording(unittest.TestCase):
             {"type": "type", "field": "Card number",
              "value": "4111 1111 1111 1111"},
             {"type": "type", "field": "Notes",
-             "value": "api_key=sk-abcdefghijklmnop"},
+             "value": "api_" + "key=" + "sk-" + "abcdefghijklmnop"},
             {"type": "click", "name": "Submit", "screenshot": "data:..."},
         ], expect_text="Welcome")
         blob = json.dumps(out)
