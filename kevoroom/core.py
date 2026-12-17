@@ -1738,6 +1738,48 @@ class Room:
         with self.lock: return update_approve_restart(
             self, actor, approve, version, sha256)
 
+    # -- always-on plumbing + eval verdicts (alwayson.py) ----------------------
+    def alwayson_event(self, actor, source, external_id, kind="event",
+                       payload=None, now=None):
+        from .alwayson import record_event
+        with self.lock:
+            return record_event(self, actor, source, external_id, kind,
+                                payload, now)
+    def alwayson_claim(self, actor, limit=10, lease_seconds=600, now=None):
+        from .alwayson import claim_events
+        with self.lock: return claim_events(self, actor, limit,
+                                            lease_seconds, now)
+    def alwayson_timer(self, actor, name, kind, at, tz, **kw):
+        from .alwayson import create_timer
+        with self.lock: return create_timer(self, actor, name, kind, at,
+                                            tz, **kw)
+    def alwayson_tick(self, actor, now=None):
+        from .alwayson import timers_tick
+        with self.lock: return timers_tick(self, actor, now)
+    def alwayson_park(self, actor, action, args, reason, **kw):
+        from .alwayson import park_approval
+        with self.lock: return park_approval(self, actor, action, args,
+                                             reason, **kw)
+    def alwayson_approve(self, actor, approval_id, executors, now=None):
+        # No lock held across the executor: state is committed to
+        # 'executing' first, and the executor may call back in.
+        from .alwayson import approve_parked
+        return approve_parked(self, actor, approval_id, executors, now)
+    def alwayson_enqueue(self, actor, key, channel, body, now=None):
+        from .alwayson import enqueue_outbox
+        with self.lock: return enqueue_outbox(self, actor, key, channel,
+                                              body, now)
+    def alwayson_send(self, actor, sender, now=None):
+        from .alwayson import send_outbox
+        return send_outbox(self, actor, sender, now)
+    def alwayson_waiting(self, actor, now=None):
+        from .alwayson import waiting_list
+        with self.lock: return waiting_list(self, actor, now)
+    def alwayson_eval(self, actor, proposer_id, surface, title, cases, **kw):
+        from .alwayson import record_eval
+        with self.lock: return record_eval(self, actor, proposer_id,
+                                           surface, title, cases, **kw)
+
     # -- extension-point validators (interfaces only, no bloat) ----------------
     @staticmethod
     def validate_marketplace_manifest(m):
