@@ -25,7 +25,7 @@ anything previously found when a good use appears elsewhere.
 - `add_rule` / `list_rules` — corrections-as-rules: the user's correction
   saved once, applied everywhere.
 
-Seed: `seed/registry.json` in this repo (182 capabilities, 13 rules,
+Seed: `seed/registry.json` in this repo (188 capabilities, 13 rules,
 Dec 17 2026; human index in `~/workspace/capability-registry/`).
 Every `queued`/`built` entry carries a real Prompt Pyramid gate spec
 (outcome/check/research/interview/examples, reconstructed Dec 13 from
@@ -150,3 +150,13 @@ skipped judge). Uploads not exhaustive (33 of 131 titles, no video
 watched in full); the reel's self-improvement loop is not in the
 studied repo, so ours was built properly. See ALWAYS_ON.md. Fake
 clocks only; live partners, channels and a real morning UNVERIFIED.
+
+Incoming requests Dec 17, 2026: registry 185 -> 188 (built verbatim
+request queue with deterministic ready/needs-details, follow-up
+re-triage, owner queue and hash-exact draft approval on a reserved
+outbox path; queued GitHub/email wiring, gated task handoff, export
+and retention; rejected auto-replies, guessed kinds, priority scores
+and a Telegram adapter on speculation). Uploads not exhaustive (20
+reels at summary level, 0 watched in full); the reel shows a local
+prototype, a deployed bot UNVERIFIED. See REQUESTS.md. Invented
+fixtures only; real requests, adapters and UI UNVERIFIED.

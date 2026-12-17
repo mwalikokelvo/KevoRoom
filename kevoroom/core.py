@@ -1850,6 +1850,36 @@ class Room:
         from .factory import factory_export
         with self.lock: return factory_export(self, actor, task_id)
 
+    # -- incoming request queue (requests.py) --------------------------------
+    def request_record(self, actor, source, external_id, original, **kw):
+        from .requests import record_request
+        with self.lock: return record_request(
+            self, actor, source, external_id, original, **kw)
+    def request_followup(self, actor, request_id, source, external_id,
+                         original, **kw):
+        from .requests import add_followup
+        with self.lock: return add_followup(
+            self, actor, request_id, source, external_id, original, **kw)
+    def request_queue(self, actor, now=None):
+        from .requests import request_queue
+        with self.lock: return request_queue(self, actor, now)
+    def request_get(self, actor, request_id):
+        from .requests import get_request
+        with self.lock: return get_request(self, actor, request_id)
+    def request_draft_reply(self, actor, request_id, body, **kw):
+        from .requests import draft_reply
+        with self.lock: return draft_reply(self, actor, request_id, body, **kw)
+    def request_reply_executors(self, actor, now=None):
+        from .requests import reply_executors
+        return reply_executors(self, actor, now)
+    def request_close(self, actor, request_id, outcome, **kw):
+        from .requests import close_request
+        with self.lock: return close_request(
+            self, actor, request_id, outcome, **kw)
+    def request_reopen(self, actor, request_id, now=None):
+        from .requests import reopen_request
+        with self.lock: return reopen_request(self, actor, request_id, now)
+
     # -- extension-point validators (interfaces only, no bloat) ----------------
     @staticmethod
     def validate_marketplace_manifest(m):

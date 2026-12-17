@@ -5177,6 +5177,81 @@
    ],
    "source": "Dec 17 2026 software-factory study, FACTORY.md",
    "status": "rejected"
+  },
+  {
+   "allocation": [
+    "KevoRoom"
+   ],
+   "capability": "Incoming request queue core: verbatim outside requests with declared app and kind, deterministic ready or needs-details with named missing fields and fixed questions, follow-up re-triage, owner queue, partner drafts parked hash-exact so only the owner yes can queue a reply, reserved outbox path",
+   "date": "2026-12-17",
+   "evidence": "Built in REQUESTS.md slice, library plus facade, invented fixtures and fake clocks in tests; no real issue, email, adapter, route, UI or sender, live use UNVERIFIED",
+   "gate": {
+    "check": "Tests: filled template ready, empty template exact missing list, unknown never ready, intake and drafts send nothing, non-owner yes and reserved path refused, owner yes queues one exact row",
+    "examples": [
+     "Specific request ready for review, vague can-you-help needs details, the reel's fixture pair rebuilt as tests",
+     "Untouched AnFBooks template named missing field by field instead of guessed"
+    ],
+    "interview": {
+     "note": "Clear from record: the user said add it now Dec 17 2026 after the design was stated; original code only, no auto-reply, owner approves every reply, no channel on speculation, unknown stays UNVERIFIED; no new interview claimed",
+     "status": "clear"
+    },
+    "outcome": "An outside bug report, idea or question is kept verbatim, triaged explainably without guessing, and answered only with text the owner approved exactly",
+    "research": [
+     "Dec 17 2026 sent reel and uploads sweep (not exhaustive: 20 reels at summary level, 0 watched in full) plus repo audit through #100: alwayson, core, prompting, github_sync, public rooms, registry, and the other apps' issue templates read; dedup in REQUESTS.md"
+    ]
+   },
+   "next_action": "Independent review, then wiring only when a real channel needs it",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "alwayson approvals and outbox, reused"
+   ],
+   "source": "Dec 17 2026 sent reel, uploads sweep and codebase audit, REQUESTS.md",
+   "status": "built"
+  },
+  {
+   "allocation": [
+    "KevoRoom"
+   ],
+   "capability": "Request queue wiring: GitHub issues adapter first and apps email second with their own auth review, owner queue UI, ready request to Prompt Pyramid gated task, export and retention decisions for personal data",
+   "date": "2026-12-17",
+   "evidence": "Queued in REQUESTS.md; core built, adapters, UI, export, retention and real requests UNVERIFIED",
+   "gate": {
+    "check": "Adapter tests with recorded invented deliveries, duplicate and secret refusal, auth review, screenshot proof for any UI, one real request end to end before calling it live",
+    "examples": [
+     "A GitHub bug template arrives ready with its original intact",
+     "A vague email waits as needs details with the questions named"
+    ],
+    "interview": {
+     "note": "Clear from record: the user said add it now Dec 17 2026 after the design was stated; original code only, no auto-reply, owner approves every reply, no channel on speculation, unknown stays UNVERIFIED; no new interview claimed",
+     "status": "clear"
+    },
+    "outcome": "Real issues and apps email arrive in the owner queue with provenance, and no reply leaves without the owner yes on the exact text",
+    "research": [
+     "Dec 17 2026 sent reel and uploads sweep (not exhaustive: 20 reels at summary level, 0 watched in full) plus repo audit through #100: alwayson, core, prompting, github_sync, public rooms, registry, and the other apps' issue templates read; dedup in REQUESTS.md"
+    ]
+   },
+   "next_action": "GitHub issues adapter when the user wants a live channel",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "github_sync provenance, requests core"
+   ],
+   "source": "Dec 17 2026 sent reel, uploads sweep and codebase audit, REQUESTS.md",
+   "status": "queued"
+  },
+  {
+   "allocation": [
+    "shared"
+   ],
+   "capability": "Rejected: auto-replies and got-your-message templates, model or keyword guessing of request kind, priority scores nothing supports, Telegram adapter on speculation, requests as leased worker jobs, silent redaction of verbatim originals, ready-to-task shortcuts around the gate",
+   "date": "2026-12-17",
+   "evidence": "Refused in REQUESTS.md and in code where applicable (reserved reply path, unknown never ready, secret-like original refused whole); nothing installed, no signup, no spending",
+   "next_action": "None unless the user asks, and then only owner-approved and gated",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "refused list in REQUESTS.md"
+   ],
+   "source": "Dec 17 2026 sent reel, uploads sweep and codebase audit, REQUESTS.md",
+   "status": "rejected"
   }
  ],
  "note": "Seeded from real studies/reports/queues in ~/workspace. Evidence cites PRs/reports; anything not device-proven is marked UNVERIFIED. Statuses: learned/queued/built/proven/failed/rejected.",

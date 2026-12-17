@@ -677,7 +677,28 @@ def reject_parked(room, actor, approval_id, now=None):
 # -- outbox -------------------------------------------------------------------------
 def enqueue_outbox(room, actor, idempotency_key, channel, body, now=None):
     """One row per key. Empty or SILENT is a first-class decision to say
-    nothing, and produces no row at all."""
+    nothing, and produces no row at all.
+
+    The request reply path is reserved: a ``request:`` channel or a
+    ``request-reply:`` key is refused here, so a reply to an outside
+    person can reach the send queue only through the owner-approved
+    flow in requests.py, never by ordinary queueing. API-surface
+    guarantee for trusted in-process partners, not a sandbox."""
+    if (str(channel or "").strip().startswith("request:")
+            or str(idempotency_key or "").strip().startswith(
+                "request-reply:")):
+        raise PermissionError(
+            "request replies are reserved: draft one and let the owner "
+            "approve the exact text (requests.py); ordinary queueing "
+            "cannot send to an outside person")
+    return _enqueue_reserved(room, actor, idempotency_key, channel, body,
+                             now=now)
+
+
+def _enqueue_reserved(room, actor, idempotency_key, channel, body, now=None):
+    """The outbox insert itself. Private: enqueue_outbox guards the
+    ordinary path; only the request approval executor calls this with
+    a reserved channel or key."""
     _ensure(room)
     _active(room, actor)
     now = _now() if now is None else int(now)
