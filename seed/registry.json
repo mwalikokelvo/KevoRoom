@@ -4863,6 +4863,54 @@
    ],
    "source": "Dec 17 2026 gated gaps round, HARDENING.md (original code)",
    "status": "built"
+  },
+  {
+   "allocation": [
+    "shared"
+   ],
+   "capability": "Name-checklist gate: dated sourced name records, 8-check public checklist, descriptive-tail/contained-mark/speech warnings, private/public-branding/commercial escalation, 90-day staleness, attorney-record-only commercial path",
+   "date": "2026-12-17",
+   "evidence": "NAME_CHECK.md; kevoroom/name_gate.py, 20 tests; six current names seeded with Dec 17 evidence, anfbooks.com unknown registrant flagged; not legal advice, UI wiring UNVERIFIED",
+   "gate": {
+    "check": "Unit tests green: clear and available refused as statuses and unconfirmed claims, surface beats intention, stale or missing refuse public, unknowns never pass commercial, all six current names refused for store, merch, paid and launch",
+    "examples": [
+     "Kevo private recorded with the registered lock-app collision named; KevoRoom public repo needs the user's explicit acknowledgement",
+     "AnFSpanish, cleanest of the set, still refused in a store without an attorney record"
+    ],
+    "interview": {
+     "note": "Clear from record: private/sideloaded, never public stores, no spending, monetization parked; anfbooks.com registrant flagged as a question, not assumed",
+     "status": "clear"
+    },
+    "outcome": "A name never drifts from private to public to commercial on a 404 or an empty search; each step needs the evidence it requires",
+    "research": [
+     "Dec 17 2026 three public lanes: registry domain records, GitHub handles and social search; Apple US and Play index stores; trademark mirrors and primary opposition records. Interactive trademark and international searches not run, unknowns named",
+     "Repo neighbours: monetization parked gate, design gate, privacy defense unknown-never-passes"
+    ]
+   },
+   "next_action": "User answers whether anfbooks.com is theirs; counsel only if a public/commercial day ever comes",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "monetization parked gate, built",
+    "ship check before public surfaces",
+    "per-app record consult, not gate copies"
+   ],
+   "source": "Dec 17 2026 name check (RDAP, GitHub, Apple/Play, USPTO mirrors/TTABVUE; WIPO/USPTO interactive UNVERIFIED), NAME_CHECK.md",
+   "status": "built"
+  },
+  {
+   "allocation": [
+    "shared"
+   ],
+   "capability": "Rejected: name squatting, impersonation, trademark-evading misspellings, purchase/signup/reservation/auto-org automation, treating 404 or none-found as clear/available, using the registered symbol",
+   "date": "2026-12-17",
+   "evidence": "Refused in code with tests in kevoroom/name_gate.py; no purchase, signup or reservation was made or automated",
+   "next_action": "None; a genuinely coined name plus counsel is the only public/commercial path",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "evasion check, built"
+   ],
+   "source": "Dec 17 2026 name check, NAME_CHECK.md",
+   "status": "rejected"
   }
  ],
  "note": "Seeded from real studies/reports/queues in ~/workspace. Evidence cites PRs/reports; anything not device-proven is marked UNVERIFIED. Statuses: learned/queued/built/proven/failed/rejected.",

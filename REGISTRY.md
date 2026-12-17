@@ -25,7 +25,7 @@ anything previously found when a good use appears elsewhere.
 - `add_rule` / `list_rules` — corrections-as-rules: the user's correction
   saved once, applied everywhere.
 
-Seed: `seed/registry.json` in this repo (173 capabilities, 13 rules,
+Seed: `seed/registry.json` in this repo (175 capabilities, 13 rules,
 Dec 17 2026; human index in `~/workspace/capability-registry/`).
 Every `queued`/`built` entry carries a real Prompt Pyramid gate spec
 (outcome/check/research/interview/examples, reconstructed Dec 13 from
@@ -121,3 +121,12 @@ lifecycle + Host/Origin validation, shared slice for the other local
 servers). Zero-default rotation grace, hashed id-prefixed tokens,
 rebinding/cross-origin refused, no-Origin Bearer partners keep
 working. See HARDENING.md. Live partners/laptop/tunnel UNVERIFIED.
+
+Name-check Dec 17, 2026: registry 173 -> 175 (built name-checklist
+gate + rejected squatting/impersonation/evasion/purchase automation).
+Six current names seeded with dated RDAP/store/trademark evidence;
+Kevo highest public risk (KEVO class 9 lock app), AnFSpanish cleanest,
+anfbooks.com registrant unknown and flagged. 404/none-found never
+clear, UNVERIFIED never passes commercial, counsel only. Not legal
+advice; USPTO interactive/WIPO/.io/.org/social UNVERIFIED, UI wiring
+UNVERIFIED. See NAME_CHECK.md.
