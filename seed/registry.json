@@ -4991,6 +4991,115 @@
    ],
    "source": "Dec 17 2026 reel carousel study, REEL_PIPELINE.md",
    "status": "rejected"
+  },
+  {
+   "allocation": [
+    "KevoRoom",
+    "shared"
+   ],
+   "capability": "Always-on plumbing core: idempotent event inbox with leased claims, code-owned wall-clock DST-safe timers with missed-occurrence grace, parked approvals storing exact arguments plus hash where the owner's yes executes that call, outbox with SILENT and an uncertain crash window never auto-resent, independent keep-or-revert eval verdicts, grounded-number turn checks, live/skeleton/fake-only status honesty",
+   "date": "2026-12-17",
+   "evidence": "ALWAYS_ON.md; kevoroom/alwayson.py plus Room facade, 27 tests (duplicate once and mismatch flagged, DST spring/fall/gap/ambiguous in IANA and built-in table, years of downtime never disables a series, stale one-shot expires named, tampered arguments refused, expired approval, retry with no double send, uncertain never auto-resent, self-grading refused, skipped judge blocked, fake evidence never live); fake clocks and fakes only, live partners/channels/morning UNVERIFIED",
+   "gate": {
+    "check": "Unit tests green as listed in evidence; one waiting list instead of approval drip; no executor or sender bundled",
+    "examples": [
+     "09:00 briefing stays 09:00 across DST and a week offline becomes one late brief, not seven",
+     "A yes executes the parked call exactly; changed arguments refuse"
+    ],
+    "interview": {
+     "note": "Clear from record: original code only, local-first, no spending or signups, approvals batched not dripped, proposer never grades its own change, unknown stays UNVERIFIED; no new interview claimed",
+     "status": "clear"
+    },
+    "outcome": "Partner work survives redelivery, crashes, DST and downtime without double-firing, double-sending, or a model grading itself",
+    "research": [
+     "Dec 17 2026 Sean/Waku study: primary repo via API (architecture, evals, status, security, approvals table, release gate), channel uploads inventoried with coverage stated, not exhaustive; dedup against automation, routines, desk, deskguard, lanes, joblife and core verify in ALWAYS_ON.md"
+    ]
+   },
+   "next_action": "Wire the ticker and waiting list into the server, then a live partner morning judged by the user",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "AnF wake schedule core",
+    "AnFBooks and AnFSpanish grounded checks"
+   ],
+   "source": "Dec 17 2026 Sean/Waku study, ALWAYS_ON.md",
+   "status": "built"
+  },
+  {
+   "allocation": [
+    "AnF",
+    "KevoRoom"
+   ],
+   "capability": "Always-on wiring and AnF slices: server ticker and waiting-list UI, OS alarm backstop under the wake slice, deterministic memory vetoes, tools-off final answer with time and no-progress stops, turn checks in the morning report",
+   "date": "2026-12-17",
+   "evidence": "Queued in ALWAYS_ON.md; core built, wiring, wake-from-sleep and device proof UNVERIFIED",
+   "gate": {
+    "check": "Real morning on the user's laptop under real load; veto tests from dated bugs; wake-from-sleep proven or phone alarm stays the named backstop",
+    "examples": [
+     "Laptop asleep overnight, briefing at the set wall time or an honest missed note",
+     "A recalled fact is not re-saved as a new memory"
+    ],
+    "interview": {
+     "note": "Clear from record: original code only, local-first, no spending or signups, approvals batched not dripped, proposer never grades its own change, unknown stays UNVERIFIED; no new interview claimed",
+     "status": "clear"
+    },
+    "outcome": "The user is woken and briefed on time by local code, and memory poison is vetoed deterministically",
+    "research": [
+     "Dec 17 2026 Sean/Waku study: primary repo via API (architecture, evals, status, security, approvals table, release gate), channel uploads inventoried with coverage stated, not exhaustive; dedup against automation, routines, desk, deskguard, lanes, joblife and core verify in ALWAYS_ON.md"
+    ]
+   },
+   "next_action": "Server ticker first, then AnF memory vetoes",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "alwayson core, built"
+   ],
+   "source": "Dec 17 2026 Sean/Waku study, ALWAYS_ON.md",
+   "status": "queued"
+  },
+  {
+   "allocation": [
+    "AnFBooks",
+    "AnFSpanish"
+   ],
+   "capability": "Grounded AI answers and Spanish trigger testing: every number in a summary or answer appears in the source text or is named ungrounded, n/a honest; Spanish intent and trigger matching tested in Spanish with and without accents, voseo and regional forms",
+   "date": "2026-12-17",
+   "evidence": "Queued in ALWAYS_ON.md; grounded_numbers core built and tested in KevoRoom, per-app wiring and device proof UNVERIFIED",
+   "gate": {
+    "check": "Per-app tests: invented page or chapter number caught, n/a when no numbers; Spanish trigger suite green with accents absent",
+    "examples": [
+     "Summary claims 99 chapters, source has 12: named, not shipped",
+     "Unaccented Spanish command still triggers the right slice"
+    ],
+    "interview": {
+     "note": "Clear from record: original code only, local-first, no spending or signups, approvals batched not dripped, proposer never grades its own change, unknown stays UNVERIFIED; no new interview claimed",
+     "status": "clear"
+    },
+    "outcome": "AI answers about the user's own books never invent figures, and Spanish commands work in Spanish",
+    "research": [
+     "Dec 17 2026 Sean/Waku study: primary repo via API (architecture, evals, status, security, approvals table, release gate), channel uploads inventoried with coverage stated, not exhaustive; dedup against automation, routines, desk, deskguard, lanes, joblife and core verify in ALWAYS_ON.md"
+    ]
+   },
+   "next_action": "Build when each app's AI answer surface is next touched",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "alwayson grounded_numbers"
+   ],
+   "source": "Dec 17 2026 Sean/Waku study, ALWAYS_ON.md",
+   "status": "queued"
+  },
+  {
+   "allocation": [
+    "shared"
+   ],
+   "capability": "Rejected: hosted memory and team spaces, credits or paid tiers, external scorers and cloud memory defaults, gateways open by default, unasked coding delegate, trusting self-declared read-only hints, self-modification without eval or approval, release gate opening on a skipped judge, same-family judging as independence, dashboard monolith or copied look, unmeasured graph triage on 8 GB",
+   "date": "2026-12-17",
+   "evidence": "Refused in ALWAYS_ON.md and in code where applicable (skipped judge blocked, self-grading refused, unknown zones refused); nothing installed, no signup, no spending",
+   "next_action": "None unless the user asks, and then only local, measured and gated",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "refused list in ALWAYS_ON.md"
+   ],
+   "source": "Dec 17 2026 Sean/Waku study, ALWAYS_ON.md",
+   "status": "rejected"
   }
  ],
  "note": "Seeded from real studies/reports/queues in ~/workspace. Evidence cites PRs/reports; anything not device-proven is marked UNVERIFIED. Statuses: learned/queued/built/proven/failed/rejected.",
