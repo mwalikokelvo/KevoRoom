@@ -31,9 +31,10 @@ class FactoryTest(unittest.TestCase):
         self.n = 0
 
     def job(self, surfaces=("parser",), risk="normal",
-            criteria=CRITERIA):
+            criteria=CRITERIA, title=None):
         self.n += 1
-        t = self.r.create_task(self.owner, "ops", f"Job {self.n}",
+        t = self.r.create_task(self.owner, "ops",
+                               title or f"Job {self.n}",
                                repo="KevoRoom", gate=GATE)
         self.r.claim_task(self.builder, t["task_id"])
         self.r.factory_start(self.builder, t["task_id"], list(surfaces),
@@ -101,7 +102,8 @@ class FactoryTest(unittest.TestCase):
         tid = self.job(("ui", "auth"))
         self.r.factory_submit(self.builder, tid, SHA, PASS)
         for i, lens in enumerate(("code", "security", "ux")):
-            out = self.verdict(tid, lens, who=i)
+            out = self.verdict(tid, lens, who=i,
+                               criteria_met=CRITERIA if i == 0 else None)
         self.assertEqual(out["state"], "in_review")  # 3 of 4 is not done
         self.assertEqual(out["pending"], ["ui"])
         self.assertEqual(out["lenses"]["ui"], "pending")
@@ -239,10 +241,70 @@ class FactoryTest(unittest.TestCase):
             self.r.verify_task(self.reviewers[0], tid)
         with self.assertRaises(ValueError):
             self.verdict(tid, "code", criteria_unmet=["no data loss"])
-        self.verdict(tid, "code")
+        self.verdict(tid, "code", criteria_met=CRITERIA)
         self.verdict(tid, "security", who=1)
         self.assertEqual(
             self.r.verify_task(self.reviewers[0], tid)["status"], "Done")
+
+    def test_two_caps_title_cap_card_and_generic_fallback(self):
+        # Two acronyms pass task creation; the generated why must
+        # not add a third caps word and strand a committed verdict.
+        tid = self.job(title="Fix PDF OCR parser")
+        for sha in (SHA, SHA2, "c" * 40):
+            self.r.factory_submit(self.builder, tid, sha, PASS)
+            out = self.verdict(tid, "code", "CHANGES", sha=sha,
+                               findings=["drops a row"],
+                               criteria_unmet=["no data loss"])
+        self.assertEqual(out["state"], "needs_human")
+        self.assertIn("cap exhausted", out["card"]["why"])
+        self.assertTrue(out["decision_id"])
+        question = self.r.db.execute(
+            "SELECT question FROM decisions WHERE id=?",
+            (out["decision_id"],)).fetchone()[0]
+        self.assertIn("Fix PDF OCR parser", question)
+        # A title the decision gate still rejects (legacy/imported,
+        # set behind creation validation) falls back to task id.
+        tid2 = self.job()
+        self.r.db.execute("UPDATE tasks SET title=? WHERE id=?",
+                          ("Fix PDF OCR TIFF parser", tid2))
+        self.r.db.commit()
+        out = self.r.factory_escalate(self.builder, tid2,
+                                      ["Which format first?"])
+        self.assertEqual(out["state"], "needs_human")
+        question = self.r.db.execute(
+            "SELECT question FROM decisions WHERE id=?",
+            (out["decision_id"],)).fetchone()[0]
+        self.assertIn(tid2, question)
+        self.assertNotIn("TIFF", question)
+
+    def test_plain_complete_refused_for_factory_job(self):
+        tid = self.job()
+        with self.assertRaisesRegex(ValueError, "factory_submit"):
+            self.r.complete_task(self.builder, tid, evidence="done")
+        self.assertEqual(self.r._task(tid)["status"], "Claimed")
+        self.assertEqual(self.r.factory_job(self.owner, tid)["state"],
+                         "building")
+        self.r.factory_submit(self.builder, tid, SHA, PASS)  # internal
+        self.verdict(tid, "code", "CHANGES", findings=["drops a row"])
+        with self.assertRaisesRegex(ValueError, "factory_submit"):
+            self.r.complete_task(self.builder, tid, evidence="done")
+        out = self.r.factory_submit(self.builder, tid, SHA2, PASS)
+        self.assertEqual((out["state"], out["round"]),
+                         ("in_review", 2))
+
+    def test_all_pass_unconfirmed_criteria_refused_round_open(self):
+        tid = self.job(("auth",))
+        self.r.factory_submit(self.builder, tid, SHA, PASS)
+        self.verdict(tid, "code")  # incomplete: allowed, pending named
+        for met in (None, ["parses the file"]):  # zero, then partial
+            with self.assertRaisesRegex(ValueError, "never confirmed"):
+                self.verdict(tid, "security", who=1, criteria_met=met)
+            job = self.r.factory_job(self.owner, tid)
+            self.assertEqual(job["state"], "in_review")  # not passed
+            self.assertEqual(job["pending"], ["security"])  # resubmittable
+        out = self.verdict(tid, "security", who=1, criteria_met=CRITERIA)
+        self.assertEqual(out["state"], "passed")
+        self.assertEqual(out["criteria_unmet"], [])
 
     def test_existing_verify_path_unchanged(self):
         t = self.r.create_task(self.owner, "ops", "Plain", gate=GATE)

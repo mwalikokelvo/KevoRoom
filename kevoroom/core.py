@@ -841,9 +841,20 @@ class Room:
     def complete_task(self, actor, task_id, evidence="", unverified=False):
         with self.lock:
             return self._complete_task(actor, task_id, evidence, unverified)
-    def _complete_task(self, actor, task_id, evidence="", unverified=False):
+    def _complete_task(self, actor, task_id, evidence="", unverified=False, _factory=False):
         t = self._task(task_id); self._require_not_public(self._room(t["room_id"]), "task completion")
         self._require_active(actor, self._room(t["room_id"])); _scan(evidence)
+        # A factory job moves to In review only through
+        # factory_submit (pinned SHA, checks, open round); plain
+        # completion would strand it with no round to judge.
+        # _factory is internal only: complete_task/server never set it.
+        if not _factory and self.db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' "
+                "AND name='factory_jobs'").fetchone() and \
+                self.db.execute("SELECT 1 FROM factory_jobs WHERE "
+                                "task_id=?", (task_id,)).fetchone():
+            raise ValueError("factory job: use factory_submit "
+                             "(pinned head, checks, review round)")
         if self.db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='runners'").fetchone():
             r = self.db.execute("SELECT repos FROM runners WHERE agent_id=?", (actor["id"],)).fetchone()
             if r:

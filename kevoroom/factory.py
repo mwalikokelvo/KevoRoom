@@ -250,7 +250,7 @@ def factory_submit(room, actor, task_id, head_sha, checks):
     # task moving to In review, under the same room lock.
     room._complete_task(actor, task_id, evidence=(
         f"factory round {round_no} head {head_sha}; local checks "
-        f"pass, guard pass: {command}"))
+        f"pass, guard pass: {command}"), _factory=True)
     cur = room.db.execute(
         "UPDATE factory_jobs SET round=?,state='in_review',"
         "head_sha=?,checks=?,card=NULL,decision_id=NULL,updated=? "
@@ -311,10 +311,22 @@ def _needs_human(room, actor, job, task, why, round_complete,
             "and your tap."),
         "created": _now(),
     }
-    decision = room._request_decision(
-        actor, task["room_id"],
-        f"Factory job needs you: {task['title']} ({why})"[:300],
-        card["recommendation"], ["approve", "rework"])
+    try:
+        decision = room._request_decision(
+            actor, task["room_id"],
+            f"Factory job needs you: {task['title']} ({why})"[:300],
+            card["recommendation"], ["approve", "rework"])
+    except ValueError as exc:
+        # A title the decision gate rejects (e.g. acronym-heavy or
+        # legacy) must never strand a job whose verdict is already
+        # committed: ask by task id instead; the card keeps why.
+        # Other refusals (secrets, no owner) still raise.
+        if "decision question" not in str(exc):
+            raise
+        decision = room._request_decision(
+            actor, task["room_id"],
+            f"Factory job needs you: task {job['task_id']} ({why})",
+            card["recommendation"], ["approve", "rework"])
     room.db.execute(
         "UPDATE factory_jobs SET state='needs_human',card=?,"
         "decision_id=?,updated=? WHERE task_id=?",
@@ -386,6 +398,20 @@ def factory_verdict(room, actor, task_id, lens, verdict, head_sha,
             (task_id, job["round"], lens)).fetchone():
         raise ValueError("this lens already judged this round; "
                          "verdicts are not overwritten")
+    existing = _verdicts(room, task_id, job["round"])
+    if verdict == "PASS" and len(existing) + 1 == len(required) \
+            and all(v["verdict"] == "PASS" for v in existing):
+        # Checked before the insert: a refused verdict leaves the
+        # lens pending to resubmit, never a committed duplicate.
+        _, unconfirmed = _criteria_state(
+            job, existing + [{"criteria": {"met": met,
+                                           "unmet": unmet}}])
+        if unconfirmed:
+            raise ValueError(
+                "every lens passing is not enough: criteria never "
+                f"confirmed met: {unconfirmed}; confirm them in "
+                "criteria_met, or return CHANGES with findings "
+                "(the round stays in review)")
     room.db.execute(
         "INSERT INTO factory_verdicts VALUES(?,?,?,?,?,?,?,?,?,?)",
         (task_id, job["round"], lens, actor["id"], verdict,
@@ -414,7 +440,7 @@ def factory_verdict(room, actor, task_id, lens, verdict, head_sha,
     else:
         _needs_human(room, actor, job, task,
                      f"rework cap exhausted ({MAX_REWORKS} reworks, "
-                     f"still CHANGES)", round_complete=True)
+                     f"still changes requested)", round_complete=True)
     return _summary(room, _job_row(room, task_id))
 
 

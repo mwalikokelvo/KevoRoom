@@ -40,7 +40,10 @@ overwritten).
   refused as the contradiction it is, evidence required (the ui
   lens names its screenshot proof; a ui PASS means structure +
   proof supplied, the visual verdict stays UNVERIFIED until the
-  owner looks on a real device).
+  owner looks on a real device). The verdict that would complete
+  an all-PASS round is refused while any criterion was never
+  confirmed met — checked before it is recorded, so the round
+  stays in review and the lens can resubmit.
 - **Wait-all.** Verdicts land in any order; the round closes only
   when every required lens is in. Missing is `pending`, named in
   every read, never pass. The builder reacts to one consolidated
@@ -63,7 +66,9 @@ overwritten).
 - **No bypass, anywhere.** The factory never merges and never
   approves the merge Gate; `passed` only means the task may face
   verify, the Gate, green CI and the owner, unchanged. Plain
-  `verify_task` refuses a factory job that has not passed, so
+  `complete_task` refuses a factory job (only `factory_submit`
+  opens its round), and plain `verify_task` refuses one that has
+  not passed, so
   pending lenses cannot be skipped through the old boolean. An
   owner approve on an *unfinished* round resumes that round with
   its lenses intact — it does not skip them.
