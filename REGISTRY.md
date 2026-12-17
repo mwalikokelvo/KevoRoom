@@ -78,3 +78,7 @@ Guard pilot (Dec 15, 2026): KevoRoom first — 25-rule manifest in
 blocking, CI mirror with PR metrics, 4-file CONTEXT hierarchy.
 Rollout queued: AnFSpanish, then AnFBooks, then AnF split
 (audit/dedup/prune/context/hooks/metrics). See GUARD.md.
+
+Honest-choice harvest Dec 17, 2026: 49 lessons from four videos,
+28 core-built, 20 queued gated, 1 rejected + 31 rejected routes;
+0 missed. See HONEST_CHOICE_DEC17.md. UI/device UNVERIFIED.

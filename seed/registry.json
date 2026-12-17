@@ -4326,6 +4326,74 @@
    ],
    "source": "Freefall exhaustive harvest (mechanisms only, original code, no install)",
    "status": "queued"
+  },
+  {
+   "allocation": [
+    "KevoRoom",
+    "AnF"
+   ],
+   "capability": "Honest choice core: motion vocabulary, picker cost honesty, mode chips, needs-you, spend envelope, thread/briefing/board, hardware arithmetic",
+   "date": "2026-12-17",
+   "evidence": "honest_choice.py + tests; 28 of 49 lessons core-built, UI UNVERIFIED",
+   "gate": {
+    "check": "Core tests green; UI/device proof before done",
+    "examples": [
+     "Unverified checkmark refused",
+     "Paid row shows absolute cost and checked date"
+    ],
+    "interview": {
+     "note": "Standing direction: build safe gaps, queue device/UI gated",
+     "status": "clear"
+    },
+    "outcome": "Honest choice, needs-you and motion the user can trust",
+    "research": [
+     "Honest choice Dec 17 harvest doc, four video studies"
+    ]
+   },
+   "next_action": "UI slices with screenshot/clip proof",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "swarm budget",
+    "gitread board",
+    "AnF hardware hub",
+    "lanes"
+   ],
+   "source": "Dec 17 video batch (mechanisms only, original code)",
+   "status": "built"
+  },
+  {
+   "allocation": [
+    "KevoRoom",
+    "AnF"
+   ],
+   "capability": "Honest choice remainder: dictation fallback, A/B playheads, inspirations, picks, KV budget, false-refusal eval, device motion",
+   "date": "2026-12-17",
+   "evidence": "harvest doc 20 queued gated, 1+31 rejected",
+   "gate": {
+    "check": "Core tests green; UI/device proof before done",
+    "examples": [
+     "Unverified checkmark refused",
+     "Paid row shows absolute cost and checked date"
+    ],
+    "interview": {
+     "note": "Standing direction: build safe gaps, queue device/UI gated",
+     "status": "clear"
+    },
+    "outcome": "Honest choice, needs-you and motion the user can trust",
+    "research": [
+     "Honest choice Dec 17 harvest doc, four video studies"
+    ]
+   },
+   "next_action": "Gated UI/device slices per doc",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "swarm budget",
+    "gitread board",
+    "AnF hardware hub",
+    "lanes"
+   ],
+   "source": "Dec 17 video batch (mechanisms only, original code)",
+   "status": "queued"
   }
  ],
  "note": "Seeded from real studies/reports/queues in ~/workspace. Evidence cites PRs/reports; anything not device-proven is marked UNVERIFIED. Statuses: learned/queued/built/proven/failed/rejected.",
