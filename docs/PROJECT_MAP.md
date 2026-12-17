@@ -12,8 +12,8 @@ Status key: **Present** (evidence in repo) · **Partial** (real, with a
 named limit) · **Gap-gated** (absent; build only through the Prompt
 Pyramid gate) · **N/A** (does not fit this app by design).
 
-Baseline audited: `main` after #91 (design gate #89, motion #90,
-security ledger #91), registry 165 capabilities, 663 tests
+Baseline audited: `main` after #93 (design gate #89, motion #90,
+security ledger #91, privacy defense #93), registry 170 capabilities, 700 tests
 (1 skipped) green locally with `requirements-e2ee.txt` installed,
 175 MCP tools listed, ~187 dispatch methods, 46 SQLite tables.
 
@@ -88,7 +88,7 @@ the reason several roadmap items are honestly N/A rather than missing.
 
 ## 6. Testing
 
-663 tests, 1 skipped, 50 test files, CI on ubuntu + windows.
+700 tests, 1 skipped, 52 test files, CI on ubuntu + windows.
 
 | Item | Status | Evidence / limit |
 |---|---|---|
@@ -114,7 +114,7 @@ Cross-checked against `HARDENING.md`, `SHIP_CHECK.md` (S01-S22),
 | CSRF | Partial | No cookies; bearer token from `localStorage`, so classic CSRF needs the token itself. But the server validates **no Host or Origin** — `security_ledger.csrf_check` exists and is not wired into `server.py`. DNS-rebinding defense-in-depth gap G2 |
 | Rate limiting | Partial | Dispatch 120/min per client (never keyed on unauthenticated token), register 10/min, webhook 60/min, memory-capped buckets. `GET` static/health and MCP `tools/list` are unlimited and `tools/list` is unauthenticated — G3 |
 | Secrets | Present | Hashed tokens, env-only secrets, `.env*` ignored, guard secret rules, export excludes token hashes |
-| Privacy | Present | Empty installs, no personal memory bundled, E2EE server-blind bodies (`E2EE.md` limits: metadata visible, no per-message forward secrecy), AI labelling |
+| Privacy | Present | Empty installs, no personal memory bundled, E2EE server-blind bodies (`E2EE.md` limits: metadata visible, no per-message forward secrecy), AI labelling, privacy-defense contracts (`PRIVACY_DEFENSE.md`, #93) |
 | Backups | Present | `hardening.py` online backup + SHA-256 manifest + verified restore to a new path only; encrypted container; checklist in `docs/LOCALHOST_OPERATIONS.md`. Off-machine copy UNVERIFIED |
 | Error monitoring | Gap-gated | No logging at all: `log_message` suppressed, generic 500s, scheduler tick swallows exceptions. Good for leakage, blind for diagnosis — G6, local-only fix, no cloud monitoring |
 
