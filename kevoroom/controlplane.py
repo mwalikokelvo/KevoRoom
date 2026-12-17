@@ -32,8 +32,11 @@ TIER_B = ("gemini", "mistral", "nvidia")
 # alone is bypassable by aliases and unknown providers.
 PRIVATE_OK = ("", "local", "ollama", "groq", "cerebras", "openrouter")
 _SECRET_RE = re.compile(
-    r"(?i)(api[_-]?key|token|secret|password|authorization)\s*[:=]\s*\S+"
-    r"|\b(?:sk|gsk|AIza)[A-Za-z0-9_\-]{8,}\b")
+    r"(?i)(api[_-]?key|token|secret|password|authorization)[\"']?\s*[:=]\s*"
+    r"[\"']?(?:bearer\s+)?[^\s\"',}]+"
+    r"|\bbearer\s+[^\s\"',}]+"
+    r"|\b(?:sk|gsk|AIza)[A-Za-z0-9_\-]{8,}\b"
+    r"|://[^/@\s]+:[^/@\s]+@")
 
 
 def _redact(text):
@@ -62,11 +65,8 @@ class ControlSession:
                  repeat_limit=3, repeat_window_s=30):
         caps = capabilities or {}
         self.capabilities = {
-            "capture": bool(caps.get("capture", True)),
-            "input": bool(caps.get("input", True)),
-            "hud": bool(caps.get("hud", True)),
-            "takeover": bool(caps.get("takeover", True)),
-            "hud_exclusion": bool(caps.get("hud_exclusion", True)),
+            k: caps.get(k, True) is True
+            for k in ("capture", "input", "hud", "takeover", "hud_exclusion")
         }
         self.deadband_px = max(1, int(deadband_px))
         self._now = now
@@ -79,6 +79,9 @@ class ControlSession:
         self._repeat_window_s = float(repeat_window_s)
         self._actions = []  # (fingerprint, at)
         self.annotations = []
+        self._pending = None
+        self._cum_dx = 0.0
+        self._cum_dy = 0.0
 
     # -- capability degradation -------------------------------------
     @property
@@ -86,7 +89,7 @@ class ControlSession:
         # No input, no takeover guarantee, or no local confirm surface
         # means read-only. Acting without an escape hatch is refused.
         c = self.capabilities
-        return c["input"] and c["takeover"] and c["hud"]
+        return all(c.values())
 
     def observe(self, geometry, monitor_id=None, hud_excluded=True):
         if self.state == "terminated":
@@ -95,11 +98,17 @@ class ControlSession:
             return {"ok": False, "reason": "reviewing-confirm-pending"}
         if not self.capabilities["capture"]:
             return {"ok": False, "reason": "capture-unavailable"}
-        if not hud_excluded or not self.capabilities["hud_exclusion"]:
+        if hud_excluded is not True or not self.capabilities["hud_exclusion"]:
             # Fail closed: never capture our own overlay into the frame
             # the model reasons over, never return stale coordinates.
             return {"ok": False, "reason": "hud-exclusion-unproven"}
-        self.geometry = tuple(geometry)
+        try:
+            geo = tuple(int(v) for v in geometry)
+        except (TypeError, ValueError):
+            return {"ok": False, "reason": "bad-geometry"}
+        if len(geo) != 4 or geo[2] <= 0 or geo[3] <= 0:
+            return {"ok": False, "reason": "bad-geometry"}
+        self.geometry = geo
         self.monitor_id = monitor_id
         self.revision += 1
         return {"ok": True, "revision": self.revision,
@@ -131,6 +140,8 @@ class ControlSession:
         if not self.mutating_allowed:
             return {"ok": False, "reason": "read-only-backend",
                     "capabilities": dict(self.capabilities)}
+        if self.geometry is None:
+            return {"ok": False, "reason": "no-observation-yet"}
         env = envelope or {}
         if (env.get("revision") != self.revision
                 or tuple(env.get("geometry") or ()) != tuple(self.geometry or ())
@@ -149,6 +160,7 @@ class ControlSession:
         repeats = sum(1 for f, _ in self._actions if f == fp)
         if repeats >= self._repeat_limit:
             self.state = "reviewing"
+            self._pending = dict(action)
             self._release()
             return {"ok": False, "reason": "repeat-loop-guard",
                     "state": self.state, "fingerprint": fp}
@@ -156,44 +168,59 @@ class ControlSession:
         label = str(action.get("label", "")) + " " + str(action.get("text", ""))
         if destructive or _DESTRUCTIVE_RE.search(label):
             self.state = "reviewing"
+            self._pending = dict(action)
             self._release()
             return {"ok": False, "reason": "confirm-required",
                     "state": self.state,
                     "confirm_via": "local-owner-only"}
+        if kind in ("click", "drag", "scroll", "move"):
+            x, y = action.get("x"), action.get("y")
+            if x is not None and y is not None:
+                gx, gy, gw, gh = self.geometry
+                if not (gx <= x < gx + gw and gy <= y < gy + gh):
+                    return {"ok": False, "reason": "out-of-bounds"}
         if action.get("hold"):
             self.held.append(str(action["hold"]))
         self.revision += 1
         return {"ok": True, "state": self.state, "revision": self.revision}
 
-    def confirm(self, actor="owner", via="local"):
+    def confirm(self, actor=None, via=None):
         # Confirm is unreachable via MCP/model/synthetic input.
         if via != "local" or actor != "owner":
             return {"ok": False, "reason": "confirm-local-owner-only"}
         if self.state != "reviewing":
             return {"ok": False, "reason": "nothing-reviewing"}
+        pending, self._pending = self._pending, None
         self.state = "active"
         self._actions.clear()
         self.revision += 1
-        return {"ok": True, "state": self.state, "revision": self.revision}
+        return {"ok": True, "state": self.state, "revision": self.revision,
+                "released_action": pending}
 
     def physical_input(self, dx=0, dy=0, key=False):
         """Owner touching mouse/keyboard pauses automation at once."""
         if self.state in ("terminated", "paused"):
             return {"ok": True, "state": self.state, "paused": self.state == "paused"}
-        if key or math.hypot(dx, dy) > self.deadband_px:
+        if not (math.isfinite(dx) and math.isfinite(dy)):
+            key = True
+            dx = dy = 0
+        self._cum_dx += dx
+        self._cum_dy += dy
+        if key or math.hypot(self._cum_dx, self._cum_dy) > self.deadband_px:
             if self.state == "reviewing":
                 # Takeover must never dissolve a pending confirm.
                 released = self._release()
                 return {"ok": True, "state": self.state, "paused": False,
                         "released": released, "confirm_still_pending": True}
             self.state = "paused"
+            self._cum_dx = self._cum_dy = 0.0
             released = self._release()
             self.revision += 1
             return {"ok": True, "state": self.state, "paused": True,
                     "released": released}
         return {"ok": True, "state": self.state, "paused": False}
 
-    def resume(self, actor="owner"):
+    def resume(self, actor=None):
         if actor != "owner":
             return {"ok": False, "reason": "resume-owner-only"}
         if self.state == "terminated":
@@ -208,6 +235,9 @@ class ControlSession:
         released = self._release()
         self.state = "terminated"
         self.annotations = []
+        self._pending = None
+        self._cum_dx = 0.0
+        self._cum_dy = 0.0
         self.revision += 1
         return {"ok": True, "state": self.state, "released": released,
                 "revision": self.revision}
@@ -226,6 +256,8 @@ class ControlSession:
                 return {"ok": False, "reason": f"bad-shape:{shape}"}
             label = _redact(a.get("label", ""))[:80]
             clean.append({"shape": shape, "label": label,
+                          "x": a.get("x"), "y": a.get("y"),
+                          "w": a.get("w"), "h": a.get("h"),
                           "click_through": True,
                           "expires_at": self._now() + max(1, min(120, ttl_s))})
         self.annotations = clean  # empty list clears the canvas
@@ -300,9 +332,9 @@ def doctor_report(checks):
         if not item["ok"]:
             item["fix"] = _redact(c.get("fix", "see docs"))[:200]
         if c.get("network_probe"):
-            item["network_probe"] = str(c["network_probe"])[:120]
+            item["network_probe"] = _redact(c["network_probe"])[:120]
         out.append(item)
-    return {"ok": all(i["ok"] for i in out), "checks": out,
+    return {"ok": bool(out) and all(i["ok"] for i in out), "checks": out,
             "keys_required": False}
 
 
@@ -310,8 +342,8 @@ def bench_report(samples_ms, hardware="unspecified", condition="unspecified"):
     """Honest bench shape: n, condition and hardware always named,
     percentiles instead of a single best number."""
     vals = [float(v) for v in samples_ms if float(v) >= 0]
-    return {"n": len(vals), "hardware": str(hardware)[:120],
-            "condition": str(condition)[:120],
+    return {"n": len(vals), "hardware": _redact(hardware)[:120],
+            "condition": _redact(condition)[:120],
             "p50_ms": _pct(vals, 0.50), "p95_ms": _pct(vals, 0.95),
             "min_ms": min(vals) if vals else None,
             "claim_scope": "this machine, this condition only"}
@@ -320,7 +352,8 @@ def bench_report(samples_ms, hardware="unspecified", condition="unspecified"):
 MCP_TOOLS = ("observe", "act", "annotate", "status", "resume", "stop")
 
 
-def mcp_dispatch(session, tool, args=None, actor="mcp"):
+def mcp_dispatch(session, tool, args=None, actor=None):
+    actor = "mcp"  # caller-supplied actor never trusted
     """MCP surface: observe/act/annotate/status/resume/stop.
 
     Confirm is deliberately absent -- a model or MCP client can
@@ -333,7 +366,7 @@ def mcp_dispatch(session, tool, args=None, actor="mcp"):
     if tool == "observe":
         return session.observe(args.get("geometry") or (0, 0, 0, 0),
                                monitor_id=args.get("monitor_id"),
-                               hud_excluded=bool(args.get("hud_excluded", True)))
+                               hud_excluded=args.get("hud_excluded") is True)
     if tool == "act":
         return session.act(args.get("action") or {},
                            envelope=args.get("envelope"),
