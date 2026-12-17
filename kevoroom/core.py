@@ -111,6 +111,10 @@ class Room:
         except Exception:
             pass  # legacy duplicate nonces: app-level check still applies
         self.db.commit()
+        # Token lifecycle (tokens.py): backfill legacy single tokens so
+        # live installs keep working and gain rotate/revoke/expiry.
+        from .tokens import ensure as _ensure_tokens
+        _ensure_tokens(self)
 
     # -- helpers ---------------------------------------------------------
     def _audit(self, agent_id, action, detail=""):
@@ -198,20 +202,40 @@ class Room:
             if self.db.execute("SELECT 1 FROM agents WHERE email_norm=?",
                                (email_norm,)).fetchone():
                 raise ValueError("email already registered (aliases count as one)")
-        tok = secrets.token_urlsafe(32); aid = _id()
+        aid = _id()
         self.db.execute("INSERT INTO agents(id,name,role,capabilities,token_hash,"
                         "paused,revoked,last_heartbeat,created,kind,email_norm) "
                         "VALUES(?,?,?,?,?,0,0,0,?,?,?)",
-                        (aid, name, role, json.dumps(capabilities), _hash(tok),
+                        (aid, name, role, json.dumps(capabilities), "",
                          _now(), kind, email_norm))
-        self.db.commit(); self._audit(aid, "register", name)
-        return {"agent_id": aid, "name": name, "role": role, "kind": kind, "token": tok}
+        self.db.commit()
+        from .tokens import register_token
+        tok, token_id = register_token(self, aid)
+        self._audit(aid, "register", name)
+        return {"agent_id": aid, "name": name, "role": role, "kind": kind,
+                "token": tok, "token_id": token_id}
     def auth(self, token):
-        if not isinstance(token, str) or not token or len(token) > 256:
-            raise PermissionError("bad or revoked token")
-        r = self.db.execute("SELECT * FROM agents WHERE token_hash=?", (_hash(token or ""),)).fetchone()
-        if not r or r["revoked"]: raise PermissionError("bad or revoked token")
-        return dict(r)
+        from .tokens import auth_token
+        return auth_token(self, token)
+    # -- token lifecycle (see tokens.py; owner only, redacted audit) ----
+    def token_issue(self, actor, agent_id, kind="partner", label="",
+                    expires_days=None):
+        from .tokens import issue_token
+        return issue_token(self, actor, agent_id, kind, label, expires_days)
+    def token_rotate(self, actor, agent_id, token_id=None, grace_seconds=0,
+                     kind=None, label=None, expires_days=None):
+        from .tokens import rotate_token
+        return rotate_token(self, actor, agent_id, token_id, grace_seconds,
+                            kind, label, expires_days)
+    def token_revoke(self, actor, token_id):
+        from .tokens import revoke_token
+        return revoke_token(self, actor, token_id)
+    def token_revoke_all(self, actor, agent_id):
+        from .tokens import revoke_all_tokens
+        return revoke_all_tokens(self, actor, agent_id)
+    def token_list(self, actor, agent_id=None):
+        from .tokens import list_tokens
+        return list_tokens(self, actor, agent_id)
     def heartbeat(self, agent):
         self.db.execute("UPDATE agents SET last_heartbeat=? WHERE id=?", (_now(), agent["id"]))
         self.db.commit(); return {"ok": True, "at": _now()}
@@ -248,7 +272,8 @@ class Room:
         if actor["role"] != "owner": raise PermissionError("owner only")
         if agent_id == actor["id"]: raise PermissionError("owner cannot revoke themselves")
         self._agent(agent_id)
-        self.db.execute("UPDATE agents SET revoked=1 WHERE id=?", (agent_id,))
+        self.db.execute("UPDATE agents SET revoked=1, token_hash='' WHERE id=?", (agent_id,))
+        self.db.execute("UPDATE agent_tokens SET revoked=1 WHERE agent_id=?", (agent_id,))
         self.db.execute("UPDATE devices SET revoked=1 WHERE agent_id=?", (agent_id,))
         self.db.execute("UPDATE rooms SET key_pending=1 WHERE e2ee=1 AND id IN "
                         "(SELECT room_id FROM members WHERE agent_id=?)", (agent_id,))

@@ -99,6 +99,102 @@ host running this for days is UNVERIFIED until deployment + soak.
   `Permissions-Policy`, existing CSP/nosniff/no-store kept.
 - Serve only on localhost or behind HTTPS; never plain HTTP on a network.
 
+## Token rotation / revoke (Dec 17, 2026)
+
+Several tokens per agent (`kevoroom/tokens.py`, table `agent_tokens`),
+each named by a non-secret id (`kr1.<token-id>.<secret>`), stored only
+as a SHA-256 hash, compared with `hmac.compare_digest`, with kind
+(partner/session/webhook/runner), label, expiry, last-used and a
+redacted audit trail (ids only — never a secret or hash in lists, logs
+or exports). Legacy single tokens are backfilled on open with no
+expiry, so live installs keep working until the owner rotates them;
+killing a token also clears the legacy column, so a downgrade cannot
+resurrect it.
+
+Safe defaults: **rotation grace is 0** — the old token dies at once.
+An overlap window happens only when the owner asks
+(`grace_seconds`, 24-hour cap, never extends a token already on its
+way out, and an explicit revoke beats grace). New tokens expire in
+180 days; `expires_days=0` is the explicit never-expires choice, 730
+is the cap. Owner-only API (`token_issue`, `token_rotate`,
+`token_revoke`, `token_revoke_all`, `token_list`), re-checked against
+the database; the owner's last valid token cannot be revoked and
+owner revoke-all is refused (rotate instead). Auth failures are
+counted per client (over 20/minute answers 429, never keyed on
+the presented token; the 120/minute default cap bounds attempts,
+and a working token is never locked out by someone else's failures
+on the shared loopback address). There are no session cookies in this app — a "session" token
+is just a short-lived agent token.
+
+Exposed-key flow, one command on the machine that holds the database
+(direct DB access is already owner control, which is also why this
+works when the owner's own token is the leaked one):
+
+```sh
+python3 -m kevoroom.tokens --db kevoroom.db list
+python3 -m kevoroom.tokens --db kevoroom.db rotate --agent <partner-name>
+```
+
+That kills **every** valid token of that partner immediately and
+prints one replacement, shown once. Put the replacement only in the
+partner's own secret store / environment variable, never in a repo,
+chat or room message. `revoke-all` kills without reissuing;
+`--grace-seconds 3600` is the deliberate overlap variant.
+
+The GitHub webhook HMAC secret stays environment-only.
+`python3 -m kevoroom.tokens webhook-secret` mints a fresh one; set it
+in the host store and in GitHub, restart, and the old secret is dead.
+Deliberate overlap only: also set
+`KEVOROOM_GITHUB_WEBHOOK_SECRET_PREVIOUS` and
+`KEVOROOM_GITHUB_WEBHOOK_SECRET_PREVIOUS_UNTIL` (epoch, at most 24h
+out — a past deadline is dead, and a far-future one is honoured
+only in its final 24 hours, so acceptance is never over 24h). A key that belongs
+to an outside service (a bot platform's own webhook key) must also be
+rotated at that service; this repo cannot revoke what it never held.
+
+## Host / Origin validation (Dec 17, 2026)
+
+Loopback bind is not a browser boundary: any page can aim requests at
+127.0.0.1, and a DNS-rebinding hostname resolves to loopback while
+keeping the attacker's origin. Every request now passes
+`hardening.WebPolicy` first:
+
+- **Host allowlist.** `localhost`, `127.0.0.1`, `[::1]` by default,
+  plus `KEVOROOM_ALLOWED_HOSTS` (comma list, `host` or `host:port`).
+  Rebinding hostnames, lookalikes, numeric encodings (`2130706433`,
+  `0x7f000001`, `0177.0.0.1`), userinfo, underscores, duplicate or
+  missing Host all fail closed (403). **A tunnel/proxy hostname must
+  be configured here or its requests are refused** — including the
+  GitHub webhook's.
+- **Origin/Referer on state-changing requests.** An `Origin`, when
+  present, must match the allowlisted Host (same hostname and port;
+  another local app on a different port is cross-origin) or be an
+  exact `KEVOROOM_ALLOWED_ORIGINS` entry. `null` and cross-site
+  Referer are refused. The signed GitHub webhook is Origin-exempt
+  (HMAC, no browser) but not Host-exempt.
+- **No-Origin partner API.** A non-browser partner sends no Origin
+  and authenticates with `Authorization: Bearer` — that stays
+  allowed, and is now required: a state-changing request with neither
+  Origin nor Bearer header is refused (body-token-only and
+  unauthenticated MCP `tools/list` included), except the very first
+  `register_agent` bootstrap, which closes once an owner exists.
+  Browsers cannot suppress Origin on a cross-origin POST or attach
+  Authorization without a preflight this server refuses, and there
+  are no cookies to ride.
+- **CORS.** No wildcard ever, no credentials mode. An exactly
+  configured origin is echoed (with `Vary: Origin`) and gets a bounded
+  preflight; everything else gets no CORS headers.
+- **Forwarded headers** are ignored unless
+  `KEVOROOM_TRUST_FORWARDED=1` (only behind a proxy the owner runs);
+  even then `X-Forwarded-Host` must be allowlisted and chains are
+  refused. `X-Forwarded-For` is never trusted for rate limits.
+- No WebSocket surface exists; `Upgrade` requests are refused rather
+  than letting one appear unaudited. Bad allowlist config (wildcards,
+  malformed entries) fails at startup.
+
+UNVERIFIED: live partners, the laptop deployment, a real tunnel
+hostname and a real GitHub delivery under the new policy.
+
 ## Seven-day soak plan (NOT done — checklist only)
 
 Do not claim the soak is done until every box is checked with dates.

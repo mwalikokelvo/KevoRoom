@@ -3,7 +3,7 @@ import json, os, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from .core import Room
-from .hardening import RateLimiter, verify_github_signature
+from .hardening import RateLimiter, WebPolicy, verify_github_signature
 
 STATIC = Path(__file__).parent / "static"
 STATIC_FILES = {
@@ -80,7 +80,9 @@ TOOLS = ["whoami", "inbox", "post", "claim_task", "heartbeat_claim", "release_cl
          "desk_recovery_checkpoint", "desk_recovery_resume",
          "desk_update_approve_restart",
          "attach_prompt_gate", "validate_prompt_gate", "compile_prompt",
-         "teachback_start", "teachback_check"]
+         "teachback_start", "teachback_check",
+         "token_issue", "token_rotate", "token_revoke",
+         "token_revoke_all", "token_list"]
 
 E2EE_READ_METHODS = {"messages", "inbox", "list_devices", "room_key_wraps",
                      "e2ee_status", "export", "presence"}
@@ -95,10 +97,18 @@ def dispatch(room, token, method, args, limiter=None, client_key="local"):
         limiter.check(str(client_key), category)
     # Dispatch-level locking for E2EE read paths (and bootstrap registration)
     # so a concurrent revoke/rotation/pause cannot interleave with a read.
-    if method in E2EE_READ_METHODS or method == "register_agent":
-        with room.lock:
-            return _dispatch(room, token, method, args)
-    return _dispatch(room, token, method, args)
+    try:
+        if method in E2EE_READ_METHODS or method == "register_agent":
+            with room.lock:
+                return _dispatch(room, token, method, args)
+        return _dispatch(room, token, method, args)
+    except PermissionError as e:
+        if limiter is not None and str(e) == "bad or revoked token":
+            # Count failures per client (never per presented token):
+            # guessing and leaked-token probing hit 429 quickly, a
+            # partner with a working token never sees this bucket.
+            limiter.check(str(client_key), "auth_failure")
+        raise
 
 def _dispatch(room, token, method, args):
     args = args or {}
@@ -138,6 +148,16 @@ def _dispatch(room, token, method, args):
         "decide": lambda: room.decide(actor, args["decision_id"], args["outcome"]),
         "set_pause": lambda: room.set_pause(actor, args["scope"], args.get("target_id"), args.get("paused", True)),
         "revoke_agent": lambda: room.revoke_agent(actor, args["agent_id"]),
+        "token_issue": lambda: room.token_issue(
+            actor, args["agent_id"], args.get("kind", "partner"),
+            args.get("label", ""), args.get("expires_days")),
+        "token_rotate": lambda: room.token_rotate(
+            actor, args["agent_id"], args.get("token_id"),
+            args.get("grace_seconds", 0), args.get("kind"),
+            args.get("label"), args.get("expires_days")),
+        "token_revoke": lambda: room.token_revoke(actor, args["token_id"]),
+        "token_revoke_all": lambda: room.token_revoke_all(actor, args["agent_id"]),
+        "token_list": lambda: room.token_list(actor, args.get("agent_id")),
         "export": lambda: room.export(actor),
         "audit": lambda: room.audit_log(actor),
         "allowance": lambda: room.allowance(actor),
@@ -440,9 +460,25 @@ def handle_github_webhook(room, raw_body, headers, environ=None):
     if not secret or not room_id or not agent_id:
         raise PermissionError("github webhook not configured")
     get = headers.get if hasattr(headers, "get") else lambda k, d=None: d
-    if not verify_github_signature(secret, raw_body,
-                                   get("X-Hub-Signature-256", "")):
-        raise PermissionError("bad webhook signature")
+    signature = get("X-Hub-Signature-256", "")
+    if not verify_github_signature(secret, raw_body, signature):
+        # Rotation overlap, only when the owner explicitly configures
+        # it: the previous secret is honoured until an epoch deadline
+        # at most 24h out. No deadline, a past one, or a far-future
+        # one (a forgotten "temporary" secret) all fail closed. The
+        # default exposed-key flow sets no previous secret at all, so
+        # the old secret dies at restart.
+        import time as _time
+        previous = env.get("KEVOROOM_GITHUB_WEBHOOK_SECRET_PREVIOUS", "")
+        try:
+            until = int(env.get(
+                "KEVOROOM_GITHUB_WEBHOOK_SECRET_PREVIOUS_UNTIL", "0"))
+        except ValueError:
+            until = 0
+        now = int(_time.time())
+        if not (previous and now < until <= now + 24 * 3600
+                and verify_github_signature(previous, raw_body, signature)):
+            raise PermissionError("bad webhook signature")
     event_type = get("X-GitHub-Event", "")
     delivery_id = get("X-GitHub-Delivery", "")
     if not event_type or not delivery_id:
@@ -512,13 +548,20 @@ def _optimizer_overnight(room, owner, environ=None):
     with room.lock:
         return optimizer_tick(room, owner, sources, safe_keys=safe)
 
-def make_handler(room, limiter=None):
+def make_handler(room, limiter=None, policy=None):
     limiter = limiter or RateLimiter()
+    policy = policy or WebPolicy()  # bad allowlist config fails at startup
     class H(BaseHTTPRequestHandler):
+        _cors_origin = None
         def log_message(self, *a): pass
         def _headers(self, code, ctype, length):
             self.send_response(code); self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(length))
+            if self._cors_origin:
+                # Exact configured origin only; never "*", never
+                # credentials (auth is a Bearer header, not cookies).
+                self.send_header("Access-Control-Allow-Origin", self._cors_origin)
+                self.send_header("Vary", "Origin")
             self.send_header("Content-Security-Policy", CSP)
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Referrer-Policy", "no-referrer")
@@ -529,16 +572,48 @@ def make_handler(room, limiter=None):
         def _send(self, code, obj):
             b = json.dumps(obj).encode()
             self._headers(code, "application/json", len(b)); self.wfile.write(b)
+        def _check(self, method, path):
+            bearer = self.headers.get("Authorization", "").startswith("Bearer ") \
+                and bool(self.headers.get("Authorization", "")[7:].strip())
+            bootstrap = path == "/api/register_agent" and not room.db.execute(
+                "SELECT 1 FROM agents WHERE role='owner'").fetchone()
+            self._cors_origin = policy.check(
+                method, path, self.headers, has_bearer=bearer,
+                bootstrap_open=bootstrap)
+        def do_OPTIONS(self):
+            try:
+                self._check("OPTIONS", self.path.split("?", 1)[0])
+                if not self._cors_origin:
+                    raise PermissionError("origin not allowed")
+                self.send_response(204)
+                self.send_header("Access-Control-Allow-Origin", self._cors_origin)
+                self.send_header("Access-Control-Allow-Methods", "GET, POST")
+                self.send_header("Access-Control-Allow-Headers",
+                                 "Authorization, Content-Type")
+                self.send_header("Access-Control-Max-Age", "600")
+                self.send_header("Vary", "Origin")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+            except PermissionError as e:
+                self._send(403, {"error": str(e)})
         def do_GET(self):
             path = self.path.split("?", 1)[0]
+            try:
+                self._check("GET", path)
+            except PermissionError as e:
+                self._send(403, {"error": str(e)}); return
             if path == "/health": self._send(200, {"ok": True, "service": "kevo-room"})
             elif path in STATIC_FILES:
                 name, ctype = STATIC_FILES[path]
                 b = (STATIC / name).read_bytes()
                 self._headers(200, ctype, len(b)); self.wfile.write(b)
             else: self._send(404, {"error": "not found"})
+        def _reject_method(self):
+            self._send(405, {"error": "method not allowed"})
+        do_PUT = do_PATCH = do_DELETE = _reject_method
         def do_POST(self):
             try:
+                self._check("POST", self.path.split("?", 1)[0])
                 if self.headers.get("Transfer-Encoding"):
                     raise ValueError("chunked requests not supported")
                 try:
@@ -560,6 +635,7 @@ def make_handler(room, limiter=None):
                     m, p = body.get("method"), body.get("params") or {}
                     if not isinstance(p, dict): raise ValueError("params must be an object")
                     if m == "tools/list":
+                        room.auth(token)  # a Bearer shape is not auth
                         result = {"tools": [{"name": t} for t in TOOLS]}
                     elif m == "tools/call":
                         result = dispatch(room, token, p["name"], p.get("arguments"),
