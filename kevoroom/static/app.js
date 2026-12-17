@@ -412,7 +412,13 @@ $("forget").addEventListener("click", () => {
   localStorage.removeItem(tokenKey); $("token").value = ""; clearDashboard();
   setStatus("Owner token forgotten on this device.");
 });
-$("refresh").addEventListener("click", load);
+$("refresh").addEventListener("click", async () => {
+  /* Busy only, no success claim: load() reports its own outcome in
+     the status line, and motion never launders it (MOTION_UI.md). */
+  const done = window.AnFMotion ? window.AnFMotion.markBusy($("refresh")) : null;
+  if (window.AnFMotion && !done) return; /* duplicate submit blocked */
+  try { await load(); } finally { if (done) done(); }
+});
 $("stop").addEventListener("click", async () => {
   const next = !paused;
   if (!confirm(next ? "Pause all agents now?" : "Resume all agents?")) return;

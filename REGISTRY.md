@@ -25,7 +25,7 @@ anything previously found when a good use appears elsewhere.
 - `add_rule` / `list_rules` — corrections-as-rules: the user's correction
   saved once, applied everywhere.
 
-Seed: `seed/registry.json` in this repo (159 capabilities, 13 rules,
+Seed: `seed/registry.json` in this repo (162 capabilities, 13 rules,
 Dec 17 2026; human index in `~/workspace/capability-registry/`).
 Every `queued`/`built` entry carries a real Prompt Pyramid gate spec
 (outcome/check/research/interview/examples, reconstructed Dec 13 from
@@ -88,3 +88,9 @@ queued wiring/token/per-app slices). 34 public UI/UX items, 0 missed
 of those obtained; independent review caught an omission bypass and a
 vacuous own-CSS pass — our CSS fails the gate honestly today. See
 DESIGN_GATE.md. Visual/device UNVERIFIED.
+
+Motion harvest Dec 17, 2026: registry 159 -> 162 (built shared core,
+queued per-app slices, rejected demo theatre). Nine silent videos,
+141 lessons: 136 encoded in core/gate/proof standard, 5 queued, 31
+rejected routes, 0 knowingly missed. See MOTION_UI.md. The demos'
+own measured failures fail our gate in tests; device feel UNVERIFIED.
