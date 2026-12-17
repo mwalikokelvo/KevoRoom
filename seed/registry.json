@@ -4632,6 +4632,71 @@
    ],
    "source": "Dec 17 2026 ten-video batch, BATCH_DEC17_TEN.md (mechanisms paraphrased, original code, audio UNVERIFIED)",
    "status": "rejected"
+  },
+  {
+   "allocation": [
+    "shared",
+    "KevoRoom",
+    "AnF"
+   ],
+   "capability": "Honest video provider catalogue + BYO quota ledger: credits-not-videos math, rights/private/stale gates, manual prompt pack, no evasion",
+   "date": "2026-12-17",
+   "evidence": "VIDEO_PROVIDERS.md: 0 of 8 claims true as stated; tests green; signed-in quotas UNVERIFIED, no account created",
+   "gate": {
+    "check": "tests green; commercial/private refusals in code; UI screenshot proof when wired",
+    "examples": [
+     "Vidu 40 credits rendered as four 5s clips, never 50 videos",
+     "Pavo unpublished quota never unlimited"
+    ],
+    "interview": {
+     "note": "Clear from record: local first, no spending, no quota evasion, own accounts only",
+     "status": "clear"
+    },
+    "outcome": "Reel studio plans clips on real quotas and rights, local first",
+    "research": [
+     "primary pricing/terms/privacy for all eight, Dec 17 2026",
+     "reel_studio core on main"
+    ]
+   },
+   "next_action": "Reel-studio UI picker + ledger wiring gated",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "spend envelope",
+    "reel studio export disclosure"
+   ],
+   "source": "Dec 17 2026 free-video carousel, primary sources only",
+   "status": "built"
+  },
+  {
+   "allocation": [
+    "shared"
+   ],
+   "capability": "Free-video rejected routes: quota evasion, multi-account, unofficial automation APIs, lookalike payments, unpublished-quota pipelines",
+   "date": "2026-12-17",
+   "evidence": "Terms ban evasion/scripted mass where obtained; Pavo lookalike identity UNVERIFIED; Vids unofficial APIs exist",
+   "gate": {
+    "check": "catalogue refusals tested",
+    "examples": [
+     "Vidu 40 credits rendered as four 5s clips, never 50 videos",
+     "Pavo unpublished quota never unlimited"
+    ],
+    "interview": {
+     "note": "Clear from record: local first, no spending, no quota evasion, own accounts only",
+     "status": "clear"
+    },
+    "outcome": "No pipeline built on banned or invented quotas",
+    "research": [
+     "primary pricing/terms/privacy for all eight, Dec 17 2026",
+     "reel_studio core on main"
+    ]
+   },
+   "next_action": "Revisit only with published quotas and clear terms",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "Vheer terms as rights benchmark"
+   ],
+   "source": "Dec 17 2026 free-video carousel",
+   "status": "rejected"
   }
  ],
  "note": "Seeded from real studies/reports/queues in ~/workspace. Evidence cites PRs/reports; anything not device-proven is marked UNVERIFIED. Statuses: learned/queued/built/proven/failed/rejected.",
