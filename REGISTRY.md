@@ -25,7 +25,7 @@ anything previously found when a good use appears elsewhere.
 - `add_rule` / `list_rules` — corrections-as-rules: the user's correction
   saved once, applied everywhere.
 
-Seed: `seed/registry.json` in this repo (168 capabilities, 13 rules,
+Seed: `seed/registry.json` in this repo (170 capabilities, 13 rules,
 Dec 17 2026; human index in `~/workspace/capability-registry/`).
 Every `queued`/`built` entry carries a real Prompt Pyramid gate spec
 (outcome/check/research/interview/examples, reconstructed Dec 13 from
@@ -101,7 +101,7 @@ gaps consolidated into 75 core contracts, 32 rejected; 0 missed
 knowingly within visual evidence, audio UNVERIFIED. See
 BATCH_DEC17_TEN.md. Device/UI UNVERIFIED.
 
-Privacy-defense batch Dec 17, 2026: registry 165 -> 168 (built
+Privacy-defense batch Dec 17, 2026: registry +3 (170 after #92 landed first) (built
 defensive core, queued per-app slices, rejected inference routes;
 the 162 in this file was stale by 3 before this round and is fixed
 above). Typing-video claim N=1, magnitude unproven, audio
