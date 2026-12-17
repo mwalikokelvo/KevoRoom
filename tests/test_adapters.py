@@ -68,7 +68,7 @@ class AdapterContractTest(unittest.TestCase):
         self.r.complete_task(codex, t["task_id"], evidence="tests green")
         self.r.request_decision(codex, "ops", "Release?", "Not yet")
         d = self.r.digest(grok)  # Bot 8 lane: digest capability
-        self.assertEqual(len(d["needs_kelvin"]), 1)
+        self.assertEqual(len(d["needs_user"]), 1)
         self.assertEqual(len(d["in_flight"]), 1)
         self.assertIn("Needs User: 1", d["summary"])
         with self.assertRaises(PermissionError):  # builder has no digest capability

@@ -123,14 +123,14 @@ def _urgency(room, conv, run, unread):
         d = room.db.execute("SELECT outcome FROM decisions WHERE id=?",
                             (conv["decision_id"],)).fetchone()
         if d and d[0] is None:
-            return 0, "needs-kelvin", "Approve or reject the decision"
+            return 0, "needs-user", "Approve or reject the decision"
     task = None
     if conv.get("task_id"):
         r = room.db.execute("SELECT status FROM tasks WHERE id=?",
                             (conv["task_id"],)).fetchone()
         task = r[0] if r else None
-    if task == "Needs Kelvin":
-        return 0, "needs-kelvin", "Task is waiting on the user"
+    if task == "Needs User":
+        return 0, "needs-user", "Task is waiting on the user"
     if task == "Blocked" or (run and run["status"] in ("blocked", "failed")):
         return 1, "blocked", "Unblock or reassign"
     if task == "In review":

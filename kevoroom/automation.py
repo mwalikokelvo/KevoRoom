@@ -2,14 +2,14 @@
 
 Owner-only. Triggers are evaluated by scanning room state (never by trusting
 a caller-supplied event), actions are allowlisted to queue_task /
-post_digest / notify_needs_kelvin, and automation can never approve, merge,
+post_digest / notify_needs_user, and automation can never approve, merge,
 release, or spend. Every run is audited; dry-run writes no task/message.
 """
 import hashlib, json, re
 from .core import _id, _now, _scan
 
 TRIGGERS = {"pr_merged", "blocker_stale", "decision_approved", "schedule"}
-ACTIONS = {"queue_task", "post_digest", "notify_needs_kelvin"}
+ACTIONS = {"queue_task", "post_digest", "notify_needs_user"}
 FORBIDDEN = ("approve", "merge", "release", "spend", "pay", "decide", "verify")
 PLACEHOLDERS = {"repo", "task", "decision", "recipe", "room"}
 # Failure drills: a failed event backs off, then dies named -- it
@@ -30,8 +30,37 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_automation_event
  ON automation_runs(recipe_id, event_key) WHERE dry_run=0 AND status='done';
 """
 
+def normalise_action(action):
+    """Old installs/clients used a personal-name form of the notify
+    action. It is the only notify_needs_* action, so map by shape;
+    the old string is never written in this repo again."""
+    if isinstance(action, str) and re.fullmatch(r"notify_needs_[a-z]+", action):
+        return "notify_needs_user"
+    return action
+
 def _ensure(room):
-    room.db.executescript(SCHEMA); room.db.commit()
+    room.db.executescript(SCHEMA)
+    room.db.execute(
+        "UPDATE automation_recipes SET action='notify_needs_user' "
+        "WHERE action LIKE 'notify_needs_%' "
+        "AND action <> 'notify_needs_user'")
+    # Version snapshots are JSON; rollback must not resurrect the
+    # old action name into a live recipe.
+    for recipe_id, version, snapshot in room.db.execute(
+            "SELECT recipe_id, version, snapshot FROM automation_versions "
+            "WHERE snapshot LIKE '%notify_needs_%'").fetchall():
+        try:
+            data = json.loads(snapshot)
+        except ValueError:
+            continue
+        if isinstance(data, dict) and data.get("action") not in (
+                None, "notify_needs_user"):
+            data["action"] = normalise_action(data["action"])
+            room.db.execute(
+                "UPDATE automation_versions SET snapshot=? "
+                "WHERE recipe_id=? AND version=?",
+                (json.dumps(data), recipe_id, version))
+    room.db.commit()
 
 def _owner(room, actor):
     agent = room._agent(actor["id"])
@@ -62,7 +91,8 @@ def validate_recipe(room, actor, recipe):
                       "action_config", "rate_limit_per_hour", "enabled"}:
         raise ValueError("recipe has unexpected fields")
     name = _text(recipe.get("name"), "name", 120)
-    trigger, action = recipe.get("trigger"), recipe.get("action")
+    trigger = recipe.get("trigger")
+    action = normalise_action(recipe.get("action"))
     if trigger not in TRIGGERS: raise ValueError(f"trigger must be one of {sorted(TRIGGERS)}")
     if action not in ACTIONS:
         raise ValueError("action not allowlisted; automation can never approve/merge/release/spend")
@@ -86,7 +116,7 @@ def validate_recipe(room, actor, recipe):
     if set(ac) - {"title", "repo"}: raise ValueError("action_config: title/repo only")
     default_title = {"queue_task": "Follow up: {task}",
                      "post_digest": "Digest from {recipe}",
-                     "notify_needs_kelvin": "Needs User: {recipe}"}[action]
+                     "notify_needs_user": "Needs User: {recipe}"}[action]
     repo = str(ac.get("repo") or "").strip()
     ac = {"title": _text(ac.get("title") or default_title, "title")}
     if repo:
@@ -274,16 +304,16 @@ def _act(room, actor, r, ctx):
     if r["action"] == "post_digest":
         body = f"{title}\n{room.digest(actor)['summary']}"
         return room.post_message(actor, rm["id"], body, "digest")
-    # notify_needs_kelvin: a Needs User task the user sees on the PWA home.
+    # notify_needs_user: a Needs User task the user sees on the PWA home.
     room._require_active(actor, rm); room._require_member(actor, rm, write=True)
     tid = _id()
     room.db.execute(
         "INSERT INTO tasks(id,room_id,title,repo,status,owner_id,"
         "lease_expires,evidence,verifier_id,created,updated,prompt_gate) "
         "VALUES(?,?,?,?,?,NULL,0,NULL,NULL,?,?,'')",
-        (tid, rm["id"], title, ac.get("repo", ""), "Needs Kelvin",
+        (tid, rm["id"], title, ac.get("repo", ""), "Needs User",
          _now(), _now()))
-    room.db.commit(); return {"task_id": tid, "status": "Needs Kelvin"}
+    room.db.commit(); return {"task_id": tid, "status": "Needs User"}
 
 def _run_recipe(room, actor, r, dry_run=False, now=None):
     # ``now`` drives retry math and run stamps only (fake-clock tests);

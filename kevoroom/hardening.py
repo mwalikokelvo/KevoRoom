@@ -7,6 +7,8 @@ import hashlib, hmac, ipaddress, json, os, re, sqlite3, threading, time
 from pathlib import Path
 from urllib.parse import urlparse
 
+from .imports import loads_bounded
+
 MANIFEST_SUFFIX = ".manifest.json"
 
 def _sha256(path):
@@ -16,15 +18,36 @@ def _sha256(path):
             h.update(chunk)
     return h.hexdigest()
 
+def _ro_uri(path):
+    # as_uri() percent-encodes ?, # and friends; an f-string URI let a
+    # crafted filename change the query (mode=ro could be lost).
+    return Path(path).resolve().as_uri() + "?mode=ro"
+
 def _integrity(path):
-    db = sqlite3.connect(f"file:{Path(path).resolve()}?mode=ro", uri=True)
+    db = sqlite3.connect(_ro_uri(path), uri=True)
     try:
         result = db.execute("PRAGMA integrity_check").fetchone()[0]
+        # A checksum is not authenticity: anyone can craft a DB plus a
+        # matching manifest. The app schema has no triggers, views or
+        # virtual tables, so a backup carrying them is not ours --
+        # refuse it here, before verify/restore can hand it to the app
+        # where a trigger would run on the next write.
+        bad = [r[0] for r in db.execute(
+            "SELECT type || ' ' || name FROM sqlite_master "
+            "WHERE type IN ('trigger', 'view') "
+            "OR (type='table' AND sql LIKE 'CREATE VIRTUAL TABLE%')")]
+        if bad:
+            raise ValueError(
+                "backup carries triggers/views/virtual tables the app "
+                f"never creates; refusing: {', '.join(sorted(bad)[:5])}")
         tables = [r[0] for r in db.execute(
             "SELECT name FROM sqlite_master WHERE type='table' "
             "AND name NOT LIKE 'sqlite_%' ORDER BY name")]
-        counts = {t: db.execute(f'SELECT COUNT(*) FROM "{t}"').fetchone()[0]
-                  for t in tables}
+        counts = {}
+        for name in tables:
+            quoted = '"' + str(name).replace('"', '""') + '"'
+            counts[name] = db.execute(
+                f"SELECT COUNT(*) FROM {quoted}").fetchone()[0]
         return result, counts
     finally:
         db.close()
@@ -37,7 +60,7 @@ def backup_database(source, destination):
     if destination.exists() or destination.is_symlink() or Path(str(destination) + MANIFEST_SUFFIX).exists() or Path(str(destination) + MANIFEST_SUFFIX).is_symlink():
         raise ValueError("backup destination already exists; refusing overwrite")
     destination.parent.mkdir(parents=True, exist_ok=True)
-    src = sqlite3.connect(f"file:{source.resolve()}?mode=ro", uri=True)
+    src = sqlite3.connect(_ro_uri(source), uri=True)
     dst = sqlite3.connect(destination)
     try:
         src.backup(dst)
@@ -68,7 +91,11 @@ def verify_backup(backup):
     manifest_path = Path(str(backup) + MANIFEST_SUFFIX)
     if not backup.is_file() or not manifest_path.is_file():
         raise ValueError("backup or manifest missing")
-    manifest = json.loads(manifest_path.read_text())
+    with manifest_path.open("rb") as fh:
+        raw = fh.read(1_000_001)
+    manifest = loads_bounded(raw)
+    if not isinstance(manifest, dict):
+        raise ValueError("backup manifest must be an object")
     if manifest.get("format") != 1:
         raise ValueError("unsupported backup manifest format")
     if not hmac.compare_digest(str(manifest.get("sha256", "")), _sha256(backup)):
@@ -87,7 +114,7 @@ def restore_database(backup, destination):
         raise ValueError("restore destination exists; refusing overwrite")
     manifest = verify_backup(backup)
     destination.parent.mkdir(parents=True, exist_ok=True)
-    src = sqlite3.connect(f"file:{backup.resolve()}?mode=ro", uri=True)
+    src = sqlite3.connect(_ro_uri(backup), uri=True)
     dst = sqlite3.connect(destination)
     try:
         src.backup(dst)
@@ -116,6 +143,11 @@ class RateLimiter:
     def __init__(self, limits=None, clock=time.monotonic):
         self.limits = limits or {"default": (120, 60), "register_agent": (10, 60),
                                  "github_event": (60, 60), "webhook": (60, 60),
+                                 # Pre-parse bucket: above the 120 default
+                                 # so a working partner never meets it,
+                                 # low enough that unauthenticated bodies
+                                 # are throttled before the JSON parser.
+                                 "body": (180, 60),
                                  "auth_failure": (20, 60)}
         self.clock = clock
         self.lock = threading.Lock()

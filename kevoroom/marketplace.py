@@ -177,15 +177,16 @@ def _validate_payload(kind, payload):
             values = payload.get(field)
             if field == "capabilities" and values is None:
                 continue
-            if not isinstance(values, list) or not values or \
+            if not isinstance(values, list) or not values or len(values) > 64 or \
                     not all(isinstance(v, str) and 0 < len(v) <= 64
                             for v in values):
-                raise ValueError(f"payload.{field} must be a non-empty list of strings")
+                raise ValueError(
+                    f"payload.{field} must be 1-64 short strings")
     elif kind == "automation_recipe":
-        from .automation import TRIGGERS, ACTIONS
+        from .automation import TRIGGERS, ACTIONS, normalise_action
         if payload.get("trigger") not in TRIGGERS:
             raise ValueError(f"payload.trigger must be one of {sorted(TRIGGERS)}")
-        if payload.get("action") not in ACTIONS:
+        if normalise_action(payload.get("action")) not in ACTIONS:
             raise ValueError("payload.action not allowlisted; automation can "
                              "never approve/merge/release/spend")
         if "title" in payload:

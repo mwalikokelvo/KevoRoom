@@ -30,7 +30,7 @@ class WorkObjectsTest(unittest.TestCase):
         conv = dispatch(self.room, self.bot["token"], "create_conversation", {
             "room": "ops", "title": "Build thread", "task_id": self.task,
             "decision_id": self.decision, "pr_ref": "mwalikokelvo/KevoRoom#13"})
-        self.assertEqual(conv["urgency_label"], "needs-kelvin")
+        self.assertEqual(conv["urgency_label"], "needs-user")
         self.assertEqual(conv["pr_ref"], "mwalikokelvo/KevoRoom#13")
         self.room.post_conversation(self.codex, conv["id"], "Working on it.")
         run = self.room.start_run(self.codex, conv["id"], "writing tests")
@@ -54,7 +54,7 @@ class WorkObjectsTest(unittest.TestCase):
                 self.owner, "ops", "bad", pr_ref="https://evil.example/x")
         d = self.room.dashboard(self.owner)
         self.assertEqual(d["interfaces"], list(INTERFACES))
-        self.assertEqual(d["counts"]["needs_kelvin_conversations"], 1)
+        self.assertEqual(d["counts"]["needs_user_conversations"], 1)
         act = [i for i in d["activity"] if i["id"] == self.task][0]
         self.assertEqual(act["conversation_id"], conv["id"])
         self.assertEqual(act["current_step"], "running CI")
