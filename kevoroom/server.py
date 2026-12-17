@@ -82,7 +82,10 @@ TOOLS = ["whoami", "inbox", "post", "claim_task", "heartbeat_claim", "release_cl
          "attach_prompt_gate", "validate_prompt_gate", "compile_prompt",
          "teachback_start", "teachback_check",
          "token_issue", "token_rotate", "token_revoke",
-         "token_revoke_all", "token_list"]
+         "token_revoke_all", "token_list",
+         "factory_start", "factory_submit", "factory_verdict",
+         "factory_escalate", "factory_decide", "factory_job",
+         "factory_board", "factory_export"]
 
 E2EE_READ_METHODS = {"messages", "inbox", "list_devices", "room_key_wraps",
                      "e2ee_status", "export", "presence"}
@@ -146,6 +149,14 @@ def _dispatch(room, token, method, args):
         "verify_task": lambda: room.verify_task(actor, args["task_id"], args.get("approve", True)),
         "request_decision": lambda: room.request_decision(actor, args["room"], args["question"], args.get("recommendation", ""), args.get("options"), args.get("approver_id")),
         "decide": lambda: room.decide(actor, args["decision_id"], args["outcome"]),
+        "factory_start": lambda: room.factory_start(actor, args["task_id"], args.get("surfaces"), args.get("assumptions"), args.get("acceptance_criteria"), args.get("risk", "normal")),
+        "factory_submit": lambda: room.factory_submit(actor, args["task_id"], args.get("head_sha"), args.get("checks")),
+        "factory_verdict": lambda: room.factory_verdict(actor, args["task_id"], args.get("lens"), args.get("verdict"), args.get("head_sha"), args.get("findings"), args.get("criteria_met"), args.get("criteria_unmet"), args.get("evidence", "")),
+        "factory_escalate": lambda: room.factory_escalate(actor, args["task_id"], args.get("questions")),
+        "factory_decide": lambda: room.factory_decide(actor, args["task_id"], args.get("action"), args.get("note", "")),
+        "factory_job": lambda: room.factory_job(actor, args["task_id"]),
+        "factory_board": lambda: room.factory_board(actor),
+        "factory_export": lambda: room.factory_export(actor, args["task_id"]),
         "set_pause": lambda: room.set_pause(actor, args["scope"], args.get("target_id"), args.get("paused", True)),
         "revoke_agent": lambda: room.revoke_agent(actor, args["agent_id"]),
         "token_issue": lambda: room.token_issue(
