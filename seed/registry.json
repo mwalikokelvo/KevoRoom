@@ -4470,6 +4470,89 @@
     "KevoRoom",
     "shared"
    ],
+   "capability": "Motion UI shared core: tokens, async button, rolling numbers, make-room lists, exits, reduced motion, springs, carry contract, gate proof",
+   "date": "2026-12-17",
+   "evidence": "MOTION_UI.md: 141 lessons, 136 encoded in core/gate/proof standard, 5 queued, 31 rejected routes, 0 knowingly missed; demos' measured failures (3.38:1 green, 35px control, 700ms stagger, stale count) fail our gate in tests; replica screenshots only, device feel UNVERIFIED",
+   "gate": {
+    "check": "Motion tests green in CI: refusals hold, token drift between Python and JS fails, post-state counts asserted, visual stays UNVERIFIED",
+    "examples": [
+     "A count correct in the same beat instead of a stale header",
+     "Outcome words with the result instead of a check held for theatre"
+    ],
+    "interview": {
+     "note": "Clear from record: user Dec 17 exhaustive-study rule and standing UI gate; device taste verdict still his, no stall on the shared core",
+     "status": "clear"
+    },
+    "outcome": "Motion that never lies: data commits first, counts correct in-beat, success only verified, reduced motion designed, one shared core for all apps",
+    "research": [
+     "Nine silent motion videos measured frame by frame Dec 17 2026, 141 lessons, principles only",
+     "MOTION_UI.md accounting; #88 motion vocabulary and #89 design gate read first"
+    ]
+   },
+   "next_action": "Per-app slices in the queued entry; user real-device taste verdict",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "AnF repair and reminders",
+    "AnFBooks cover and import",
+    "AnFSpanish review and progress"
+   ],
+   "source": "Dec 17 2026 nine-video motion study, MOTION_UI.md (mechanisms only, original code)",
+   "status": "built"
+  },
+  {
+   "allocation": [
+    "AnF",
+    "AnFBooks",
+    "AnFSpanish",
+    "KevoRoom"
+   ],
+   "capability": "Motion per-app slices: AnF low-power and repair, AnFBooks cover carry pilot, AnFSpanish progress and review, KevoRoom queue pill and confirms, native and haptics",
+   "date": "2026-12-17",
+   "evidence": "MOTION_UI.md queued slices and 5 queued lessons (caption-sync content, list hierarchy, task card ask plus outcome, haptics, device taste); carry is contract only; frame timing on 8 GB laptop and phone UNVERIFIED",
+   "gate": {
+    "check": "Per slice: gate motion proof green, A/B same fixture twice, reduced setting on, post-state counts, desktop and mobile proof, user device verdict before done",
+    "examples": [
+     "Book cover carried into detail with placeholder when no art, exact scroll back",
+     "Remote queue rows waiting behind a pill instead of sliding under the eye"
+    ],
+    "interview": {
+     "note": "Clear from record: user Dec 17 exhaustive-study rule and standing UI gate; device taste verdict still his, no stall on the shared core",
+     "status": "clear"
+    },
+    "outcome": "Each app ships only its motion slice, proven on real hardware, reading and answer loops and the alarm path left still or plain",
+    "research": [
+     "Nine silent motion videos measured frame by frame Dec 17 2026, 141 lessons, principles only",
+     "MOTION_UI.md accounting; #88 motion vocabulary and #89 design gate read first"
+    ]
+   },
+   "next_action": "KevoRoom queue pill and confirms or AnFBooks carry pilot first, after voice verdict; no release on motion alone",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "design gate wiring",
+    "visual-grounding UI proof",
+    "first-run readiness steps"
+   ],
+   "source": "Dec 17 2026 nine-video motion study, MOTION_UI.md",
+   "status": "queued"
+  },
+  {
+   "allocation": [
+    "shared"
+   ],
+   "capability": "Demo motion theatre: timer checkmarks, blur lists, swipe-only actions, casino numbers, 3D tilt, motion libraries",
+   "date": "2026-12-17",
+   "evidence": "31 routes named with reasons in motion_ui.REJECTED; measured demo failures include a morph 1.1s later than a text swap, 34-36px sole control, 3.38:1 success green, 700ms stagger and a stale count",
+   "next_action": "none; gate refuses these shapes, revisit only with device evidence and a safer route",
+   "owner": "kevo",
+   "reuse_candidates": [],
+   "source": "Dec 17 2026 nine-video motion study, MOTION_UI.md",
+   "status": "rejected"
+  },
+  {
+   "allocation": [
+    "KevoRoom",
+    "shared"
+   ],
    "capability": "Ten-video batch core: involvement router, glossary, evidence and release proof, security ledger, job lifecycle, dictation trio, coding lane",
    "date": "2026-12-17",
    "evidence": "BATCH_DEC17_TEN.md: 262 lessons, 50 covered, 180 gaps consolidated, 32 rejected; 75 core contracts in 5 modules, 23 tests; adversarial self-review fixed 3 holes, no independent reviewer; device and audio UNVERIFIED, library only not server-wired",
@@ -4585,7 +4668,7 @@
   },
   {
    "date": "2026-12-13",
-   "rule": "Prompt Pyramid FOREVER gate (Dec 13 2026): everything passes through \u2014 outcome + pass/fail check, research-first evidence, interview when unclear, real examples/taste before building; massive prompts/ALL CAPS/think-hard pressure rejected as substitutes in Ask, task creation, PR checklist and registry harvest",
+   "rule": "Prompt Pyramid FOREVER gate (Dec 13 2026): everything passes through — outcome + pass/fail check, research-first evidence, interview when unclear, real examples/taste before building; massive prompts/ALL CAPS/think-hard pressure rejected as substitutes in Ask, task creation, PR checklist and registry harvest",
    "source": "User Dec 13 2026"
   },
   {
@@ -4604,7 +4687,7 @@
   },
   {
    "date": "2026-12-13",
-   "rule": "Local-AI safety (Dec 13 video): right-size the model (smallest that does the task); local != safe if exposed \u2014 bind 127.0.0.1 only, never 0.0.0.0/LAN, Ollama expose off, remote via HTTPS tunnel/proxy to localhost; model weights data-only .gguf/.safetensors (+ears .onnx) with pinned SHA-256, pickle-family (.pkl/.pt/.pth/.bin/.ckpt/.joblib), executables and archives refused, trust_remote_code always OFF; free tokens but RAM/battery/heat real, honest RAM tiers (<16GB escalation can page/slow, 8GB = small always-on brain)",
+   "rule": "Local-AI safety (Dec 13 video): right-size the model (smallest that does the task); local != safe if exposed — bind 127.0.0.1 only, never 0.0.0.0/LAN, Ollama expose off, remote via HTTPS tunnel/proxy to localhost; model weights data-only .gguf/.safetensors (+ears .onnx) with pinned SHA-256, pickle-family (.pkl/.pt/.pth/.bin/.ckpt/.joblib), executables and archives refused, trust_remote_code always OFF; free tokens but RAM/battery/heat real, honest RAM tiers (<16GB escalation can page/slow, 8GB = small always-on brain)",
    "source": "User video Dec 13 2026; audit AnF #399, KevoRoom #29, OmniRoute loopback fix"
   },
   {
