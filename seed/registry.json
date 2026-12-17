@@ -4911,6 +4911,86 @@
    ],
    "source": "Dec 17 2026 name check, NAME_CHECK.md",
    "status": "rejected"
+  },
+  {
+   "allocation": [
+    "KevoRoom",
+    "shared"
+   ],
+   "capability": "Local-first reel pipeline core: ffprobe spec, local Whisper contract with cloud refused by default, plan-first EDL with pause pads, flagged fillers and retake review, two-pass loudnorm, ASS karaoke captions in the safe zone, preview-then-final FFmpeg export gated on approval and music licence",
+   "date": "2026-12-17",
+   "evidence": "REEL_PIPELINE.md; kevoroom/reel_pipeline.py, 35 tests; generated argv rendered a synthetic clip once on FFmpeg 8.1.2 (540x960 preview, 30fps, AAC 48kHz); real speech, Whisper accuracy, phone look and laptop speed UNVERIFIED",
+   "gate": {
+    "check": "Unit tests green: 60-80ms pads, fillers flagged never auto-cut, source overwrite refused, approval and render-on-yes enforced, ASS timing and safe zone, Spanish accents preserved, captions remapped to edited timeline, unlicensed music blocks, cloud STT refused by default",
+    "examples": [
+     "Spanish clip: pues flagged low-confidence and kept, accents verbatim in karaoke captions, pause cut without clipping speech",
+     "Preview watched first; final render exists only on the user's yes"
+    ],
+    "interview": {
+     "note": "Clear from record: local-first, no spending or signups, licensed music only, original code, private/sideloaded, the user posts; no new interview claimed",
+     "status": "clear"
+    },
+    "outcome": "A talking clip becomes a captioned vertical reel on the user's own machine, plan approved before any cut, original untouched, nothing uploaded",
+    "research": [
+     "Dec 17 2026 primary sources: HyperFrames repo, licence and telemetry config; video-use repo and mandatory cloud transcription; Remotion licence tiers; Antigravity quotas and telemetry; skills installer supply chain. Full verdicts in the reel pipeline doc",
+     "Repo neighbours: reel studio style, subtitles and licence checklist; design gate contrast; privacy share check; video providers"
+    ]
+   },
+   "next_action": "AnF execution slice and a real clip judged by the user's ears and eyes",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "AnF execution and preview",
+    "AnFSpanish caption check"
+   ],
+   "source": "Dec 17 2026 reel carousel study, REEL_PIPELINE.md",
+   "status": "built"
+  },
+  {
+   "allocation": [
+    "AnF",
+    "AnFSpanish"
+   ],
+   "capability": "Reel execution slices: AnF runs ffprobe, SHA-pinned Whisper and FFmpeg with progress, cancel and preview player; AnFSpanish caption-check slice for learner clips",
+   "date": "2026-12-17",
+   "evidence": "Queued in REEL_PIPELINE.md; core built, execution and device proof UNVERIFIED",
+   "gate": {
+    "check": "Real clip on the laptop and phone: transcript accuracy judged, captions in sync after cuts, loudness measured near -14 LUFS, render time recorded; model download SHA-verified on the user's tap",
+    "examples": [
+     "One real Spanish clip end to end without audio leaving the device",
+     "Preview rejected and revised by reply, then approved"
+    ],
+    "interview": {
+     "note": "Clear from record: local-first, no spending or signups, licensed music only, original code, private/sideloaded, the user posts; no new interview claimed",
+     "status": "clear"
+    },
+    "outcome": "The user records, sees the plan, approves, watches a preview and gets a final file, all locally",
+    "research": [
+     "Dec 17 2026 primary sources: HyperFrames repo, licence and telemetry config; video-use repo and mandatory cloud transcription; Remotion licence tiers; Antigravity quotas and telemetry; skills installer supply chain. Full verdicts in the reel pipeline doc",
+     "Repo neighbours: reel studio style, subtitles and licence checklist; design gate contrast; privacy share check; video providers"
+    ]
+   },
+   "next_action": "Build AnF wiring when a real clip is ready to judge it",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "reel_pipeline core, built"
+   ],
+   "source": "Dec 17 2026 reel carousel study, REEL_PIPELINE.md",
+   "status": "queued"
+  },
+  {
+   "allocation": [
+    "shared"
+   ],
+   "capability": "Rejected: installing HyperFrames, video-use, Remotion or Antigravity for reels, unpinned npx skills, shell-trusted third-party skill prompts, mandatory cloud transcription, vendor telemetry beacons, silent filler or retake removal, unlicensed music beds, auto-posting",
+   "date": "2026-12-17",
+   "evidence": "Refused in code and REEL_PIPELINE.md with dated primary-source verdicts; nothing installed, no signup, no spending, no audio uploaded",
+   "next_action": "None unless the user asks, and then only pinned, hashed, telemetry-off, no sign-in, no cloud audio",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "tool verdict table in REEL_PIPELINE.md"
+   ],
+   "source": "Dec 17 2026 reel carousel study, REEL_PIPELINE.md",
+   "status": "rejected"
   }
  ],
  "note": "Seeded from real studies/reports/queues in ~/workspace. Evidence cites PRs/reports; anything not device-proven is marked UNVERIFIED. Statuses: learned/queued/built/proven/failed/rejected.",
@@ -4947,7 +5027,7 @@
   },
   {
    "date": "2026-12-13",
-   "rule": "Prompt Pyramid FOREVER gate (Dec 13 2026): everything passes through \u2014 outcome + pass/fail check, research-first evidence, interview when unclear, real examples/taste before building; massive prompts/ALL CAPS/think-hard pressure rejected as substitutes in Ask, task creation, PR checklist and registry harvest",
+   "rule": "Prompt Pyramid FOREVER gate (Dec 13 2026): everything passes through — outcome + pass/fail check, research-first evidence, interview when unclear, real examples/taste before building; massive prompts/ALL CAPS/think-hard pressure rejected as substitutes in Ask, task creation, PR checklist and registry harvest",
    "source": "User Dec 13 2026"
   },
   {
@@ -4966,7 +5046,7 @@
   },
   {
    "date": "2026-12-13",
-   "rule": "Local-AI safety (Dec 13 video): right-size the model (smallest that does the task); local != safe if exposed \u2014 bind 127.0.0.1 only, never 0.0.0.0/LAN, Ollama expose off, remote via HTTPS tunnel/proxy to localhost; model weights data-only .gguf/.safetensors (+ears .onnx) with pinned SHA-256, pickle-family (.pkl/.pt/.pth/.bin/.ckpt/.joblib), executables and archives refused, trust_remote_code always OFF; free tokens but RAM/battery/heat real, honest RAM tiers (<16GB escalation can page/slow, 8GB = small always-on brain)",
+   "rule": "Local-AI safety (Dec 13 video): right-size the model (smallest that does the task); local != safe if exposed — bind 127.0.0.1 only, never 0.0.0.0/LAN, Ollama expose off, remote via HTTPS tunnel/proxy to localhost; model weights data-only .gguf/.safetensors (+ears .onnx) with pinned SHA-256, pickle-family (.pkl/.pt/.pth/.bin/.ckpt/.joblib), executables and archives refused, trust_remote_code always OFF; free tokens but RAM/battery/heat real, honest RAM tiers (<16GB escalation can page/slow, 8GB = small always-on brain)",
    "source": "User video Dec 13 2026; audit AnF #399, KevoRoom #29, OmniRoute loopback fix"
   },
   {
