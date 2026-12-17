@@ -1,7 +1,18 @@
 name: CI
-on: [push, pull_request]
+# Push only on main: a PR branch otherwise ran identical CI twice
+# (push + pull_request), doubling private Actions minutes.
+# Branches get CI by opening a PR. No docs-only skip: the guard
+# scans docs too (secrets/names), so skipping would blind it.
+on:
+  push:
+    branches: [main]
+  pull_request:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
   test:
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
