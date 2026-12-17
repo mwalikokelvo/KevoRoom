@@ -394,6 +394,7 @@ def main(argv=None):
     owner = room._agent(row[0])
     if a.cmd == "list":
         print(json.dumps(list_tokens(room, owner), indent=2))
+        room.db.close()
         return 0
     agent = room.db.execute(
         "SELECT id FROM agents WHERE id=? OR name=?",
@@ -411,6 +412,7 @@ def main(argv=None):
     else:
         result = revoke_all_tokens(room, owner, agent[0])
     print(json.dumps(result, indent=2))
+    room.db.close()
     return 0
 
 

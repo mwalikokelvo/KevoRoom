@@ -244,6 +244,7 @@ class TokenLifecycle(unittest.TestCase):
             r = Room(db)
             r.register_agent("owner", "owner")
             bot = r.register_agent("bot", "builder", ["read"])
+            r.db.close()  # Windows: no open handle at cleanup
             out = io.StringIO()
             with contextlib.redirect_stdout(out):
                 self.assertEqual(tokens_mod.main(
@@ -253,6 +254,7 @@ class TokenLifecycle(unittest.TestCase):
             with self.assertRaises(PermissionError):  # old dead at once
                 fresh.auth(bot["token"])
             self.assertEqual(fresh.auth(result["token"])["name"], "bot")
+            fresh.db.close()
             out = io.StringIO()
             with contextlib.redirect_stdout(out):
                 tokens_mod.main(["webhook-secret"])
