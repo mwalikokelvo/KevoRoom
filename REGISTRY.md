@@ -94,3 +94,9 @@ queued per-app slices, rejected demo theatre). Nine silent videos,
 141 lessons: 136 encoded in core/gate/proof standard, 5 queued, 31
 rejected routes, 0 knowingly missed. See MOTION_UI.md. The demos'
 own measured failures fail our gate in tests; device feel UNVERIFIED.
+
+Ten-video batch Dec 17, 2026: registry 162 -> 165 (built core +
+queued 18 slices + rejected routes). 262 lessons, 50 covered, 180
+gaps consolidated into 75 core contracts, 32 rejected; 0 missed
+knowingly within visual evidence, audio UNVERIFIED. See
+BATCH_DEC17_TEN.md. Device/UI UNVERIFIED.
