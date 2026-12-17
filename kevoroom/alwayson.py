@@ -553,7 +553,28 @@ def park_approval(room, actor, action, args, reason, conversation="",
     """Store the exact call for the owner's yes. One parked call per
     conversation, so a yes can never be ambiguous about what it
     approves. No executor ships in this module; wiring decides which
-    actions exist at all."""
+    actions exist at all.
+
+    The request reply action and its conversations are reserved:
+    only requests.draft_reply may park one, after its closed,
+    reply_to, one-draft, and channel checks. Parking it directly
+    here would bypass those checks."""
+    if (str(action or "").strip().lower() == "request.reply"
+            or str(conversation or "").strip().lower().startswith(
+                "request:")):
+        raise PermissionError(
+            "request replies are reserved: use requests.draft_reply "
+            "so its checks run; direct parking is refused")
+    return _park_reserved(room, actor, action, args, reason,
+                          conversation=conversation,
+                          ttl_seconds=ttl_seconds, now=now)
+
+
+def _park_reserved(room, actor, action, args, reason, conversation="",
+                   ttl_seconds=72 * 3600, now=None):
+    """The park insert itself. Private: park_approval guards the
+    ordinary path; only requests.draft_reply calls this for a
+    reserved request reply."""
     _ensure(room)
     agent = _active(room, actor)
     now = _now() if now is None else int(now)
@@ -677,8 +698,33 @@ def reject_parked(room, actor, approval_id, now=None):
 # -- outbox -------------------------------------------------------------------------
 def enqueue_outbox(room, actor, idempotency_key, channel, body, now=None):
     """One row per key. Empty or SILENT is a first-class decision to say
-    nothing, and produces no row at all."""
-    _ensure(room)
+    nothing, and produces no row at all.
+
+    The request reply path is reserved: a ``request:`` channel or a
+    ``request-reply:`` key is refused here, so a reply to an outside
+    person can reach the send queue only through the owner-approved
+    flow in requests.py, never by ordinary queueing. API-surface
+    guarantee for trusted in-process partners, not a sandbox."""
+    if (str(channel or "").strip().lower().startswith("request:")
+            or str(idempotency_key or "").strip().lower().startswith(
+                "request-reply:")):
+        raise PermissionError(
+            "request replies are reserved: draft one and let the owner "
+            "approve the exact text (requests.py); ordinary queueing "
+            "cannot send to an outside person")
+    return _enqueue_reserved(room, actor, idempotency_key, channel, body,
+                             now=now)
+
+
+def _enqueue_reserved(room, actor, idempotency_key, channel, body, now=None,
+                      commit=True):
+    """The outbox insert itself. Private: enqueue_outbox guards the
+    ordinary path; only the request approval executor calls this with
+    a reserved channel or key. commit=False lets a caller that has
+    already ensured the schema make the insert atomic with its own
+    state change: either both land or neither does."""
+    if commit:
+        _ensure(room)
     _active(room, actor)
     now = _now() if now is None else int(now)
     body = str(body or "").strip()
@@ -702,7 +748,8 @@ def enqueue_outbox(room, actor, idempotency_key, channel, body, now=None):
             "INSERT INTO ao_outbox(id,idempotency_key,channel,body,"
             "available_at,created,updated) VALUES(?,?,?,?,?,?,?)",
             (oid, key, channel, body, now, now, now))
-        room.db.commit()
+        if commit:
+            room.db.commit()
     except sqlite3.IntegrityError:  # lost a race; the unique row wins
         room.db.rollback()
         row = room.db.execute(
