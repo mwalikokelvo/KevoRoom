@@ -2257,6 +2257,20 @@
    "capability": "Craft Anything clean-room study loop concepts",
    "date": "2026-12-14",
    "evidence": "Thin core kevoroom/corrections.py check_against_original: similarity+token-overlap proof harness, scores only, tests; no proprietary clone/install",
+   "gate": {
+    "check": "tests green; near-copy fixture too_close, original fixture pass; texts never stored/echoed",
+    "examples": [
+     "check-against-original proof"
+    ],
+    "interview": {
+     "note": "Clear: user directed harvest; mechanisms only, never clone proprietary look/code",
+     "status": "clear"
+    },
+    "outcome": "Own-app builds prove originality against studied originals before Done",
+    "research": [
+     "AgenticSkills harvest Dec 14-15 2026; completeness audit doc Dec 15"
+    ]
+   },
    "next_action": "Use as proof step in UI rounds with screenshot proof; approval cards stay human",
    "owner": "kevo",
    "reuse_candidates": [
@@ -2264,21 +2278,7 @@
     "AnFBooks competitor study"
    ],
    "source": "AgenticSkills harvest Dec 14-15 2026 (workspace agentic-skills-study/REPORT.md)",
-   "status": "built",
-   "gate": {
-    "outcome": "Own-app builds prove originality against studied originals before Done",
-    "check": "tests green; near-copy fixture too_close, original fixture pass; texts never stored/echoed",
-    "examples": [
-     "check-against-original proof"
-    ],
-    "research": [
-     "AgenticSkills harvest Dec 14-15 2026; completeness audit doc Dec 15"
-    ],
-    "interview": {
-     "note": "Clear: user directed harvest; mechanisms only, never clone proprietary look/code",
-     "status": "clear"
-    }
-   }
+   "status": "built"
   },
   {
    "allocation": [
@@ -3149,19 +3149,19 @@
    "date": "2026-12-15",
    "evidence": "AnFSpanish #68 stories, #69 listen-all fix, #70 home loop/cards/analytics, #72 explain merged Dec 15 2026; 2021 novel text not bundled; device UNVERIFIED",
    "gate": {
-    "outcome": "Learner reads/listens graded stories at level with questions, glossary, home loop",
     "check": "verify-graded-stories + verify-home-loop green in CI; device UNVERIFIED until user look",
     "examples": [
      "A1 story with glossary",
      "listen-all across level switch"
     ],
-    "research": [
-     "TwinText/Viaje a Madrid examples Dec 15 2026; original content only"
-    ],
     "interview": {
      "note": "Clear: user chose graded stories first Dec 15 2026; novel text must not be bundled",
      "status": "clear"
-    }
+    },
+    "outcome": "Learner reads/listens graded stories at level with questions, glossary, home loop",
+    "research": [
+     "TwinText/Viaje a Madrid examples Dec 15 2026; original content only"
+    ]
    },
    "next_action": "User device look + release on tap; remainder queued separately",
    "owner": "kevo",
@@ -3179,19 +3179,19 @@
    "date": "2026-12-15",
    "evidence": "Audit Dec 15 2026: #68-#70 shipped library/listen/home/cards/analytics; offline state, suggested-next and own-words games not evidenced in merged PRs",
    "gate": {
-    "outcome": "Learner sees downloaded/offline state per story, gets level-fit suggestions, plays games built from own saved words",
     "check": "Offline fixture: downloaded story opens with network off, state honest; suggestions level-fit; game words only from learner list; screenshot proof",
     "examples": [
      "downloaded badge + offline open",
      "game from my words"
     ],
-    "research": [
-     "AnFSpanish #68/#70 merged scope; completeness audit doc Dec 15"
-    ],
     "interview": {
      "note": "Clear: remainder of user-chosen graded-stories direction Dec 15 2026; interview at build",
      "status": "clear"
-    }
+    },
+    "outcome": "Learner sees downloaded/offline state per story, gets level-fit suggestions, plays games built from own saved words",
+    "research": [
+     "AnFSpanish #68/#70 merged scope; completeness audit doc Dec 15"
+    ]
    },
    "next_action": "Build offline state first, then suggestions, then own-words games",
    "owner": "kevo",
@@ -3414,70 +3414,70 @@
    "status": "queued"
   },
   {
-   "capability": "Pill action modes dry-run/guide/background/drive + step timings + confirm countdown expiry-stops",
    "allocation": [
     "KevoRoom",
     "AnF",
     "shared"
    ],
-   "status": "built",
+   "capability": "Pill action modes dry-run/guide/background/drive + step timings + confirm countdown expiry-stops",
    "date": "2026-12-16",
-   "owner": "kevo",
-   "source": "Freefall harvest Dec 16 2026 (mechanisms only, original code)",
    "evidence": "kevoroom/pill.py ActionModes tests; dry-run default, guide never acts, drive explicit+takeover, 30s countdown expiry never approves; FREEFALL.md",
+   "gate": {
+    "check": "Tests: dry/guide act on nothing, drive needs explicit enable, takeover stops foreground only, countdown expiry stops never approves, step durations recorded",
+    "examples": [
+     "Dry-run onboarding plans on real screen, clicks nothing",
+     "Background acts, pointer stays put; Drive takeover on touch"
+    ],
+    "interview": {
+     "note": "Standing direction: mine littlest lessons, implement safe thin slice, queue rest gated",
+     "status": "clear"
+    },
+    "outcome": "Owner picks how much the agent may act: plan-only, guide-only, background pointer-stays, or drive with takeover; steps timed; confirm countdown visible",
+    "research": [
+     "Freefall primary repo/README verified live Dec 16 2026, FREEFALL.md"
+    ]
+   },
    "next_action": "Mode switch UI + AnF wiring screenshot proof, real-device UNVERIFIED",
+   "owner": "kevo",
    "reuse_candidates": [
     "AnF pill",
     "hands-free driving mode"
    ],
-   "gate": {
-    "outcome": "Owner picks how much the agent may act: plan-only, guide-only, background pointer-stays, or drive with takeover; steps timed; confirm countdown visible",
-    "check": "Tests: dry/guide act on nothing, drive needs explicit enable, takeover stops foreground only, countdown expiry stops never approves, step durations recorded",
-    "research": [
-     "Freefall primary repo/README verified live Dec 16 2026, FREEFALL.md"
-    ],
-    "interview": {
-     "status": "clear",
-     "note": "Standing direction: mine littlest lessons, implement safe thin slice, queue rest gated"
-    },
-    "examples": [
-     "Dry-run onboarding plans on real screen, clicks nothing",
-     "Background acts, pointer stays put; Drive takeover on touch"
-    ]
-   }
+   "source": "Freefall harvest Dec 16 2026 (mechanisms only, original code)",
+   "status": "built"
   },
   {
-   "capability": "Six-clock action timing log + replay, per-app notes scoping, private/exclude-app capture, MCP through safety gate",
    "allocation": [
     "AnF",
     "KevoRoom",
     "shared"
    ],
-   "status": "queued",
+   "capability": "Six-clock action timing log + replay, per-app notes scoping, private/exclude-app capture, MCP through safety gate",
    "date": "2026-12-16",
-   "owner": "kevo",
-   "source": "Freefall harvest Dec 16 2026",
    "evidence": "FREEFALL.md queued remainder; no code copied, no install",
+   "gate": {
+    "check": "Fixture tests + screenshot/device proof per slice; private capture never falls back to whole display",
+    "examples": [
+     "Dry-run onboarding plans on real screen, clicks nothing",
+     "Background acts, pointer stays put; Drive takeover on touch"
+    ],
+    "interview": {
+     "note": "Standing direction: mine littlest lessons, implement safe thin slice, queue rest gated",
+     "status": "clear"
+    },
+    "outcome": "Every action timed end to end locally; notes/capture scoped per app; partner agents act only through safety gate",
+    "research": [
+     "Freefall primary repo/README verified live Dec 16 2026, FREEFALL.md"
+    ]
+   },
    "next_action": "Gated slices in order: timing log, per-app notes, capture privacy, MCP gate; device proof each",
+   "owner": "kevo",
    "reuse_candidates": [
     "optimizer audit",
     "guardrails scanner"
    ],
-   "gate": {
-    "outcome": "Every action timed end to end locally; notes/capture scoped per app; partner agents act only through safety gate",
-    "check": "Fixture tests + screenshot/device proof per slice; private capture never falls back to whole display",
-    "research": [
-     "Freefall primary repo/README verified live Dec 16 2026, FREEFALL.md"
-    ],
-    "interview": {
-     "status": "clear",
-     "note": "Standing direction: mine littlest lessons, implement safe thin slice, queue rest gated"
-    },
-    "examples": [
-     "Dry-run onboarding plans on real screen, clicks nothing",
-     "Background acts, pointer stays put; Drive takeover on touch"
-    ]
-   }
+   "source": "Freefall harvest Dec 16 2026",
+   "status": "queued"
   },
   {
    "allocation": [
@@ -3580,6 +3580,75 @@
    ],
    "source": "OpenSky deeper harvest Dec 16-17 2026 (mechanisms only, original code, no install)",
    "status": "built"
+  },
+  {
+   "allocation": [
+    "KevoRoom",
+    "AnF",
+    "shared"
+   ],
+   "capability": "Target-bound allow-once approval (window/display/fingerprint, focus re-check per key), uncertain-press halt, area-local visible-effect, headless fresh-code approval, gateway URL/key hygiene, login-never-listens, clipboard restore, follow-up context, cost estimator",
+   "date": "2026-12-16",
+   "evidence": "kevoroom/deskguard.py, tests/test_deskguard.py 12 tests; OPENSKY-EXHAUSTIVE.md; device UNVERIFIED",
+   "gate": {
+    "check": "tests/test_deskguard.py 12 tests green locally + CI Ubuntu/Windows",
+    "examples": [
+     "Focus moves during approval: keys never reach other window",
+     "Piping yes to CLI approves nothing; fresh code required"
+    ],
+    "interview": {
+     "note": "Standing direction Dec 16: do not hold back, mine littlest lessons, build safe slice, queue rest gated",
+     "status": "clear"
+    },
+    "outcome": "Approved batch acts only on previewed window/display/target; drift cancels remainder; headless approval cannot be piped",
+    "research": [
+     "OpenSky exhaustive re-study OPENSKY-EXHAUSTIVE.md",
+     "#76 numbered + #77 desk cross-check"
+    ]
+   },
+   "next_action": "AnF wiring: window/display/fingerprint observations + device proof",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "AnF pill confirm",
+    "headless partner runs"
+   ],
+   "source": "OpenSky exhaustive harvest (mechanisms only, original code)",
+   "status": "built"
+  },
+  {
+   "allocation": [
+    "KevoRoom",
+    "AnF",
+    "AnFSpanish",
+    "shared"
+   ],
+   "capability": "OpenSky exhaustive remainder: practice coach, design-rules test gate, i18n phrase depth, workflow inspect/name-filter, capture lifecycle, pointer tolerance settings, latency method, supply-chain checks",
+   "date": "2026-12-16",
+   "evidence": "OPENSKY-EXHAUSTIVE.md queued section with reasons",
+   "gate": {
+    "check": "Per-slice tests + screenshot/device proof named in OPENSKY-EXHAUSTIVE.md",
+    "examples": [
+     "Practice task 3 teaches ask-me-first",
+     "Design test fails on raw color / heading over six words"
+    ],
+    "interview": {
+     "note": "Standing direction Dec 16: do not hold back, mine littlest lessons, build safe slice, queue rest gated",
+     "status": "clear"
+    },
+    "outcome": "Each remainder slice built gated with device/screenshot proof where UI",
+    "research": [
+     "OpenSky exhaustive re-study OPENSKY-EXHAUSTIVE.md",
+     "#76 numbered + #77 desk cross-check"
+    ]
+   },
+   "next_action": "Pick practice coach + design-rules gate first (shared)",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "all apps UI gate",
+    "Spanish i18n"
+   ],
+   "source": "OpenSky exhaustive harvest",
+   "status": "queued"
   }
  ],
  "note": "Seeded from real studies/reports/queues in ~/workspace. Evidence cites PRs/reports; anything not device-proven is marked UNVERIFIED. Statuses: learned/queued/built/proven/failed/rejected.",
