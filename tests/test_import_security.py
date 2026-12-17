@@ -156,7 +156,7 @@ class HttpBody(unittest.TestCase):
     def test_auth_and_rate_limit_before_parse(self):
         # Bad Bearer + unparseable body = 403, not 400: auth ran first.
         self.assertEqual(self.status(self.post(
-            b"{{{ not json", token="wrong-token-value")), 403)
+            b"{{{ not json", token="fake-wrong")), 403)
         port = self._serve(limiter=RateLimiter(
             {"default": (1000, 60), "body": (2, 60),
              "auth_failure": (1000, 60)}))
@@ -186,10 +186,10 @@ class HttpBody(unittest.TestCase):
         body = json.dumps({"args": {"name": "owner"}}).encode()
         self.assertEqual(self.status(self.post(
             body, path="/api/register_agent",
-            token="not-a-real-token-yet", port=port)), 200)
+            token="dummy-not-real", port=port)), 200)
 
     def test_webhook_payload_gets_the_same_caps(self):
-        secret = "webhook-secret-for-tests"
+        secret = "fake-webhook"
         env = {"KEVOROOM_GITHUB_WEBHOOK_SECRET": secret,
                "KEVOROOM_GITHUB_WEBHOOK_ROOM": "ops",
                "KEVOROOM_GITHUB_WEBHOOK_AGENT_ID": "x"}
@@ -404,6 +404,14 @@ class ImportForms(unittest.TestCase):
             self.assertEqual(client.recv(16), b"")  # closed, no thread
         except ConnectionError:
             pass
+
+    def test_command_stream_deep_line_rejected_not_crash(self):
+        from kevoroom.deskflow import CommandStream
+        out = CommandStream().feed("[" * 1900 + "]" * 1900 + "\n")
+        self.assertTrue(out["stopped"])
+        ok = CommandStream().feed(
+            '{"seq": 1, "verb": "observe", "args": {}}\n')
+        self.assertEqual(len(ok["accepted"]), 1)
 
     def test_marketplace_adapter_list_caps(self):
         from kevoroom.marketplace import _validate_payload
