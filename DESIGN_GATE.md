@@ -86,7 +86,7 @@ covered — missed-count is for the 34 obtained, not her whole feed.
 ## Built now (shared core, KevoRoom)
 `design_gate.py`: brief gate (problem/user/goal/why/result, ≥2
 alternatives, 1 primary, ≤2 fonts, spacing/type scales, flow layout,
-semantic names, empty/loading/error/success, WCAG AA contrast, 44px
+semantic names, empty/loading/error/success/focus/disabled, WCAG AA contrast, 44px
 targets, long-text tested, motion ≤600ms/stagger ≤300ms/reduced-
 motion, desktop+mobile screenshots, unknowns need test plans),
 `scan_css` audit of real CSS, `ship_check` that still returns visual
@@ -101,14 +101,29 @@ UNVERIFIED until the user's real-device judgement.
 - AnFSpanish: lesson page hierarchy, cards with list fallback,
   long-Spanish-string test — after current round, screenshot proof.
 - KevoRoom: inbox noise separation/time groups, canvas explore,
-  icon licence audit. Each: Prompt Pyramid gate + before/after
+  icon licence audit, design-gate wiring (server tool / PR check) and
+  token cleanup so our own CSS passes the gate below. Each: Prompt Pyramid gate + before/after
   desktop/mobile screenshots + user taste verdict. No release here.
 
-Registry: +1 capability (design gate, shared) — see registry update
-in workspace; count moves from the Dec 17 audited 157 to 158 if that
-audit base holds (local registry file may lag; stated honestly).
+Registry (repo seed `seed/registry.json`, not the workspace copy):
+157 -> 159. Built: the design gate core. Queued gated: the per-app
+slices above plus wiring the gate into the room server / PR checks —
+today it is a library, so it only stops work whose builder or
+reviewer actually runs it; "no UI ships unseen" is not yet enforced
+by the machine, and this doc does not claim otherwise.
 
-Own-CSS audit (Dec 17, KevoRoom static): 2 literal font families
-(others via tokens/vars), 33 flow layouts vs 2 absolutes, no off-scale
-px spacing in margin/padding/gap, reduced-motion and focus present.
-Structure passes; look still UNVERIFIED on a real device.
+Own-CSS audit, corrected in independent review (Dec 17, KevoRoom
+static): the first pass said "structure passes" because the scanner
+could not see var() fonts, `font:` shorthand, or rem spacing — a
+vacuous pass, exactly the failure this gate exists to catch. Real
+numbers: 3 font families (Georgia via --serif, system-ui, ui-monospace
+for lane dots) over the 2 ceiling; 22 off-scale spacing values in
+margin/padding/gap once rem is counted at 16px (0.8-20px equivalents,
+e.g. .8rem/.65rem/.45rem; 176/240 sit on the 16px rhythm); 7 em/calc
+spacing declarations unaudited; 33 flow layouts vs 2 absolutes
+(unjustified in any brief yet); no live transition/animation,
+reduced-motion and focus present. So our own CSS FAILS the gate today.
+Token cleanup is part of the queued KevoRoom slice, with before/after
+screenshots — not a silent rewrite here, and the mono utility font is
+a taste call for the user, not an exception smuggled into the code.
+Look still UNVERIFIED on a real device.

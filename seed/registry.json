@@ -4394,6 +4394,76 @@
    ],
    "source": "Dec 17 video batch (mechanisms only, original code)",
    "status": "queued"
+  },
+  {
+   "allocation": [
+    "KevoRoom",
+    "shared"
+   ],
+   "capability": "Design gate core: problem-first brief, tokens, all states, contrast, screenshot proof, honest css audit",
+   "date": "2026-12-17",
+   "evidence": "KevoRoom PR #89, DESIGN_GATE.md 34 items 0 missed of those obtained; review found omission bypass and a vacuous own-css pass, both fixed with regressions; visual UNVERIFIED until user real-device judgement, library only, not yet wired into server or PR checks",
+   "gate": {
+    "check": "Design gate tests green in CI: omission and malformed briefs fail, var and rem css is really audited, visual stays UNVERIFIED",
+    "examples": [
+     "Original common-table identity, calm real apps over mockups",
+     "Our own styles.css failing the gate honestly instead of a vacuous pass"
+    ],
+    "interview": {
+     "note": "Clear from record: user Dec 13 UI quality gate and Dec 17 exhaustive-study rule; taste questions already open in UI.md, no stall, mono utility font left as his call",
+     "status": "clear"
+    },
+    "outcome": "No app UI passes review pretty-but-unusable or unseen: problem first, one primary action, tokens, every state, screenshot proof",
+    "research": [
+     "34 public UI/UX items studied Dec 17 2026, principles paraphrased only, nothing copied",
+     "UI.md Dec 13 root cause and quality gate"
+    ]
+   },
+   "next_action": "Wire into room server / PR checks and token cleanup (queued entry); user real-device taste verdict",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "AnF briefing and themes",
+    "AnFBooks book page",
+    "AnFSpanish lesson page"
+   ],
+   "source": "Dec 17 2026 public UI/UX study, DESIGN_GATE.md (mechanisms only, original code)",
+   "status": "built"
+  },
+  {
+   "allocation": [
+    "KevoRoom",
+    "AnF",
+    "AnFBooks",
+    "AnFSpanish"
+   ],
+   "capability": "Design gate remainder: server and PR wiring, own token cleanup, per-app page slices with screenshot proof",
+   "date": "2026-12-17",
+   "evidence": "DESIGN_GATE.md queued slices; own css fails today (3 font families, 22 off-scale spacing values, 2 unjustified absolutes); device look UNVERIFIED, no risky UI rewrite forced",
+   "gate": {
+    "check": "Per slice: gate green in CI, before and after desktop and mobile screenshots, user taste verdict before done",
+    "examples": [
+     "Book page with cover, progress and pinned play, list fallback kept",
+     "Coming-up briefing with thumb controls and reduced-motion proof"
+    ],
+    "interview": {
+     "note": "Clear from record: standing UI gate and build rules; each slice interviews on taste only where a real choice is open",
+     "status": "clear"
+    },
+    "outcome": "Gate enforced by the machine, our own css passing it, and each app page slice judged on real screenshots",
+    "research": [
+     "DESIGN_GATE.md allocation table, 34 items",
+     "UI.md screenshot proof rule Dec 13 2026"
+    ]
+   },
+   "next_action": "KevoRoom wiring and token cleanup first; AnFBooks after voice verdict, AnFSpanish after current round",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "visual-grounding UI proof",
+    "ui-skills accessibility audit",
+    "unslop checklist gate"
+   ],
+   "source": "Dec 17 2026 public UI/UX study, DESIGN_GATE.md",
+   "status": "queued"
   }
  ],
  "note": "Seeded from real studies/reports/queues in ~/workspace. Evidence cites PRs/reports; anything not device-proven is marked UNVERIFIED. Statuses: learned/queued/built/proven/failed/rejected.",
