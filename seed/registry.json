@@ -3725,6 +3725,73 @@
     "AnF",
     "shared"
    ],
+   "capability": "Swarm budget guard: mandatory token/cost/step/agent caps, reserve-then-settle, hard stop, visible lanes",
+   "date": "2026-12-17",
+   "evidence": "kevoroom/swarm.py SwarmBudget + tests; SWARM.md",
+   "gate": {
+    "check": "tests/test_swarm.py budget tests",
+    "examples": [
+     "Parallel reservations cannot spend same headroom",
+     "Unknown usage charges full reservation"
+    ],
+    "interview": {
+     "note": "Standing direction: do not hold back, mine littlest lessons, build safe slice, queue rest gated",
+     "status": "clear"
+    },
+    "outcome": "No swarm runs without caps; crossing one halts lanes with reason named",
+    "research": [
+     "Hermes Agent + Unsloth swarm video Dec 17 2026, SWARM.md; lanes.py pill board"
+    ]
+   },
+   "next_action": "Wire into partner dispatch with UI meter screenshot proof; live run UNVERIFIED",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "lanes board",
+    "overnight jobs",
+    "optimizer"
+   ],
+   "source": "Hermes/Unsloth swarm video (mechanisms only, original code)",
+   "status": "built"
+  },
+  {
+   "allocation": [
+    "KevoRoom",
+    "AnF",
+    "shared"
+   ],
+   "capability": "Loopback local-endpoint connector: inference-only token, API auto-detect, model discovery with RAM fit, zero-token test",
+   "date": "2026-12-17",
+   "evidence": "kevoroom/swarm.py LocalEndpoint + tests; SWARM.md",
+   "gate": {
+    "check": "tests/test_swarm.py endpoint tests",
+    "examples": [
+     "24.47 GiB model refused on 8.3 GB",
+     "localhost and LAN refused"
+    ],
+    "interview": {
+     "note": "Standing direction: do not hold back, mine littlest lessons, build safe slice, queue rest gated",
+     "status": "clear"
+    },
+    "outcome": "Local endpoint connects loopback-only and refuses models the machine cannot hold",
+    "research": [
+     "Hermes Agent + Unsloth swarm video Dec 17 2026, SWARM.md; lanes.py pill board"
+    ]
+   },
+   "next_action": "AnF settings against real laptop server, device proof UNVERIFIED",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "three-tier router",
+    "model hub"
+   ],
+   "source": "Hermes/Unsloth swarm video (mechanisms only, original code)",
+   "status": "built"
+  },
+  {
+   "allocation": [
+    "KevoRoom",
+    "AnF",
+    "shared"
+   ],
    "capability": "Taught-procedure replay core: semantic recorded steps, deterministic zero-model-call replay, per-element drift detection, repair-only-changed owner-accepted proposal, approval before submit/send/pay every run, variables only (typed values never stored), teach contract excluding secret fields, token savings meter against recorded first run",
    "date": "2026-12-17",
    "evidence": "kevoroom/procedure.py on desk.py #77/#79 signing/classifier, tests/test_procedure.py; FREECOMPUTERUSE.md; real browser/page/model UNVERIFIED",
