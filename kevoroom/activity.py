@@ -107,10 +107,15 @@ def activity_items(room, now=None, actor=None):
             if r["task_id"]:
                 conv_by_task[r["task_id"]] = r["id"]
         step_by_conv = {}
-        for r in room.db.execute(
-                "SELECT conv_id,current_step,status FROM runs "
-                "ORDER BY started DESC"):
-            step_by_conv.setdefault(r["conv_id"], (r["current_step"], r["status"]))
+        wanted = sorted(set(conv_by_task.values()))
+        if wanted:  # was: every run ever, on every dashboard poll
+            marks = ",".join("?" * len(wanted))
+            for r in room.db.execute(
+                    "SELECT conv_id,current_step,status FROM runs "
+                    f"WHERE conv_id IN ({marks}) ORDER BY started DESC",
+                    wanted):
+                step_by_conv.setdefault(r["conv_id"],
+                                        (r["current_step"], r["status"]))
         for item in items:
             cid = conv_by_task.get(item["id"], "")
             item["conversation_id"] = cid

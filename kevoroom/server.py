@@ -1,5 +1,5 @@
 """HTTP + MCP-friendly JSON-RPC surface over the thin core. Stdlib only."""
-import json, os, threading
+import gzip, hashlib, json, os, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from .core import Room
@@ -22,6 +22,26 @@ STATIC_FILES = {
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; "
        "connect-src 'self'; manifest-src 'self'; worker-src 'self'; "
        "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+
+_STATIC_CACHE = {}
+_TEXT = (".html", ".js", ".css", ".svg", ".webmanifest")
+
+def _static(name):
+    """(raw, gzipped-or-None, etag), cached until the file changes.
+    Shell files are public and identical for everyone, so they are
+    the only responses ever compressed or revalidated: API JSON
+    stays no-store and uncompressed (tokens never ride a cache or a
+    compression oracle)."""
+    path = STATIC / name
+    st = path.stat()
+    hit = _STATIC_CACHE.get(name)
+    if hit and hit[0] == (st.st_mtime_ns, st.st_size):
+        return hit[1]
+    raw = path.read_bytes()
+    gz = gzip.compress(raw, 6) if name.endswith(_TEXT) else None
+    out = (raw, gz, '"' + hashlib.sha256(raw).hexdigest()[:16] + '"')
+    _STATIC_CACHE[name] = ((st.st_mtime_ns, st.st_size), out)
+    return out
 
 TOOLS = ["whoami", "inbox", "post", "claim_task", "heartbeat_claim", "release_claim",
          "complete_task", "verify_task", "request_decision", "decide", "presence",
@@ -141,7 +161,7 @@ def _dispatch(room, token, method, args):
         "compile_prompt": lambda: __import__("kevoroom.prompting", fromlist=["compile_prompt"]).compile_prompt(args.get("rough", ""), args.get("platform", "other"), args.get("mode", "auto"), args.get("outcome"), args.get("check"), args.get("research"), args.get("examples")),
         "teachback_start": lambda: __import__("kevoroom.teachback", fromlist=["start"]).start(args.get("source", ""), args.get("mode", "anf")),
         "teachback_check": lambda: __import__("kevoroom.teachback", fromlist=["check"]).check(args.get("source", ""), args.get("explanation", ""), args.get("mode", "anf")),
-        "tasks": lambda: room.list_tasks(actor, args.get("room")),
+        "tasks": lambda: room.list_tasks(actor, args.get("room"), args.get("limit"), args.get("offset", 0)),
         "claim_task": lambda: room.claim_task(actor, args["task_id"], args.get("lease_minutes", 60)),
         "heartbeat_claim": lambda: room.heartbeat_claim(actor, args["task_id"], args.get("lease_minutes", 60)),
         "release_claim": lambda: room.release_claim(actor, args["task_id"]),
@@ -563,9 +583,14 @@ def make_handler(room, limiter=None, policy=None):
     limiter = limiter or RateLimiter()
     policy = policy or WebPolicy()  # bad allowlist config fails at startup
     class H(BaseHTTPRequestHandler):
+        # HTTP/1.1 keep-alive (every response carries Content-Length):
+        # the default HTTP/1.0 paid a fresh connection per asset and
+        # per 15s poll. timeout drops idle/stalled sockets.
+        protocol_version = "HTTP/1.1"
+        timeout = 30
         _cors_origin = None
         def log_message(self, *a): pass
-        def _headers(self, code, ctype, length):
+        def _headers(self, code, ctype, length, cache="no-store", extra=()):
             self.send_response(code); self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(length))
             if self._cors_origin:
@@ -576,7 +601,9 @@ def make_handler(room, limiter=None, policy=None):
             self.send_header("Content-Security-Policy", CSP)
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Referrer-Policy", "no-referrer")
-            self.send_header("Cache-Control", "no-store")
+            self.send_header("Cache-Control", cache)
+            for k, v in extra:
+                self.send_header(k, v)
             self.send_header("X-Frame-Options", "DENY")
             self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
             self.end_headers()
@@ -616,8 +643,20 @@ def make_handler(room, limiter=None, policy=None):
             if path == "/health": self._send(200, {"ok": True, "service": "kevo-room"})
             elif path in STATIC_FILES:
                 name, ctype = STATIC_FILES[path]
-                b = (STATIC / name).read_bytes()
-                self._headers(200, ctype, len(b)); self.wfile.write(b)
+                raw, gz, etag = _static(name)
+                # no-cache = revalidate every load (shell security
+                # fixes still land immediately), 304 when unchanged
+                # instead of re-sending the whole shell each time.
+                if self.headers.get("If-None-Match") == etag:
+                    self._headers(304, ctype, 0, cache="no-cache",
+                                  extra=(("ETag", etag),)); return
+                extra = [("ETag", etag), ("Vary", "Accept-Encoding")]
+                b = raw
+                if gz and "gzip" in self.headers.get("Accept-Encoding", ""):
+                    b = gz; extra.append(("Content-Encoding", "gzip"))
+                self._headers(200, ctype, len(b), cache="no-cache",
+                              extra=extra)
+                self.wfile.write(b)
             else: self._send(404, {"error": "not found"})
         def _reject_method(self):
             self._send(405, {"error": "method not allowed"})

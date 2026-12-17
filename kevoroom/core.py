@@ -102,6 +102,27 @@ class Room:
         self.db.execute(
             "CREATE UNIQUE INDEX IF NOT EXISTS idx_agents_email_norm "
             "ON agents(email_norm) WHERE email_norm <> ''")
+        # Hot-path indexes (measured: every list below was a full SCAN
+        # + temp b-tree; see SPEED.md). Additive, existing installs
+        # gain them on next start.
+        self.db.executescript("""
+        CREATE INDEX IF NOT EXISTS idx_messages_room_created
+            ON messages(room_id, created DESC);
+        CREATE INDEX IF NOT EXISTS idx_tasks_room_created
+            ON tasks(room_id, created);
+        CREATE INDEX IF NOT EXISTS idx_tasks_status_updated
+            ON tasks(status, updated DESC);
+        CREATE INDEX IF NOT EXISTS idx_tasks_owner_status
+            ON tasks(owner_id, status);
+        CREATE INDEX IF NOT EXISTS idx_members_agent
+            ON members(agent_id, room_id);
+        CREATE INDEX IF NOT EXISTS idx_decisions_outcome_created
+            ON decisions(outcome, created);
+        CREATE INDEX IF NOT EXISTS idx_decisions_approver
+            ON decisions(approver_id, outcome);
+        CREATE INDEX IF NOT EXISTS idx_devices_agent ON devices(agent_id);
+        CREATE INDEX IF NOT EXISTS idx_audit_agent ON audit(agent_id);
+        """)
         try:
             self.db.execute(
                 "CREATE UNIQUE INDEX IF NOT EXISTS idx_msg_nonce ON messages"
@@ -255,14 +276,24 @@ class Room:
                          "online": _now() - fresh["last_heartbeat"] < 300,
                          "current_claim": None}]
             actor = fresh
+        # One claims query for all agents (was 1-2 queries per agent,
+        # and presence runs on every 15s dashboard poll).
+        claims = {}
+        for t in self.db.execute(
+                "SELECT t.owner_id,t.title,t.room_id FROM tasks t "
+                "JOIN rooms rm ON rm.id=t.room_id "
+                "WHERE t.status IN ('Claimed','In flight') "
+                "AND rm.visibility NOT LIKE 'public%'"):
+            claims.setdefault(t[0], (t[1], t[2]))
+        mine = ({r[0] for r in self.db.execute(
+                    "SELECT room_id FROM members WHERE agent_id=?",
+                    (actor["id"],))}
+                if actor and actor["role"] != "owner" else set())
         out = []
         for r in self.db.execute("SELECT id,name,role,kind,paused,revoked,last_heartbeat FROM agents"):
             d = dict(r); d["online"] = _now() - d["last_heartbeat"] < 300
-            t = self.db.execute(
-                "SELECT t.title,t.room_id FROM tasks t JOIN rooms rm ON rm.id=t.room_id "
-                "WHERE t.owner_id=? AND t.status IN ('Claimed','In flight') "
-                "AND rm.visibility NOT LIKE 'public%'", (d["id"],)).fetchone()
-            visible = t and actor and (actor["role"] == "owner" or actor["id"] == d["id"] or self._is_member(t[1], actor["id"]))
+            t = claims.get(d["id"])
+            visible = t and actor and (actor["role"] == "owner" or actor["id"] == d["id"] or t[1] in mine)
             d["current_claim"] = t[0] if visible else None; out.append(d)
         return out
     def revoke_agent(self, actor, agent_id):
@@ -472,7 +503,12 @@ class Room:
             return {"mentions": [], "decisions": [], "queued_tasks": [], "notifications": []}
         from .public_rooms import public_paused as _pp
         mentions = [dict(r) for r in self.db.execute(
-            "SELECT m.*,a.name AS author FROM messages m JOIN agents a ON a.id=m.agent_id "
+            # NOT INDEXED: a %substring% LIKE cannot use an index, and
+            # with idx_messages_room_created present the planner
+            # looped room-by-room instead (measured 19ms -> 296ms
+            # at 40k messages). Sequential scan is the right plan
+            # until mentions get a real FTS index.
+            "SELECT m.*,a.name AS author FROM messages m NOT INDEXED JOIN agents a ON a.id=m.agent_id "
             "JOIN members mb ON mb.room_id=m.room_id AND mb.agent_id=? "
             "JOIN rooms rm ON rm.id=m.room_id "
             "WHERE m.body LIKE ? ESCAPE '\\' AND m.agent_id!=? "
@@ -487,13 +523,14 @@ class Room:
         decisions = [dict(r) for r in self.db.execute(
             "SELECT d.* FROM decisions d JOIN rooms rm ON rm.id=d.room_id "
             "WHERE d.approver_id=? AND d.outcome IS NULL "
-            "AND rm.visibility NOT LIKE 'public%' AND (rm.paused=0 OR ?)",
+            "AND rm.visibility NOT LIKE 'public%' AND (rm.paused=0 OR ?) "
+            "ORDER BY d.created LIMIT 200",
             (actor["id"], 1 if actor["role"] == "owner" else 0))]
         tasks = [dict(r) for r in self.db.execute(
             "SELECT t.* FROM tasks t JOIN members mb ON mb.room_id=t.room_id "
             "JOIN rooms rm ON rm.id=t.room_id "
             "WHERE mb.agent_id=? AND t.status='Queued' AND rm.visibility NOT LIKE 'public%' "
-            "AND (rm.paused=0 OR ?)",
+            "AND (rm.paused=0 OR ?) ORDER BY t.created LIMIT 200",
             (actor["id"], 1 if actor["role"] == "owner" else 0))]
         for d in mentions:
             d["ai_generated"] = bool(d.get("ai_generated"))
@@ -897,10 +934,16 @@ class Room:
                         (status, actor["id"], _now(), task_id, t["owner_id"], t["evidence"])); self.db.commit()
         if cur.rowcount != 1: raise ValueError("task state changed; cannot verify")
         self._audit(actor["id"], "verify", f"{t['title']}:{status}"); return {"ok": True, "status": status}
-    def list_tasks(self, actor, room_id=None):
+    def list_tasks(self, actor, room_id=None, limit=None, offset=0):
         with self.lock:
-            return self._list_tasks(actor, room_id)
-    def _list_tasks(self, actor, room_id=None):
+            return self._list_tasks(actor, room_id, limit, offset)
+    def _list_tasks(self, actor, room_id=None, limit=None, offset=0):
+        # Opt-in pagination only: the default stays the full list, so
+        # no partner silently loses claimable tasks to a page size.
+        page, pp = "", ()
+        if limit is not None:
+            page = " LIMIT ? OFFSET ?"
+            pp = (max(1, min(int(limit), 1000)), max(0, int(offset or 0)))
         fresh = self._agent(actor["id"])
         if fresh["revoked"]:
             raise PermissionError("agent revoked")
@@ -909,7 +952,7 @@ class Room:
             if fresh["role"] != "owner" and self._paused(fresh, room):
                 raise PermissionError("paused by emergency stop")
             self._require_member(actor, room)
-            rows = self.db.execute("SELECT * FROM tasks WHERE room_id=? ORDER BY created", (room["id"],))
+            rows = self.db.execute("SELECT * FROM tasks WHERE room_id=? ORDER BY created" + page, (room["id"], *pp))
         else:
             if fresh["role"] != "owner" and self._paused(fresh):
                 raise PermissionError("paused by emergency stop")
@@ -917,8 +960,8 @@ class Room:
                                    "JOIN rooms rm ON rm.id=t.room_id "
                                    "WHERE mb.agent_id=? AND rm.visibility NOT LIKE 'public%' "
                                    "AND (rm.paused=0 OR ?) "
-                                   "ORDER BY t.created",
-                                   (actor["id"], 1 if fresh["role"] == "owner" else 0))
+                                   "ORDER BY t.created" + page,
+                                   (actor["id"], 1 if fresh["role"] == "owner" else 0, *pp))
         out = []
         for r in rows:
             d = dict(r)
