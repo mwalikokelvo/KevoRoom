@@ -18,6 +18,7 @@ import time
 
 from .hands_free import parse_spoken_command
 from .lanes import APPROVAL_CLASS, LaneBoard
+from .numbered import NumberedControls
 
 STATES = ("idle", "listening", "safety-check", "acting", "confirm", "planned")
 # Action modes (Freefall harvest Dec 16, 2026; original code):
@@ -75,6 +76,9 @@ class PillBoard:
         self._steps_lane = None
         self._confirm_deadline = None
         self._mode_detail = ""
+        # Numbered badges + approval/name-sharing settings (OpenSky
+        # harvest, OPENSKY.md); names never enter the snapshot.
+        self.numbered = NumberedControls(now=now)
 
     def set_action_mode(self, mode, allow_drive=False):
         if mode not in ACTION_MODES:
@@ -289,6 +293,32 @@ class PillBoard:
         self._sync()
         return self.snapshot()
 
+    # -- numbered controls + provider safety ---------------------------
+    def register_numbered(self, window_id, controls):
+        self.numbered.register(window_id, controls)
+        return self.snapshot()
+
+    def select_numbered(self, number, actor="owner"):
+        return self.numbered.select(number, actor)
+
+    def hide_numbered(self):
+        self.numbered.hide()
+        return self.snapshot()
+
+    def set_approval_mode(self, mode, actor="owner"):
+        self.numbered.settings.set_approval_mode(mode, actor)
+        return self.snapshot()
+
+    def set_share_names(self, share, actor="owner"):
+        self.numbered.settings.set_share_names(share, actor)
+        return self.snapshot()
+
+    def provider_changed(self, provider, actor="system"):
+        # Consent never carries across providers: approval resets to
+        # ask-sensitive, name sharing off, badges cleared.
+        self.numbered.provider_changed(provider, actor)
+        return self.snapshot()
+
     def kill(self):
         """Kill switch: stop every live lane, back to idle, consent reset."""
         stopped = []
@@ -300,6 +330,9 @@ class PillBoard:
             "idle", "push_to_talk", False, None)
         self._confirm_deadline = None
         self.action_mode, self._steps, self._steps_lane, self._mode_detail = "dry-run", [], None, ""
+        self.numbered.stop()
+        self.numbered.settings.provider_changed(
+            self.numbered.settings.provider)
         return {**self.snapshot(), "stopped": stopped}
 
     # -- snapshot --------------------------------------------------------
@@ -338,6 +371,11 @@ class PillBoard:
                 "mode_detail": self._mode_detail,
                 "steps": [{k: v for k, v in st.items() if k != "_t0"}
                           for st in self._steps],
+                "approval_mode": self.numbered.settings.approval_mode,
+                "share_names": self.numbered.settings.share_names,
+                "numbered": {"count": self.numbered.snapshot()["count"],
+                             "expires_in_s":
+                                 self.numbered.snapshot()["expires_in_s"]},
                 "recording": self.state == "listening",
                 "typed_fallback": True, "kill_switch": True}
 
@@ -404,3 +442,27 @@ def stop_lane(room, actor, lane_id):
 
 def kill(room, actor):
     return _board(room, actor).kill()
+
+
+def register_numbered(room, actor, window_id, controls):
+    return _board(room, actor).register_numbered(window_id, controls)
+
+
+def select_numbered(room, actor, number):
+    return _board(room, actor).select_numbered(number)
+
+
+def hide_numbered(room, actor):
+    return _board(room, actor).hide_numbered()
+
+
+def set_approval_mode(room, actor, mode):
+    return _board(room, actor).set_approval_mode(mode)
+
+
+def set_share_names(room, actor, share):
+    return _board(room, actor).set_share_names(share)
+
+
+def provider_changed(room, actor, provider):
+    return _board(room, actor).provider_changed(provider)
