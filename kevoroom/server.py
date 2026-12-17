@@ -70,7 +70,8 @@ TOOLS = ["whoami", "inbox", "post", "claim_task", "heartbeat_claim", "release_cl
          "desk_esc", "desk_summon", "desk_first_run", "desk_dedup",
          "desk_strip_env_preview", "desk_workflow_dry_run",
          "desk_update_offer", "desk_update_approve_download",
-         "desk_update_downloaded",
+         "desk_update_downloaded", "desk_deeper_snapshot",
+         "desk_resolve_target", "desk_workflow_import_preview",
          "desk_update_approve_restart",
          "attach_prompt_gate", "validate_prompt_gate", "compile_prompt",
          "teachback_start", "teachback_check"]
@@ -382,6 +383,11 @@ def _dispatch(room, token, method, args):
             room.desk_update_approve_download(
                 actor, args.get("approve"), args.get("version"),
                 args.get("sha256")),
+        "desk_deeper_snapshot": lambda: room.desk_deeper_snapshot(actor),
+        "desk_resolve_target": lambda: room.desk_resolve_target(
+            actor, args.get("controls"), args.get("query")),
+        "desk_workflow_import_preview": lambda:
+            room.desk_workflow_import_preview(actor, args.get("payload")),
         "desk_update_downloaded": lambda: room.desk_update_downloaded(
             actor, args.get("sha256")),
         "desk_update_approve_restart": lambda:

@@ -171,3 +171,68 @@ class AdversarialTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             WorkflowReplay().run(WF, {"app": "Mail", "num": 1},
                                  acts="false")
+
+from kevoroom.desk import (AuditChain, CrashRecovery, capture_decision,
+    display_point, local_grammar, provider_matrix, resolve_target,
+    update_channel, workflow_export, workflow_import_preview)
+
+class DeeperTests(unittest.TestCase):
+    def test_resolve_invoke_click_screenshot(self):
+        controls = [{"name": "Search", "role": "button",
+                     "invokable": True, "centre": [10, 10]},
+                    {"name": "Save", "role": "button",
+                     "centre": [20, 20]}]
+        self.assertEqual(resolve_target(controls, "search")["route"],
+                         "invoke")
+        self.assertEqual(resolve_target(controls, "Save")["route"],
+                         "click-centre")
+        dup = controls + [dict(controls[0])]
+        self.assertEqual(resolve_target(dup, "Search")["route"],
+                         "screenshot-on-demand")
+        self.assertEqual(resolve_target([], "Nope")["model_calls"], 1)
+    def test_capture_and_matrix(self):
+        self.assertTrue(capture_decision("on-demand", False)["send"])
+        self.assertFalse(capture_decision("stream", False,
+                                          listening=True)["send"])
+        self.assertTrue(capture_decision("stream", True,
+                                         listening=True)["send"])
+        self.assertEqual(provider_matrix()["default"], "local")
+    def test_grammar_follow_up_window(self):
+        self.assertTrue(local_grammar("next tab")["local"])
+        self.assertTrue(local_grammar("press primary+a")["local"])
+        self.assertFalse(local_grammar("a little more")["local"])
+        self.assertTrue(local_grammar("a little more", "scroll", 5)
+                        ["local"])
+        self.assertFalse(local_grammar("a little more", "scroll", 99)
+                         ["local"])
+    def test_workflow_share_import(self):
+        exported = workflow_export(WF)
+        preview = workflow_import_preview(exported)
+        self.assertTrue(preview["dry_run_only"])
+        self.assertEqual(preview["approval_steps"], [3])
+        with self.assertRaises(ValueError):
+            workflow_import_preview({"name": "x", "steps": [
+                {"kind": "act", "title": "Open", "command": "rm"}]})
+    def test_recovery_never_reacts(self):
+        rec = CrashRecovery()
+        rec.checkpoint(0, "done"); rec.checkpoint(1, "done")
+        self.assertEqual(rec.resume_from(4)["step"], 2)
+        rec.checkpoint(2, "uncertain")
+        self.assertFalse(rec.resume_from(4)["resume"])
+    def test_display_and_update_channel(self):
+        out = display_point([100, 50], {"scale": 1.5,
+                                        "origin": [1920, 0],
+                                        "size": [1280, 720]})
+        self.assertEqual(out["physical"], [2070.0, 75.0])
+        self.assertTrue(out["inside"])
+        self.assertFalse(update_channel()["daily_check"])
+        with self.assertRaises(ValueError):
+            update_channel("nightly")
+    def test_audit_chain(self):
+        chain = AuditChain()
+        chain.append("submit", "scroll down")
+        chain.append("confirm", "token: abcdefghij")
+        self.assertNotIn("abcdefghij", chain.entries[1]["detail"])
+        self.assertTrue(chain.verify()["ok"])
+        chain.entries[0]["detail"] = "tampered"
+        self.assertFalse(chain.verify()["ok"])

@@ -1665,6 +1665,15 @@ class Room:
     def desk_update_downloaded(self, actor, sha256):
         from .desk import update_downloaded
         with self.lock: return update_downloaded(self, actor, sha256)
+    def desk_deeper_snapshot(self, actor):
+        from .desk import deeper_snapshot
+        with self.lock: return deeper_snapshot(self, actor)
+    def desk_resolve_target(self, actor, controls, query):
+        from .desk import resolve_target_api
+        with self.lock: return resolve_target_api(self, actor, controls, query)
+    def desk_workflow_import_preview(self, actor, payload):
+        from .desk import workflow_import_api
+        with self.lock: return workflow_import_api(self, actor, payload)
     def desk_update_approve_restart(self, actor, approve=None,
                                     version=None, sha256=None):
         from .desk import update_approve_restart

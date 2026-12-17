@@ -3546,6 +3546,40 @@
    ],
    "source": "OpenSky harvest Dec 16-17 2026",
    "status": "built"
+  },
+  {
+   "allocation": [
+    "AnF",
+    "KevoRoom",
+    "shared"
+   ],
+   "capability": "Accessibility-tree-first targeting (invoke>click>screenshot), capture policy, provider matrix, local grammar, workflow share/import, update channel, crash recovery, DPI transform, keyboard path, audit chain",
+   "date": "2026-12-16",
+   "evidence": "kevoroom/desk.py deeper mine + dispatch, tests/test_desk.py 23 tests; OPENSKY.md deeper mine; native a11y/invoke/device UNVERIFIED",
+   "gate": {
+    "check": "Core tests green: invoke/click/screenshot routes, ambiguity fallback, capture gating, grammar follow-up window, import dry-run-only, recovery never re-acts, DPI transform, audit chain tamper detection; device proof owed in next_action",
+    "examples": [
+     "Replay a saved workflow with wait/expect steps, confirm before send",
+     "First run with no account proves the local route offline"
+    ],
+    "interview": {
+     "note": "Standing direction: mine littlest lessons, implement safe thin slice, queue rest gated",
+     "status": "clear"
+    },
+    "outcome": "Targets resolve locally before screenshots; sharing/recovery/update paths stay owner-approved and auditable",
+    "research": [
+     "OpenSky primary repo verified Dec 16-17 2026, OPENSKY.md"
+    ]
+   },
+   "next_action": "AnF device side: real accessibility tree per OS, native invoke, multi-monitor capture, temp cleanup, changed-pixel feedback; screenshot/device proof",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "optimizer audit",
+    "guardrails scanner",
+    "tier router"
+   ],
+   "source": "OpenSky deeper harvest Dec 16-17 2026 (mechanisms only, original code, no install)",
+   "status": "built"
   }
  ],
  "note": "Seeded from real studies/reports/queues in ~/workspace. Evidence cites PRs/reports; anything not device-proven is marked UNVERIFIED. Statuses: learned/queued/built/proven/failed/rejected.",

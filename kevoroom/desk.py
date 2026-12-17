@@ -572,3 +572,239 @@ def update_approve_restart(room, actor, approve=None, version=None,
                            sha256=None):
     return _board(room, actor).update.approve_restart(
         approve, version, sha256)
+
+# -- deeper mine: targeting, capture, providers, recovery -------------------
+def resolve_target(controls, query):
+    """Accessibility-tree-first lookup before any screenshot/model call.
+
+    Exact unique match on a supported control resolves locally: invoke
+    directly when the control supports it (pointer stays put), else
+    click its centre after a drift re-check. Ambiguity or no match
+    falls back to a screenshot on demand -- never a guess.
+    """
+    wanted = str(query or "").strip().lower()
+    if not wanted:
+        raise ValueError("query required")
+    matches = []
+    for control in controls or []:
+        if not isinstance(control, dict):
+            continue
+        if control.get("editable") or control.get("password") \
+                or control.get("disabled"):
+            continue
+        name = str(control.get("name") or control.get("label") or "")
+        if name.strip().lower() == wanted:
+            matches.append(control)
+    if len(matches) != 1:
+        return {"route": "screenshot-on-demand", "matches": len(matches),
+                "model_calls": 1, "screenshot": True,
+                "reason": "ambiguous" if matches else "no-local-match"}
+    control = matches[0]
+    centre = control.get("centre") or control.get("center")
+    if control.get("invokable") and str(
+            control.get("role") or "").lower() in ("button", "link",
+                                                   "menuitem", "tab"):
+        return {"route": "invoke", "matches": 1, "model_calls": 0,
+                "screenshot": False, "pointer_moves": False,
+                "centre": centre, "needs_approval": True}
+    return {"route": "click-centre", "matches": 1, "model_calls": 0,
+            "screenshot": False, "pointer_moves": True,
+            "centre": centre, "needs_approval": True,
+            "drift_recheck": True}
+
+def capture_decision(mode, changed, dedup_send=True, listening=False):
+    """Screenshot on demand by default; streaming is change-gated."""
+    if mode == "on-demand":
+        return {"send": True, "reason": "requested",
+                "streaming": False}
+    if mode == "stream":
+        if not listening:
+            return {"send": False, "reason": "not-listening",
+                    "streaming": False}
+        if changed and dedup_send:
+            return {"send": True, "reason": "screen-changed",
+                    "streaming": True, "check_interval_s": 1}
+        return {"send": False, "reason": "unchanged-note",
+                "streaming": True, "check_interval_s": 1}
+    raise ValueError("mode must be on-demand or stream")
+
+PROVIDER_MATRIX = [
+    {"provider": "local", "voice": "local-whisper", "vision": True,
+     "tools": True, "stream": False, "offline": True, "tier": "local"},
+    {"provider": "groq", "voice": False, "vision": False, "tools": True,
+     "stream": False, "offline": False, "tier": "A"},
+    {"provider": "cerebras", "voice": False, "vision": False,
+     "tools": True, "stream": False, "offline": False, "tier": "A"},
+    {"provider": "openrouter", "voice": "clip", "vision": True,
+     "tools": True, "stream": False, "offline": False, "tier": "A"},
+    {"provider": "gemini", "voice": "live", "vision": True, "tools": True,
+     "stream": True, "offline": False, "tier": "B"},
+    {"provider": "mistral", "voice": False, "vision": True, "tools": True,
+     "stream": False, "offline": False, "tier": "B"},
+    {"provider": "nvidia", "voice": False, "vision": True, "tools": True,
+     "stream": False, "offline": False, "tier": "B"},
+    {"provider": "live-stream", "voice": "live", "vision": True,
+     "tools": True, "stream": True, "offline": False, "tier": "B"},
+    {"provider": "custom", "voice": "local-whisper", "vision": True,
+     "tools": True, "stream": False, "offline": "loopback-only",
+     "tier": "depends"},
+]
+
+def provider_matrix():
+    return {"rows": [dict(r) for r in PROVIDER_MATRIX],
+            "default": "local",
+            "rule": "capability never overrides the Tier A/B wall"}
+
+_GRAMMAR = [
+    (r"open (downloads|documents|home)", "open_folder"),
+    (r"(next|previous) tab", "tab_move"),
+    (r"switch to tab ([1-8])", "tab_select"),
+    (r"go (back|forward)", "history"),
+    (r"zoom (in|out)|reset zoom", "zoom"),
+    (r"press primary\+([a-z])", "shortcut"),
+    (r"hide numbers", "hide_numbers"),
+    (r"a little more", "follow_up"),
+]
+def local_grammar(text, last_action=None, seconds_since=999):
+    """Wider exact local grammar; follow-ups only inside 15 seconds."""
+    base = local_command(text)
+    if base["local"]:
+        return base
+    norm = re.sub(r"\s+", " ", str(text or "")).strip().lower().strip(".! ")
+    for pattern, action in _GRAMMAR:
+        match = re.fullmatch(pattern, norm)
+        if match:
+            if action == "follow_up" and not (
+                    last_action and seconds_since <= 15):
+                return {"local": False, "action": None, "args": {},
+                        "model_calls": 1}
+            return {"local": True, "action": action,
+                    "args": {"match": match.group(0)}, "model_calls": 0}
+    return {"local": False, "action": None, "args": {}, "model_calls": 1}
+
+def workflow_export(workflow):
+    """Shareable copy: templates only, never runtime values or secrets."""
+    names = set()
+    for step in workflow.get("steps") or []:
+        for value in (step or {}).values():
+            if isinstance(value, str):
+                names.update(_VAR_RE.findall(value))
+    steps = _validate(workflow, {n: "{{" + n + "}}" for n in names})
+    name = str(workflow.get("name") or "workflow")
+    if not re.fullmatch(r"[A-Za-z][A-Za-z0-9-]{0,47}", name):
+        raise ValueError("workflow name: letter, then letters/numbers/-")
+    return {"name": name, "steps": steps, "signed": False,
+            "note": "Import is dry-run only until the owner signs it."}
+
+def workflow_import_preview(payload):
+    if not isinstance(payload, dict):
+        raise ValueError("import must be an object")
+    exported = workflow_export(payload)
+    approval = [i for i, s in enumerate(exported["steps"])
+                if s["kind"] == "act" and classify_step(s["title"])]
+    return {**exported, "approval_steps": approval,
+            "acts": False, "dry_run_only": True}
+
+def update_channel(channel="stable", daily_check=False):
+    if channel not in ("stable", "prerelease"):
+        raise ValueError("channel must be stable or prerelease")
+    return {"channel": channel, "daily_check": bool(daily_check),
+            "check_payload": "version only; no commands, keys, "
+                             "screenshots, or audio",
+            "ask_before_download": True, "ask_before_restart": True}
+
+class CrashRecovery:
+    """Resume after a crash without ever re-acting a completed step;
+    an uncertain step stops the replay instead of double-clicking."""
+    def __init__(self):
+        self.completed, self.uncertain = [], None
+    def checkpoint(self, index, status):
+        if status == "done":
+            if index not in self.completed:
+                self.completed.append(index)
+        elif status == "uncertain":
+            self.uncertain = index
+        return self.snapshot()
+    def resume_from(self, total_steps):
+        if self.uncertain is not None:
+            return {"resume": False, "reason": "uncertain-step",
+                    "step": self.uncertain,
+                    "detail": "Check the app; never click twice."}
+        nxt = next((i for i in range(total_steps)
+                    if i not in self.completed), None)
+        return {"resume": nxt is not None, "step": nxt,
+                "completed": sorted(self.completed)}
+    def snapshot(self):
+        return {"completed": sorted(self.completed),
+                "uncertain": self.uncertain,
+                "temp_cleanup": "delete temp media on start and stop"}
+
+def display_point(point, display):
+    """Logical<->physical coordinates for multi-monitor / DPI scaling."""
+    scale = float((display or {}).get("scale", 1))
+    if not 0.5 <= scale <= 4:
+        raise ValueError("display scale out of range")
+    origin = (display or {}).get("origin", [0, 0])
+    size = (display or {}).get("size")
+    x = origin[0] + point[0] * scale
+    y = origin[1] + point[1] * scale
+    inside = True
+    if size:
+        inside = (origin[0] <= x < origin[0] + size[0] * scale
+                  and origin[1] <= y < origin[1] + size[1] * scale)
+    return {"physical": [round(x, 1), round(y, 1)], "scale": scale,
+            "inside": inside,
+            "primary_only_capture": bool(
+                (display or {}).get("primary", True))}
+
+KEYBOARD_PATH = [
+    {"keys": "Ctrl+Space", "action": "summon / push-to-talk"},
+    {"keys": "Esc", "action": "stop; Esc again hides"},
+    {"keys": "Enter", "action": "approve once, only while review "
+                                 "is visible"},
+    {"keys": "Tab / Shift+Tab", "action": "move through controls"},
+    {"keys": "Arrow keys", "action": "move badge selection"},
+    {"keys": "Type a number + Enter", "action": "select numbered "
+                                               "control, then review"},
+]
+
+class AuditChain:
+    """Append-only hash-chained audit; replay verifies every link."""
+    def __init__(self):
+        self.entries = []
+    def append(self, action, detail=""):
+        detail = _SECRET_RE.sub("[redacted]", str(detail))[:500]
+        prev = self.entries[-1]["hash"] if self.entries else "genesis"
+        body = {"seq": len(self.entries), "action": str(action),
+                "detail": detail, "prev": prev}
+        body["hash"] = hashlib.sha256(
+            _canonical(body)).hexdigest()
+        self.entries.append(body)
+        return dict(body)
+    def verify(self):
+        prev = "genesis"
+        for i, entry in enumerate(self.entries):
+            body = {k: entry[k] for k in ("seq", "action", "detail",
+                                          "prev")}
+            if entry["seq"] != i or entry["prev"] != prev or \
+                    entry["hash"] != hashlib.sha256(
+                        _canonical(body)).hexdigest():
+                return {"ok": False, "at": i}
+            prev = entry["hash"]
+        return {"ok": True, "entries": len(self.entries)}
+
+def deeper_snapshot(room, actor):
+    _board(room, actor)
+    return {"provider_matrix": provider_matrix(),
+            "keyboard_path": KEYBOARD_PATH,
+            "update_channel": update_channel(),
+            "capture_default": "on-demand",
+            "targeting": "accessibility-tree-first, invoke before click"}
+
+def resolve_target_api(room, actor, controls, query):
+    _board(room, actor)
+    return resolve_target(controls, query)
+
+def workflow_import_api(room, actor, payload):
+    _board(room, actor)
+    return workflow_import_preview(payload)
