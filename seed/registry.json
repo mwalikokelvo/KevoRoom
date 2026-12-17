@@ -3514,7 +3514,7 @@
   },
   {
    "date": "2026-12-13",
-   "rule": "Prompt Pyramid FOREVER gate (Dec 13 2026): everything passes through \u2014 outcome + pass/fail check, research-first evidence, interview when unclear, real examples/taste before building; massive prompts/ALL CAPS/think-hard pressure rejected as substitutes in Ask, task creation, PR checklist and registry harvest",
+   "rule": "Prompt Pyramid FOREVER gate (Dec 13 2026): everything passes through — outcome + pass/fail check, research-first evidence, interview when unclear, real examples/taste before building; massive prompts/ALL CAPS/think-hard pressure rejected as substitutes in Ask, task creation, PR checklist and registry harvest",
    "source": "User Dec 13 2026"
   },
   {
@@ -3533,7 +3533,7 @@
   },
   {
    "date": "2026-12-13",
-   "rule": "Local-AI safety (Dec 13 video): right-size the model (smallest that does the task); local != safe if exposed \u2014 bind 127.0.0.1 only, never 0.0.0.0/LAN, Ollama expose off, remote via HTTPS tunnel/proxy to localhost; model weights data-only .gguf/.safetensors (+ears .onnx) with pinned SHA-256, pickle-family (.pkl/.pt/.pth/.bin/.ckpt/.joblib), executables and archives refused, trust_remote_code always OFF; free tokens but RAM/battery/heat real, honest RAM tiers (<16GB escalation can page/slow, 8GB = small always-on brain)",
+   "rule": "Local-AI safety (Dec 13 video): right-size the model (smallest that does the task); local != safe if exposed — bind 127.0.0.1 only, never 0.0.0.0/LAN, Ollama expose off, remote via HTTPS tunnel/proxy to localhost; model weights data-only .gguf/.safetensors (+ears .onnx) with pinned SHA-256, pickle-family (.pkl/.pt/.pth/.bin/.ckpt/.joblib), executables and archives refused, trust_remote_code always OFF; free tokens but RAM/battery/heat real, honest RAM tiers (<16GB escalation can page/slow, 8GB = small always-on brain)",
    "source": "User video Dec 13 2026; audit AnF #399, KevoRoom #29, OmniRoute loopback fix"
   },
   {

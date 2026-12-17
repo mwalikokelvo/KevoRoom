@@ -46,7 +46,7 @@ drive/dry-run foreground only, step list with per-step timings,
 Mode switch UI + AnF wiring with screenshot proof; six-clock timing
 log + replay in AnF; per-app notes scoping; exclude-app/private
 capture in AnF screen lane; MCP-through-safety-gate for partner
-agents; starts-before-finish partial-transcript intake (deterministic
+agents; Esc-twice stop in AnF; starts-before-finish partial-transcript intake (deterministic
 first, paged local model cannot hold cloud latency on 8.3GB).
 Rejected: curl|sh install, unsigned-binary trust, cloud screen/mic
 streaming as default, star-count trust, copying code/look.

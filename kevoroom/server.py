@@ -61,7 +61,8 @@ TOOLS = ["whoami", "inbox", "post", "claim_task", "heartbeat_claim", "release_cl
          "optimizer_audit",
          "pill_snapshot", "pill_listen", "pill_stop_listening", "pill_submit",
          "pill_safety_check", "pill_confirm", "pill_finish_lane",
-         "pill_stop_lane", "pill_kill",
+         "pill_stop_lane", "pill_kill", "pill_set_action_mode",
+         "pill_tick", "pill_user_takeover", "pill_start_step", "pill_finish_step",
          "attach_prompt_gate", "validate_prompt_gate", "compile_prompt",
          "teachback_start", "teachback_check"]
 
@@ -325,13 +326,20 @@ def _dispatch(room, token, method, args):
         "pill_listen": lambda: room.pill_listen(
             actor, args.get("mode", "push_to_talk"), args.get("consent", False)),
         "pill_stop_listening": lambda: room.pill_stop_listening(actor),
-        "pill_submit": lambda: room.pill_submit(actor, args.get("title", "")),
+        "pill_submit": lambda: room.pill_submit(actor, args.get("title", ""), steps=args.get("steps")),
         "pill_safety_check": lambda: room.pill_safety_check(actor),
         "pill_confirm": lambda: room.pill_confirm(actor, args.get("approve")),
         "pill_finish_lane": lambda: room.pill_finish_lane(
             actor, args["lane_id"], args.get("ok")),
         "pill_stop_lane": lambda: room.pill_stop_lane(actor, args["lane_id"]),
         "pill_kill": lambda: room.pill_kill(actor),
+        "pill_set_action_mode": lambda: room.pill_set_action_mode(
+            actor, args.get("mode"), args.get("allow_drive", False)),
+        "pill_tick": lambda: room.pill_tick(actor),
+        "pill_user_takeover": lambda: room.pill_user_takeover(actor),
+        "pill_start_step": lambda: room.pill_start_step(actor, args.get("index")),
+        "pill_finish_step": lambda: room.pill_finish_step(
+            actor, args.get("index"), args.get("ok")),
     }
     if method not in fn: raise ValueError(f"unknown method {method}")
     return fn[method]()

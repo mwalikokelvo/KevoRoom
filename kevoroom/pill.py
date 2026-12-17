@@ -19,7 +19,7 @@ import time
 from .hands_free import parse_spoken_command
 from .lanes import APPROVAL_CLASS, LaneBoard
 
-STATES = ("idle", "listening", "safety-check", "acting", "confirm")
+STATES = ("idle", "listening", "safety-check", "acting", "confirm", "planned")
 # Action modes (Freefall harvest Dec 16, 2026; original code):
 # dry-run plans and acts on nothing (default), guide explains/points
 # and never acts, background acts without moving the pointer, drive
@@ -28,7 +28,7 @@ ACTION_MODES = ("dry-run", "guide", "background", "drive")
 CONFIRM_COUNTDOWN_S = 30
 LABELS = {"idle": "Talk or type", "listening": "Listening",
           "safety-check": "Checking for safety", "acting": "Acting",
-          "confirm": "Needs your approval"}
+          "confirm": "Needs your approval", "planned": "Planned, not acting"}
 _ACTION_WORDS = (
     ("send", r"send\w*|sent|text\w*|repl\w+|forward\w*|e?mail\w*|messag\w*|post\w*"),
     ("pay", r"pay\w*|paid|buy\w*|bought|order\w*|purchas\w*|checkout|"
@@ -80,8 +80,10 @@ class PillBoard:
             raise ValueError(f"bad action mode: {mode}")
         if mode == "drive" and allow_drive is not True:
             raise ValueError("drive mode needs explicit enable")
-        if mode == "drive" and self.state != "idle":
-            raise ValueError("enable drive only while idle")
+        if self.state != "idle" or any(
+                l["status"] not in ("done", "failed", "stopped")
+                for l in self.board.snapshot()["lanes"]):
+            raise ValueError("switch action mode only while idle")
         self.action_mode = mode
         return self.snapshot()
 
@@ -133,20 +135,26 @@ class PillBoard:
                         else "foreground")
         kind = derived_kind if kind == "background" and \
             derived_kind == "foreground" else (kind or derived_kind)
+        if steps is None:
+            steps = []
+        if not isinstance(steps, list) or len(steps) > 20 or not all(
+                isinstance(x, str) and 0 < len(x.strip()) <= 120
+                and not _BARE_SECRET_RE.search(x)
+                and parse_spoken_command(x)["kind"] != "refused"
+                for x in steps):
+            raise ValueError("steps must be a list of up to 20 short strings")
+        clean_steps = [{"title": " ".join(x.split()), "status": "pending",
+                        "duration_s": None, "_t0": None} for x in steps]
         # Barge-in from lane state, not pill state: listening must not
         # mask a running foreground lane.
         for lane in self.board.snapshot()["lanes"]:
-            if lane["kind"] == "foreground" and lane["status"] == "running":
+            if lane["kind"] == "foreground" and lane["status"] in (
+                    "running", "planned"):
                 self.board.stop(lane["id"])
-        steps = list(steps or [])
-        if len(steps) > 20 or not all(isinstance(x, str) and x.strip()
-                                       for x in steps):
-            raise ValueError("steps must be up to 20 non-empty strings")
-        self._steps = [{"title": " ".join(x.split()), "status": "pending",
-                        "duration_s": None, "_t0": None} for x in steps]
         self.mode, self.consent = "push_to_talk", False
         self._seq += 1
         lane_id = f"lane-{self._seq}"
+        self._steps, self._mode_detail = clean_steps, ""
         self.board.add(lane_id, title, kind, effective)
         self.board.start(lane_id)  # queued -> checking_safety, never unchecked
         self._current = lane_id
@@ -160,8 +168,8 @@ class PillBoard:
         if not self._acts:  # dry-run/guide: plan only, nothing to approve
             self._mode_detail = (f"{self.action_mode}: would "
                                  f"{lane['action']}, acts on nothing")
-            self.board.safety_result(self._current, True)
-            self.state = "acting"
+            self.board.plan(self._current, self._mode_detail)
+            self.state = "planned"
             return self.snapshot()
         ok = lane["action"] not in APPROVAL_CLASS
         self.board.safety_result(
@@ -185,18 +193,27 @@ class PillBoard:
         """User touched mouse/keyboard: drive/dry-run foreground stops,
         background lanes keep running (pointer never theirs)."""
         stopped = []
-        if self.action_mode in ("drive", "dry-run"):
+        if self.action_mode in ("drive", "dry-run", "guide"):
             for lane in self.board.snapshot()["lanes"]:
-                if lane["kind"] == "foreground" and lane["status"] == "running":
+                if lane["kind"] == "foreground" and lane["status"] not in (
+                        "done", "failed", "stopped"):
                     self.board.stop(lane["id"]); stopped.append(lane["id"])
                     if lane["id"] == self._current:
                         self._current = None
+            if stopped:
+                self._confirm_deadline = None
+                self._steps = []
             self._sync()
         return {**self.snapshot(), "stopped": stopped}
 
     # -- step timings --------------------------------------------------
     def start_step(self, index):
+        if self.state not in ("acting", "planned"):
+            raise ValueError("steps run only while acting or planned")
         step = self._step(index)
+        if any(st["status"] in ("pending", "running")
+               for st in self._steps[:index]):
+            raise ValueError("steps run in order")
         if step["status"] != "pending":
             raise ValueError("step not pending")
         if any(s["status"] == "running" for s in self._steps):
@@ -208,7 +225,7 @@ class PillBoard:
         if not isinstance(ok, bool):
             raise ValueError("ok must be a boolean")
         step = self._step(index)
-        if step["status"] != "running":
+        if self.state not in ("acting", "planned") or step["status"] != "running":
             raise ValueError("step not running")
         step["duration_s"] = round(self._now() - step["_t0"], 3)
         step["status"], step["_t0"] = ("done" if ok else "failed"), None
@@ -262,6 +279,7 @@ class PillBoard:
         self.state, self.mode, self.consent, self._current = (
             "idle", "push_to_talk", False, None)
         self._confirm_deadline = None
+        self.action_mode, self._steps, self._mode_detail = "dry-run", [], ""
         return {**self.snapshot(), "stopped": stopped}
 
     # -- snapshot --------------------------------------------------------
@@ -277,6 +295,8 @@ class PillBoard:
             self.state = "safety-check"
         elif any(l["status"] == "running" for l in lanes):
             self.state = "acting"
+        elif any(l["status"] == "planned" for l in lanes):
+            self.state = "planned"
         else:
             self.state = "idle"
             self.mode, self.consent = "push_to_talk", False
@@ -322,8 +342,28 @@ def stop_listening(room, actor):
     return _board(room, actor).stop_listening()
 
 
-def submit(room, actor, title, kind=None, action=None):
-    return _board(room, actor).submit(title, kind, action)
+def submit(room, actor, title, kind=None, action=None, steps=None):
+    return _board(room, actor).submit(title, kind, action, steps)
+
+
+def set_action_mode(room, actor, mode, allow_drive=False):
+    return _board(room, actor).set_action_mode(mode, allow_drive)
+
+
+def tick(room, actor):
+    return _board(room, actor).tick()
+
+
+def user_takeover(room, actor):
+    return _board(room, actor).user_takeover()
+
+
+def start_step(room, actor, index):
+    return _board(room, actor).start_step(index)
+
+
+def finish_step(room, actor, index, ok=None):
+    return _board(room, actor).finish_step(index, ok)
 
 
 def safety_check(room, actor):
