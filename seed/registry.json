@@ -4697,6 +4697,90 @@
    ],
    "source": "Dec 17 2026 free-video carousel",
    "status": "rejected"
+  },
+  {
+   "allocation": [
+    "shared"
+   ],
+   "capability": "Privacy defense core: surveillance refusal, passkey-first auth choice, private typing, screen privacy, camera indicator, public-typing and share checklists, design-gate privacy states",
+   "date": "2026-12-17",
+   "evidence": "PRIVACY_DEFENSE.md; kevoroom/privacy_defense.py reuses procedure.is_secret_field, 24 tests incl. refusal and fail-closed unknowns; device UNVERIFIED",
+   "gate": {
+    "check": "Unit tests green incl. surveillance refusal however dressed, unknown never a pass, core checklist items cannot be na; device proof per slice before done",
+    "examples": [
+     "Passkey beside a phishable fallback warns; a public machine gets a refusal, never a checklist pass",
+     "Masked field, hold-only reveal that remasks, camera indicator driven by real frames"
+    ],
+    "interview": {
+     "note": "Clear from record: standing build rules, defenses only, honest limits; taste questions per app slice where a real choice is open",
+     "status": "clear"
+    },
+    "outcome": "Secrets are typed rarely, masked always, and never given to a camera, mic or shared screen by accident; no inference about people ever",
+    "research": [
+     "the privacy defense doc: video inspection (N=1, audio UNVERIFIED), peer-reviewed side-channel conditions, passkey and platform defense docs",
+     "Repo state Dec 17: deskflow capture scope, safecore masking, procedure classifier, listening state, design gate; display and auth side missing"
+    ]
+   },
+   "next_action": "Per-app wiring slices with device proof; second independent reviewer owed",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "capture banner and lifecycle entries",
+    "per-source privacy panel",
+    "masking verification procedure"
+   ],
+   "source": "Dec 17 2026 typing-privacy video batch, PRIVACY_DEFENSE.md (mechanisms paraphrased, original code, audio UNVERIFIED)",
+   "status": "built"
+  },
+  {
+   "allocation": [
+    "AnF",
+    "AnFBooks",
+    "AnFSpanish",
+    "KevoRoom"
+   ],
+   "capability": "Privacy defense per-app slices: AnF indicator/gate/idle lock and owner-drawn redaction, Books generic notifications and FLAG_SECURE secret screens, Spanish private fields and share-check, KevoRoom PWA blur/re-lock and checklist UI",
+   "date": "2026-12-17",
+   "evidence": "PRIVACY_DEFENSE.md queued list with proof per slice; every device surface UNVERIFIED",
+   "gate": {
+    "check": "Per slice: tests green, real-device proof named in the queued slices list (frames, recents, lock screen, tab-hide), user verdict",
+    "examples": [
+     "Passkey beside a phishable fallback warns; a public machine gets a refusal, never a checklist pass",
+     "Masked field, hold-only reveal that remasks, camera indicator driven by real frames"
+    ],
+    "interview": {
+     "note": "Clear from record: standing build rules, defenses only, honest limits; taste questions per app slice where a real choice is open",
+     "status": "clear"
+    },
+    "outcome": "Each app ships only its slice on the shared contracts, proven on a real device",
+    "research": [
+     "the privacy defense doc: video inspection (N=1, audio UNVERIFIED), peer-reviewed side-channel conditions, passkey and platform defense docs",
+     "Repo state Dec 17: deskflow capture scope, safecore masking, procedure classifier, listening state, design gate; display and auth side missing"
+    ]
+   },
+   "next_action": "KevoRoom PWA blur first (no device dependency), then phone slices when proof is possible",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "design gate PR wiring",
+    "safecore masking plan"
+   ],
+   "source": "Dec 17 2026 typing-privacy video batch, PRIVACY_DEFENSE.md (mechanisms paraphrased, original code, audio UNVERIFIED)",
+   "status": "queued"
+  },
+  {
+   "allocation": [
+    "shared"
+   ],
+   "capability": "Privacy rejected routes: typing reconstruction, lip reading, gaze/hand/acoustic/thermal/reflection inference, surveillance, keylogging, OCR-of-secrets scans, pattern unlock, safe verdicts, scare copy",
+   "date": "2026-12-17",
+   "evidence": "PRIVACY_DEFENSE.md: claim N=1 unproven magnitude, lab conditions stated; refusal encoded in request_decision with tests, not just prose",
+   "next_action": "Never revisit the inference routes; revisit only defense evidence as platform APIs change",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "demo literacy checklist, built",
+    "owner-confirmed share-check, built"
+   ],
+   "source": "Dec 17 2026 typing-privacy video batch, PRIVACY_DEFENSE.md (mechanisms paraphrased, original code, audio UNVERIFIED)",
+   "status": "rejected"
   }
  ],
  "note": "Seeded from real studies/reports/queues in ~/workspace. Evidence cites PRs/reports; anything not device-proven is marked UNVERIFIED. Statuses: learned/queued/built/proven/failed/rejected.",
@@ -4733,7 +4817,7 @@
   },
   {
    "date": "2026-12-13",
-   "rule": "Prompt Pyramid FOREVER gate (Dec 13 2026): everything passes through — outcome + pass/fail check, research-first evidence, interview when unclear, real examples/taste before building; massive prompts/ALL CAPS/think-hard pressure rejected as substitutes in Ask, task creation, PR checklist and registry harvest",
+   "rule": "Prompt Pyramid FOREVER gate (Dec 13 2026): everything passes through \u2014 outcome + pass/fail check, research-first evidence, interview when unclear, real examples/taste before building; massive prompts/ALL CAPS/think-hard pressure rejected as substitutes in Ask, task creation, PR checklist and registry harvest",
    "source": "User Dec 13 2026"
   },
   {
@@ -4752,7 +4836,7 @@
   },
   {
    "date": "2026-12-13",
-   "rule": "Local-AI safety (Dec 13 video): right-size the model (smallest that does the task); local != safe if exposed — bind 127.0.0.1 only, never 0.0.0.0/LAN, Ollama expose off, remote via HTTPS tunnel/proxy to localhost; model weights data-only .gguf/.safetensors (+ears .onnx) with pinned SHA-256, pickle-family (.pkl/.pt/.pth/.bin/.ckpt/.joblib), executables and archives refused, trust_remote_code always OFF; free tokens but RAM/battery/heat real, honest RAM tiers (<16GB escalation can page/slow, 8GB = small always-on brain)",
+   "rule": "Local-AI safety (Dec 13 video): right-size the model (smallest that does the task); local != safe if exposed \u2014 bind 127.0.0.1 only, never 0.0.0.0/LAN, Ollama expose off, remote via HTTPS tunnel/proxy to localhost; model weights data-only .gguf/.safetensors (+ears .onnx) with pinned SHA-256, pickle-family (.pkl/.pt/.pth/.bin/.ckpt/.joblib), executables and archives refused, trust_remote_code always OFF; free tokens but RAM/battery/heat real, honest RAM tiers (<16GB escalation can page/slow, 8GB = small always-on brain)",
    "source": "User video Dec 13 2026; audit AnF #399, KevoRoom #29, OmniRoute loopback fix"
   },
   {
