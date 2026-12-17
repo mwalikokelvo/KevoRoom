@@ -39,8 +39,23 @@ CREATE TABLE IF NOT EXISTS notifications(id TEXT PRIMARY KEY,
 """
 
 def _ensure(room):
+    if getattr(room, "_work_ensured", False):
+        return  # DDL+commit on every call was pure poll overhead
     room.db.executescript(SCHEMA)
-    room.db.commit()
+    room.db.executescript("""
+    CREATE INDEX IF NOT EXISTS idx_conv_messages_conv
+        ON conv_messages(conv_id, created);
+    CREATE INDEX IF NOT EXISTS idx_runs_conv ON runs(conv_id, started DESC);
+    CREATE INDEX IF NOT EXISTS idx_notifications_recipient
+        ON notifications(recipient_id, read_at, created DESC);
+    CREATE INDEX IF NOT EXISTS idx_conv_participants_agent
+        ON conv_participants(agent_id, conv_id);
+    CREATE INDEX IF NOT EXISTS idx_conversations_task
+        ON conversations(task_id);
+    CREATE INDEX IF NOT EXISTS idx_routines_due
+        ON routines(enabled, next_run);
+    """)
+    room.db.commit(); room._work_ensured = True
 
 def _owner_id(room):
     r = room.db.execute(
