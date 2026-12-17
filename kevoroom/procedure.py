@@ -225,6 +225,25 @@ def step_sensitive(step):
     return "approval" if step.get("sensitive") is True else None
 
 
+def is_secret_field(field="", field_type=None, autocomplete=None,
+                    value=""):
+    """The one secure-field classifier other cores reuse (privacy
+    defense imports this rather than adding another pattern).
+
+    True for password controls, secret autocomplete tokens,
+    secret-shaped labels, or a secret/card-like value. Callers that
+    must not touch values simply omit ``value``; label/type alone
+    still classify. A False here means "no signal", not proof a
+    field is harmless -- callers with no signal at all fail closed.
+    """
+    field, value = str(field or ""), str(value or "")
+    return (str(field_type or "").lower() == "password"
+            or str(autocomplete or "").lower() in _SECRET_AUTOCOMPLETE
+            or bool(_SECRET_FIELD.search(_for_classification(field)))
+            or bool(value and (_SECRET_RE.search(value)
+                               or _CARD_RE.search(value))))
+
+
 # -- teach-mode recording contract -------------------------------------------
 def _slug(text, taken):
     base = re.sub(r"[^a-z0-9]+", "_", str(text).lower()).strip("_")
@@ -289,12 +308,8 @@ def record_procedure(name, events, params=None, require_text=None,
         elif kind in ("type", "input", "select"):
             field = str(event.get("field") or event.get("name") or "")
             value = str(event.get("value") or "")
-            if str(event.get("field_type") or "").lower() == "password" \
-                    or str(event.get("autocomplete") or "").lower() \
-                    in _SECRET_AUTOCOMPLETE \
-                    or _SECRET_FIELD.search(field) \
-                    or (value and (_SECRET_RE.search(value)
-                                   or _CARD_RE.search(value))):
+            if is_secret_field(field, event.get("field_type"),
+                               event.get("autocomplete"), value):
                 excluded += 1
                 if not steps or steps[-1]["kind"] != "pause":
                     steps.append({"kind": "pause",

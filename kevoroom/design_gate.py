@@ -29,6 +29,10 @@ import re
 SPACING = (0, 4, 8, 12, 16, 24, 32, 48, 64, 96)
 TYPE_SCALE = (12, 14, 16, 18, 20, 24, 32, 40, 56)
 STATES = ("empty", "loading", "error", "success", "focus", "disabled")
+# Screens holding secrets/private content design these too (Dec 17
+# privacy batch): masked by default, and what the screen becomes when
+# hidden, blurred, shared or idle. Ordinary screens are not taxed.
+PRIVACY_STATES = ("masked", "private")
 BRIEF_FIELDS = ("problem", "user", "goal", "why", "result")
 ROOT_PX = 16  # rem base assumed when auditing CSS; stated, not hidden
 _GENERIC = re.compile(r"^(frame|group|rect\w*|layer|div|box|item|copy)\s*\d*$", re.I)
@@ -180,6 +184,19 @@ def check_brief(brief):
         p.append("stagger over 300ms per element reads as lag")
     if (motion or stagger) and brief.get("reduced_motion") is not True:
         p.append("motion without prefers-reduced-motion path")
+    sensitive = brief.get("sensitive_content")
+    if sensitive is not None and not isinstance(sensitive, bool):
+        p.append("sensitive_content must be True or False, stated")
+    elif sensitive is True:
+        missing = [x for x in PRIVACY_STATES if x not in states]
+        if missing:
+            p.append(f"sensitive screen, undesigned privacy states "
+                     f"{missing}: masked by default, private when "
+                     f"hidden/blurred/shared/idle")
+        if brief.get("screenshot_masking_checked") is not True:
+            p.append("sensitive screenshot proof must pass masking "
+                     "first (safecore.masking_plan): proof must not "
+                     "leak the secret it proves is hidden")
     shots = _strings(_list(brief, "screenshots", p), "screenshots", p)
     for need in ("desktop", "mobile"):
         if need not in shots:
