@@ -215,5 +215,59 @@ class Bypass2Test(unittest.TestCase):
         self.assertEqual(out["reason"], "repeat-loop-guard")
 
 
+class Bypass3Test(unittest.TestCase):
+    def test_no_observe_no_mutating(self):
+        s = ControlSession(now=Clock())
+        out = s.act({"kind": "click"}, envelope=s.envelope())
+        self.assertEqual(out["reason"], "no-observation-yet")
+
+    def test_stringly_false_capabilities_and_hud(self):
+        s = fresh(capabilities={"takeover": "false"})
+        self.assertFalse(s.mutating_allowed)
+        s2 = ControlSession(now=Clock())
+        self.assertFalse(s2.observe((0, 0, 10, 10), hud_excluded="false")["ok"])
+        self.assertFalse(mcp_dispatch(s2, "observe",
+                                      {"geometry": [0, 0, 10, 10]})["ok"])
+
+    def test_redaction_bearer_json_probe_bench(self):
+        out = doctor_report([{"name": "x", "ok": False,
+                              "detail": "Authorization: Bearer abcdefghij",
+                              "network_probe": "https://u:p@host/x"}])
+        self.assertNotIn("abcdefghij", str(out))
+        self.assertNotIn("u:p@", str(out))
+        out2 = doctor_report([{"name": "x", "ok": False,
+                               "detail": '"api_key": "supersecretvalue"'}])
+        self.assertNotIn("supersecretvalue", str(out2))
+        self.assertNotIn("supersecretvalue",
+                         str(bench_report([1], hardware="token=supersecretvalue")))
+        self.assertFalse(doctor_report([])["ok"])
+
+    def test_cumulative_deadband_and_nan(self):
+        s = fresh()
+        for _ in range(3):
+            out = s.physical_input(dx=10, dy=0)
+        self.assertTrue(out["paused"])
+        s2 = fresh()
+        self.assertTrue(s2.physical_input(dx=float("nan"))["paused"])
+
+    def test_mcp_actor_spoof_and_confirm_defaults(self):
+        s = fresh()
+        s.physical_input(key=True)
+        self.assertFalse(mcp_dispatch(s, "resume", actor="owner")["ok"])
+        s2 = fresh()
+        s2.act({"kind": "click", "label": "Reset"},
+               envelope=s2.envelope(), destructive=True)
+        self.assertFalse(s2.confirm()["ok"])
+        out = s2.confirm(actor="owner", via="local")
+        self.assertEqual(out["released_action"]["label"], "Reset")
+        self.assertFalse(s2.confirm(actor="owner", via="local")["ok"])
+
+    def test_out_of_bounds_click_refused(self):
+        s = fresh()
+        out = s.act({"kind": "click", "x": 99999, "y": 1},
+                    envelope=s.envelope())
+        self.assertEqual(out["reason"], "out-of-bounds")
+
+
 if __name__ == "__main__":
     unittest.main()

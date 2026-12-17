@@ -9,8 +9,8 @@ were not followed.
 
 ## Verified facts
 
-- Created Dec 15, 2026; about 1.35k stars / 148 forks / 23 open
-  issues at check. Two days old: attention, not trust. Solo
+- Created Dec 15, 2026; about 1.35k stars / 148 forks / 12 open
+  issues (23 issues+PRs) at check. Two days old: attention, not trust. Solo
   maintainer on Linux X11 per GOVERNANCE; open intake, strict merge
   bar; real-hardware reports count as core contributions.
 - License MIT OR Apache-2.0. NOTICE credits design/protocol
@@ -53,9 +53,9 @@ were not followed.
 - Doctor/bench JSON: zero-key readiness first, each failed check
   carries one fix line, doctor discloses it TCP-probes configured
   model hosts. Benchmarks name hardware, condition, n, p50/p95:
-  capture 5.74 ms p50 1080p X11, stop ack 10.74 ms, control loop
-  49 ms/step in Xvfb, local GPU pointer about 25 ms/step on an
-  RTX 4090. Self-reported on high-end hardware; our 8.3 GB laptop
+  capture 5.74 ms p50 1080p X11, control loop 49 ms/step in
+  Xvfb (n/p50/p95 named); stop ack 10.74 ms and GPU pointer
+  about 25 ms/step on RTX 4090 have no n/p95 in their table. Self-reported on high-end hardware; our 8.3 GB laptop
   with integrated graphics is a different claim scope entirely.
 - What-leaves table per mode: local nothing; cloud turn-based
   screenshots+prompts per turn; live mic PCM plus periodic
@@ -120,7 +120,7 @@ were not followed.
 
 ## Built this slice
 
-kevoroom/controlplane.py + tests/test_controlplane.py (24 tests):
+kevoroom/controlplane.py + tests/test_controlplane.py (30 tests):
 ControlSession states active/paused/reviewing/terminated with
 revision-fenced envelope actions, HUD-exclusion fail-closed
 observe, physical-takeover deadband pausing and releasing held
@@ -174,3 +174,10 @@ and AnFSpanish no slice.
 - Copying code, text, assets, or UI; mechanisms only.
 
 Registry 133 -> 135. Device side UNVERIFIED.
+
+Deliberate divergences, stricter than DeskDive: MCP resume cannot
+resume paused/stopped sessions here (owner-only, terminated final);
+point clicks with destructive labels park in confirm; no mode is
+act-capable before observation. DeskDive keyword gate, point-click
+bypass, MCP resume, and headless-without-confirm-surface are
+rejected shapes, recorded from exhaustive review.
