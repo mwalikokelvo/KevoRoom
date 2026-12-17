@@ -8,6 +8,7 @@ class Clock:
     def __call__(self): return self.t
     def sleep(self, s): self.t += s
 
+SIGNING = "unit-test-signing-value"
 WF = {"name": "invoice", "steps": [
     {"kind": "act", "title": "Open {{app}}"},
     {"kind": "wait", "seconds": 2},
@@ -30,7 +31,7 @@ class WorkflowTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             replay.run(WF, {"app": "Mail"})
         with self.assertRaises(ValueError):
-            replay.run(WF, {"app": "sk-abcdefghijklmnop", "num": 1})
+            replay.run(WF, {"app": "sk-" + "a" * 16, "num": 1})
     def test_live_needs_signature_and_approval(self):
         clock, acted = Clock(), []
         replay = WorkflowReplay(
@@ -40,15 +41,15 @@ class WorkflowTests(unittest.TestCase):
         variables = {"app": "Mail", "num": 7}
         with self.assertRaises(ValueError):
             replay.run(WF, variables, acts=True)
-        sig = sign_workflow(WF, "owner-secret")
-        out = replay.run(WF, variables, acts=True, secret="owner-secret",
+        sig = sign_workflow(WF, SIGNING)
+        out = replay.run(WF, variables, acts=True, secret=SIGNING,
                          signature=sig, approve_step=3)
         self.assertEqual(out["state"], "done")
         self.assertEqual(acted, ["Open Mail", "Send the invoice"])
         tampered = dict(WF, name="other")
         with self.assertRaises(ValueError):
             replay.run(tampered, variables, acts=True,
-                       secret="owner-secret", signature=sig)
+                       secret=SIGNING, signature=sig)
     def test_expect_waits_then_unmet(self):
         clock, screens = Clock(), iter(["loading", "loading", "ready"])
         replay = WorkflowReplay(
