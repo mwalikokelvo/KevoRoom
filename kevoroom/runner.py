@@ -302,6 +302,23 @@ def runner_start_run(room, actor, task_id, profile):
         raise PermissionError("task repo is not in this runner's allowlist")
     if task["lease_expires"] <= _now():
         raise PermissionError("task claim lease has expired")
+    # A crashed runner must not brick itself: a run whose heartbeat
+    # stopped longer than any run may live is aborted named (never
+    # completed on a guess), its expired locks dropped. A fresh
+    # abort_requested still blocks -- pause is not a crash.
+    stale_before = _now() - max(int(r["max_runtime_seconds"] or 0), 900)
+    reaped = room.db.execute(
+        "UPDATE runner_runs SET status='aborted', finished=?, "
+        "summary='stale: heartbeat stopped past max runtime; reaped, "
+        "outcome unknown, task not completed' WHERE agent_id=? AND "
+        "status IN ('running','abort_requested') AND heartbeat<=?",
+        (_now(), actor["id"], stale_before))
+    if reaped.rowcount:
+        room.db.execute("DELETE FROM runner_file_locks WHERE agent_id=? "
+                        "AND expires<=?", (actor["id"], _now()))
+        room.db.commit()
+        room._audit(actor["id"], "runner_run_reaped",
+                    f"{reaped.rowcount} stale run(s) aborted")
     if room.db.execute("SELECT 1 FROM runner_runs WHERE agent_id=? AND "
                        "status IN ('running','abort_requested')", (actor["id"],)).fetchone():
         raise PermissionError("runner already has an active run")
