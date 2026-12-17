@@ -120,7 +120,7 @@ were not followed.
 
 ## Built this slice
 
-kevoroom/controlplane.py + tests/test_controlplane.py (18 tests):
+kevoroom/controlplane.py + tests/test_controlplane.py (21 tests):
 ControlSession states active/paused/reviewing/terminated with
 revision-fenced envelope actions, HUD-exclusion fail-closed
 observe, physical-takeover deadband pausing and releasing held

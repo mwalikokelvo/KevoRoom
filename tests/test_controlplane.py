@@ -166,5 +166,29 @@ class McpTest(unittest.TestCase):
         self.assertEqual(s.annotate([])["annotations"], 0)
 
 
+class BypassTest(unittest.TestCase):
+    def test_takeover_during_reviewing_keeps_confirm(self):
+        s = fresh()
+        s.act({"kind": "click"}, envelope=s.envelope(), destructive=True)
+        out = s.physical_input(key=True)
+        self.assertEqual(s.state, "reviewing")
+        self.assertTrue(out["confirm_still_pending"])
+        self.assertFalse(s.resume(actor="owner")["ok"])
+
+    def test_private_provider_allowlist_not_denylist(self):
+        self.assertFalse(route_plan(provider="deepseek")["ok"])
+        self.assertFalse(route_plan(provider="google-gemini")["ok"])
+        self.assertTrue(route_plan(provider="groq")["ok"])
+        self.assertTrue(route_plan(provider="deepseek", private=False)["ok"])
+
+    def test_doctor_and_annotation_redact_secrets(self):
+        out = doctor_report([{"name": "x", "ok": False,
+                              "detail": "api_key=supersecretvalue"}])
+        self.assertNotIn("supersecretvalue", str(out))
+        s = fresh()
+        s.annotate([{"shape": "label", "label": "token=supersecretvalue"}])
+        self.assertNotIn("supersecretvalue", str(s.annotations))
+
+
 if __name__ == "__main__":
     unittest.main()

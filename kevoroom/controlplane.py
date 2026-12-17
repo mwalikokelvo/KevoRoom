@@ -18,6 +18,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import re
 import time
 
 SESSION_STATES = ("active", "paused", "reviewing", "terminated")
@@ -27,6 +28,16 @@ ANNOTATION_SHAPES = ("circle", "box", "arrow", "label")
 # Tier B providers may train/human-review; private screen/voice never
 # routes there (three-tier rule). Local + Tier A only for private.
 TIER_B = ("gemini", "mistral", "nvidia")
+# Private screen/voice cloud allowlist (Tier A + local). Denylist
+# alone is bypassable by aliases and unknown providers.
+PRIVATE_OK = ("", "local", "ollama", "groq", "cerebras", "openrouter")
+_SECRET_RE = re.compile(
+    r"(?i)(api[_-]?key|token|secret|password|authorization)\s*[:=]\s*\S+"
+    r"|\b(?:sk|gsk|AIza)[A-Za-z0-9_\-]{8,}\b")
+
+
+def _redact(text):
+    return _SECRET_RE.sub("[redacted]", str(text))
 VERIFY_MODES = ("os", "visual", "os_then_visual")
 
 
@@ -159,6 +170,11 @@ class ControlSession:
         if self.state in ("terminated", "paused"):
             return {"ok": True, "state": self.state, "paused": self.state == "paused"}
         if key or math.hypot(dx, dy) > self.deadband_px:
+            if self.state == "reviewing":
+                # Takeover must never dissolve a pending confirm.
+                released = self._release()
+                return {"ok": True, "state": self.state, "paused": False,
+                        "released": released, "confirm_still_pending": True}
             self.state = "paused"
             released = self._release()
             self.revision += 1
@@ -195,7 +211,7 @@ class ControlSession:
             shape = str(a.get("shape", "")).lower()
             if shape not in ANNOTATION_SHAPES:
                 return {"ok": False, "reason": f"bad-shape:{shape}"}
-            label = str(a.get("label", ""))[:80]
+            label = _redact(a.get("label", ""))[:80]
             clean.append({"shape": shape, "label": label,
                           "click_through": True,
                           "expires_at": self._now() + max(1, min(120, ttl_s))})
@@ -212,9 +228,12 @@ class ControlSession:
 def route_plan(brain="fast", motor="direct", verify="os", private=True,
                provider="", deadline_s=60):
     """Brain/motor/verify split with tier wall + bounded deadline."""
-    provider = str(provider).lower()
-    if private and any(provider.startswith(t) for t in TIER_B):
+    provider = str(provider).lower().strip()
+    if private and any(t in provider for t in TIER_B):
         return {"ok": False, "reason": "tier-b-private-refused",
+                "provider": provider}
+    if private and provider not in PRIVATE_OK:
+        return {"ok": False, "reason": "private-provider-not-allowlisted",
                 "provider": provider}
     if verify not in VERIFY_MODES:
         return {"ok": False, "reason": "bad-verify-mode"}
@@ -264,9 +283,9 @@ def doctor_report(checks):
     for c in checks:
         item = {"name": str(c.get("name", ""))[:60],
                 "ok": bool(c.get("ok")),
-                "detail": str(c.get("detail", ""))[:200]}
+                "detail": _redact(c.get("detail", ""))[:200]}
         if not item["ok"]:
-            item["fix"] = str(c.get("fix", "see docs"))[:200]
+            item["fix"] = _redact(c.get("fix", "see docs"))[:200]
         if c.get("network_probe"):
             item["network_probe"] = str(c["network_probe"])[:120]
         out.append(item)
