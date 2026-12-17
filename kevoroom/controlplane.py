@@ -39,6 +39,12 @@ _SECRET_RE = re.compile(
 def _redact(text):
     return _SECRET_RE.sub("[redacted]", str(text))
 VERIFY_MODES = ("os", "visual", "os_then_visual")
+# Destructive classification is derived here, never trusted from the
+# caller/model flag alone (flag can only add caution, not remove it).
+_DESTRUCTIVE_RE = re.compile(
+    r"\b(delet\w*|remov\w*|eras\w*|wip\w*|trash\w*|reset|format|"
+    r"send|pay|buy|order|checkout|transfer|publish|release|deploy|"
+    r"shutdown|restart|uninstall|overwrite)\b", re.I)
 
 
 def _pct(values, q):
@@ -85,6 +91,8 @@ class ControlSession:
     def observe(self, geometry, monitor_id=None, hud_excluded=True):
         if self.state == "terminated":
             return {"ok": False, "reason": "terminated"}
+        if self.state == "reviewing":
+            return {"ok": False, "reason": "reviewing-confirm-pending"}
         if not self.capabilities["capture"]:
             return {"ok": False, "reason": "capture-unavailable"}
         if not hud_excluded or not self.capabilities["hud_exclusion"]:
@@ -131,8 +139,10 @@ class ControlSession:
                     "current": self.envelope()}
         # Repeat-action loop guard: same fingerprint too often pauses
         # for owner review instead of clicking forever.
+        fp_src = {"kind": kind, "label": str(action.get("label", "")).lower(),
+                  "target": str(action.get("target", "")).lower()}
         fp = hashlib.sha256(json.dumps(
-            action, sort_keys=True, default=str).encode()).hexdigest()[:16]
+            fp_src, sort_keys=True).encode()).hexdigest()[:16]
         at = self._now()
         self._actions = [(f, t) for f, t in self._actions
                          if at - t <= self._repeat_window_s]
@@ -143,7 +153,8 @@ class ControlSession:
             return {"ok": False, "reason": "repeat-loop-guard",
                     "state": self.state, "fingerprint": fp}
         self._actions.append((fp, at))
-        if destructive:
+        label = str(action.get("label", "")) + " " + str(action.get("text", ""))
+        if destructive or _DESTRUCTIVE_RE.search(label):
             self.state = "reviewing"
             self._release()
             return {"ok": False, "reason": "confirm-required",
@@ -206,6 +217,8 @@ class ControlSession:
         return held
 
     def annotate(self, annotations, ttl_s=20):
+        if self.state == "terminated":
+            return {"ok": False, "reason": "terminated"}
         clean = []
         for a in annotations[:32]:
             shape = str(a.get("shape", "")).lower()
@@ -281,7 +294,7 @@ def doctor_report(checks):
     secrets never echoed, network probes disclosed."""
     out = []
     for c in checks:
-        item = {"name": str(c.get("name", ""))[:60],
+        item = {"name": _redact(c.get("name", ""))[:60],
                 "ok": bool(c.get("ok")),
                 "detail": _redact(c.get("detail", ""))[:200]}
         if not item["ok"]:

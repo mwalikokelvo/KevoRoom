@@ -190,5 +190,30 @@ class BypassTest(unittest.TestCase):
         self.assertNotIn("supersecretvalue", str(s.annotations))
 
 
+class Bypass2Test(unittest.TestCase):
+    def test_destructive_label_cannot_be_flagged_away(self):
+        s = fresh()
+        out = s.act({"kind": "click", "label": "Delete all"},
+                    envelope=s.envelope(), destructive=False)
+        self.assertEqual(out["reason"], "confirm-required")
+
+    def test_annotate_after_stop_refused_and_observe_reviewing(self):
+        s = fresh()
+        s.act({"kind": "click", "label": "Reset"},
+              envelope=s.envelope(), destructive=True)
+        self.assertFalse(s.observe((0, 0, 5, 5))["ok"])
+        s.stop()
+        self.assertFalse(s.annotate([{"shape": "box"}])["ok"])
+
+    def test_repeat_guard_ignores_coordinate_jitter(self):
+        s = fresh(repeat_limit=2)
+        for x in (5, 6):
+            self.assertTrue(s.act({"kind": "click", "x": x, "label": "Next"},
+                                  envelope=s.envelope())["ok"])
+        out = s.act({"kind": "click", "x": 7, "label": "Next"},
+                    envelope=s.envelope())
+        self.assertEqual(out["reason"], "repeat-loop-guard")
+
+
 if __name__ == "__main__":
     unittest.main()
