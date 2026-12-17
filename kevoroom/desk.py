@@ -404,15 +404,25 @@ class WorkflowReplay:
         self._now, self._sleep = now, sleep
         self._pending = None
     def _screen(self):
+        # No probe (or a probe with no observation) is not an empty
+        # screen: expectations stay unmet rather than fabricating one,
+        # so expect-absent can never pass on missing evidence.
         if self.probe is None:
-            return {"text": "", "controls": []}
-        got = self.probe() or {}
+            return None
+        got = self.probe()
+        if got is None:
+            return None
         if isinstance(got, str):
             return {"text": got, "controls": []}
+        if not isinstance(got, dict) or \
+                ("text" not in got and "controls" not in got):
+            return None  # no observation fields: not an empty screen
         return {"text": str(got.get("text") or ""),
                 "controls": list(got.get("controls") or [])}
     def _expect_met(self, step):
         screen = self._screen()
+        if screen is None:
+            return False
         if step.get("text"):
             return str(step["text"]).lower() in screen["text"].lower()
         if step.get("absent"):
@@ -428,6 +438,10 @@ class WorkflowReplay:
         if acts:
             if self.executor is None:
                 raise ValueError("live replay needs an executor")
+            if self.probe is None and any(
+                    s["kind"] == "expect" for s in steps):
+                raise ValueError(
+                    "live replay with expect steps needs a probe")
             if not isinstance(signature, str) or not secret or \
                     not hmac.compare_digest(
                         signature,

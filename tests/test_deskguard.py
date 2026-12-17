@@ -24,6 +24,29 @@ class Bound(unittest.TestCase):
         b = BoundApproval(["click"], "w1", D, ["f"], now=0)
         b.next_step("w1", D, "f", now=1)
         self.assertIn("allow-once", b.next_step("w1", D, "f", now=2)[1])
+    def test_fingerprint_per_step_required(self):
+        # shorter than steps used to skip validation for later steps
+        with self.assertRaises(ValueError):
+            BoundApproval(["a", "b"], "w1", D, ["f1"], now=0)
+        with self.assertRaises(ValueError):  # longer is also wrong
+            BoundApproval(["a"], "w1", D, ["f1", "f2"], now=0)
+        for bad in ([""], ["  "], [None], [123]):
+            with self.assertRaises(ValueError):
+                BoundApproval(["a"], "w1", D, bad, now=0)
+        # a bare string would split into per-character fingerprints
+        with self.assertRaises(ValueError):
+            BoundApproval(["a", "b"], "w1", D, "f1", now=0)
+    def test_step_payloads_deep_copied(self):
+        steps = [{"type": "hi", "keys": ["a"]}, {"type": "yo"}]
+        a = BoundApproval(steps, "w1", D, ["f1", "f2"], now=0)
+        steps[0]["type"] = "changed"; steps[0]["keys"].append("b")
+        step, err = a.next_step("w1", D, "f1", now=1)
+        self.assertIsNone(err)
+        self.assertEqual(step, {"type": "hi", "keys": ["a"]})
+        step["type"] = "mutated"  # returned copy cannot reach inside
+        self.assertEqual(a.remaining(), [{"type": "yo"}])
+        a.remaining()[0]["type"] = "mutated"
+        self.assertEqual(a.remaining(), [{"type": "yo"}])
     def test_uncertain_never_retries(self):
         self.assertFalse(uncertain_outcome()["retry"])
     def test_visible_effect_area_local_not_proof(self):
@@ -40,6 +63,12 @@ class Headless(unittest.TestCase):
         self.assertFalse(h2.answer(h2.code)[0])  # single use
         h3 = HeadlessApproval(["click"], has_tty=False)
         self.assertFalse(h3.answer(h3.code)[0])
+    def test_step_payloads_deep_copied(self):
+        steps = [{"type": "hi", "keys": ["a"]}]
+        h = HeadlessApproval(steps)
+        steps[0]["type"] = "changed"; steps[0]["keys"].append("b")
+        self.assertEqual(h.steps, [{"type": "hi", "keys": ["a"]}])
+        self.assertTrue(any("hi" in l for l in h.prompt_lines()))
 
 class Hygiene(unittest.TestCase):
     def test_gateway_url_rules(self):
@@ -52,6 +81,23 @@ class Hygiene(unittest.TestCase):
         self.assertFalse(gateway_key_cleared("https://a.com/v1", "https://a.com/v1/"))
         self.assertTrue(gateway_key_cleared("https://a.com/v1", "https://b.com/v1"))
         self.assertTrue(gateway_key_cleared("https://a.com/v1", "https://a.com/v2"))
+    def test_gateway_url_malformed_rejected_not_raised(self):
+        for url in ("https://example.com:99999/v1",
+                    "https://example.com:abc/v1",
+                    "http://[::1", "https://[::1]:99999/",
+                    "https://[::1]:abc/", "https://example.com:0/v1"):
+            ok, why = check_gateway_url(url)
+            self.assertFalse(ok, url)
+            self.assertEqual(why, "malformed address", url)
+        # valid IPv6 loopback still accepted
+        self.assertTrue(check_gateway_url("http://[::1]:11434")[0])
+    def test_key_cleared_on_malformed_url(self):
+        # malformed either side: cannot prove same root, clear the key
+        self.assertTrue(gateway_key_cleared(
+            "https://a.com/v1", "https://a.com:99999/v1"))
+        self.assertTrue(gateway_key_cleared(
+            "https://a.com:abc/v1", "https://a.com/v1"))
+        self.assertTrue(gateway_key_cleared("http://[::1", "http://[::1"))
     def test_weak_store_and_login_never_listens(self):
         self.assertTrue(refuse_weak_key_store("basic_text"))
         self.assertFalse(refuse_weak_key_store("keychain"))
