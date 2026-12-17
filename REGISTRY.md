@@ -25,7 +25,7 @@ anything previously found when a good use appears elsewhere.
 - `add_rule` / `list_rules` — corrections-as-rules: the user's correction
   saved once, applied everywhere.
 
-Seed: `seed/registry.json` in this repo (170 capabilities, 13 rules,
+Seed: `seed/registry.json` in this repo (173 capabilities, 13 rules,
 Dec 17 2026; human index in `~/workspace/capability-registry/`).
 Every `queued`/`built` entry carries a real Prompt Pyramid gate spec
 (outcome/check/research/interview/examples, reconstructed Dec 13 from
@@ -115,3 +115,9 @@ parked gate + rejected locked-in SaaS route). 32 lessons, 24 encoded,
 primary terms/docs. No SaaS, signup or spending; monetization stays
 parked until the user's business plan and own platform. See
 MONETIZATION_LATER.md.
+
+Token/Host hardening Dec 17, 2026: registry 172 -> 173 (built token
+lifecycle + Host/Origin validation, shared slice for the other local
+servers). Zero-default rotation grace, hashed id-prefixed tokens,
+rebinding/cross-origin refused, no-Origin Bearer partners keep
+working. See HARDENING.md. Live partners/laptop/tunnel UNVERIFIED.

@@ -4829,6 +4829,40 @@
    ],
    "source": "Dec 17 2026 Codunk video study, MONETIZATION_LATER.md (primary terms/docs, original code, audio UNVERIFIED)",
    "status": "rejected"
+  },
+  {
+   "allocation": [
+    "KevoRoom",
+    "shared"
+   ],
+   "capability": "Token lifecycle + Host/Origin validation: rotate/revoke/revoke-all with zero-default grace, hashed id-prefixed tokens, expiry, auth-failure limits, webhook secret overlap, Host allowlist anti-rebinding, exact-origin CORS, no-Origin Bearer partner API",
+   "date": "2026-12-17",
+   "evidence": "HARDENING.md; kevoroom/tokens.py + hardening.WebPolicy, 20 tests; live partners/laptop/tunnel UNVERIFIED",
+   "gate": {
+    "check": "Unit tests green: old token dead at once by default and after grace, revoked/revoke-all fail, hash-only storage, owner-only, rebinding and cross-origin refused, partner Bearer without Origin works",
+    "examples": [
+     "Exposed partner key: one rotate command kills every valid token and prints one replacement",
+     "A rebinding hostname aimed at 127.0.0.1 gets 403 before any handler runs"
+    ],
+    "interview": {
+     "note": "Clear from record: gated security gaps, an exposed webhook key needs a rotation path, laptop loopback design; no new interview claimed",
+     "status": "clear"
+    },
+    "outcome": "A leaked partner or webhook key is killed in one owner step, and no web page can reach the loopback room by rebinding or cross-origin",
+    "research": [
+     "Repo: single lifetime agents.token_hash, env-only GitHub HMAC, loopback bind, no Host/Origin checks, no WebSocket or CORS surface, UI and runner already Bearer",
+     "PR #74 inspected first: agent-graph only, no overlap"
+    ]
+   },
+   "next_action": "Owner rotates the exposed key at its service and in the room; configure tunnel hostname in KEVOROOM_ALLOWED_HOSTS before live tunnel use; device/live verification",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "AnF local server Host/Origin",
+    "AnFBooks local server",
+    "security ledger validators"
+   ],
+   "source": "Dec 17 2026 gated gaps round, HARDENING.md (original code)",
+   "status": "built"
   }
  ],
  "note": "Seeded from real studies/reports/queues in ~/workspace. Evidence cites PRs/reports; anything not device-proven is marked UNVERIFIED. Statuses: learned/queued/built/proven/failed/rejected.",
