@@ -13,7 +13,7 @@ No auto-reply is enforced, not promised:
 - Intake, follow-up, classification, and closing touch only ``rq_*``
   tables. They send nothing, draft nothing, and create no task.
 - A partner may draft a reply, but drafting only parks the exact text
-  for the owner (``alwayson.park_approval``). The only function here
+  for the owner (the reserved park path). The only function here
   that can create an outbox row is the approval executor, reachable
   only through the owner-only ``approve_parked`` on hash-verified
   stored arguments.
@@ -194,6 +194,12 @@ def parse_template(original):
         if heading is not None and heading in _HEADINGS:
             flush()
             current, buf = _HEADINGS[heading], []
+        elif heading is not None:
+            # An unknown heading (Screenshots, Logs, ...) ends the
+            # previous field. Its section is not guessed into any
+            # field, so it can never make a vague request look ready.
+            flush()
+            current, buf = None, []
         elif current is not None:
             buf.append(line)
     flush()
@@ -482,7 +488,7 @@ def draft_reply(room, actor, request_id, body, ttl_seconds=72 * 3600,
     if len(body) > 4000:
         raise ValueError("body too large (max 4000 chars)")
     _scan(body)
-    parked = alwayson.park_approval(
+    parked = alwayson._park_reserved(
         room, actor, "request.reply",
         {"request_id": request_id,
          "channel": f"request:{r['source']}"[:60],
@@ -511,23 +517,33 @@ def reply_executors(room, actor, now=None):
             raise ValueError("request closed since the draft was parked")
         if r["reply_to"] != args["reply_to"]:
             raise ValueError("reply_to changed since the draft was parked")
-        if not (str(args["channel"]).startswith("request:")
+        if not (str(args["channel"]) == f"request:{r['source']}"[:60]
                 and str(args["idempotency_key"]).startswith(
                     f"request-reply:{args['request_id']}:")):
             raise ValueError("parked reply is not on the reserved path")
         at = _now() if now is None else int(now)
-        queued = alwayson._enqueue_reserved(
-            room, actor, args["idempotency_key"], args["channel"],
-            args["body"], now=at)
-        if not queued.get("queued") or queued.get("payload_mismatch"):
-            raise ValueError("outbox refused the approved reply")
-        cur = room.db.execute(
-            "UPDATE rq_requests SET status='reply_queued', updated=? "
-            "WHERE id=? AND status IN ('ready','needs_details',"
-            "'reply_queued')", (at, args["request_id"]))
-        room.db.commit()
-        if cur.rowcount != 1:
-            raise ValueError("request state changed after queueing")
+        alwayson._ensure(room)
+        # State change and outbox insert are one transaction: a
+        # failed approval can never leave a queued send behind, and
+        # a queued send never leaves the request unmarked.
+        try:
+            cur = room.db.execute(
+                "UPDATE rq_requests SET status='reply_queued', updated=? "
+                "WHERE id=? AND status IN ('ready','needs_details',"
+                "'reply_queued')", (at, args["request_id"]))
+            if cur.rowcount != 1:
+                raise ValueError("request state changed; nothing queued")
+            queued = alwayson._enqueue_reserved(
+                room, actor, args["idempotency_key"], args["channel"],
+                args["body"], now=at, commit=False)
+            if (not queued.get("queued") or queued.get("duplicate")
+                    or queued.get("payload_mismatch")):
+                raise ValueError("outbox refused the approved reply; "
+                                 "nothing queued")
+            room.db.commit()
+        except Exception:
+            room.db.rollback()
+            raise
         return f"outbox:{queued['id']}"
 
     return {"request.reply": reply}

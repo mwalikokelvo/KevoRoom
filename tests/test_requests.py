@@ -306,6 +306,69 @@ class RequestsTest(unittest.TestCase):
         self.assertEqual(rq.get_request(self.room, self.owner,
                                         r["id"])["status"], "reply_queued")
 
+    def test_review_blockers_reserved_case_atomic_unknown_heading(self):
+        r = self.record()
+        # 1. Direct parking cannot bypass draft_reply checks.
+        for action, conv in (("request.reply", "x"),
+                             ("room.note", f"request:{r['id']}"),
+                             ("room.note", f"Request:{r['id']}")):
+            with self.assertRaises(PermissionError):
+                ao.park_approval(self.room, self.bot, action,
+                                 {"request_id": r["id"]}, "sneaky",
+                                 conversation=conv, now=self.now)
+        self.assertEqual(self.counts("ao_approvals"), 0)
+        # 2. Reserved outbox names are case-insensitive.
+        for key, channel in (("k-2", "Request:github"),
+                             ("k-3", "REQUEST:github"),
+                             (f"Request-Reply:{r['id']}:x", "room")):
+            with self.assertRaises(PermissionError):
+                ao.enqueue_outbox(self.room, self.bot, key, channel,
+                                  "sneaky reply", now=self.now)
+        self.assertEqual(self.counts("ao_outbox"), 0)
+        # 3. Failed approval leaves no queued send and no status change:
+        # pre-seed the draft's key so the executor must refuse.
+        parked = rq.draft_reply(self.room, self.bot, r["id"],
+                                "approved text", now=self.now)
+        import json
+        args = json.loads(self.room.db.execute(
+            "SELECT args_json FROM ao_approvals WHERE id=?",
+            (parked["id"],)).fetchone()[0])
+        ao._enqueue_reserved(self.room, self.owner,
+                             args["idempotency_key"], "room", "other",
+                             now=self.now)
+        out = ao.approve_parked(
+            self.room, self.owner, parked["id"],
+            rq.reply_executors(self.room, self.owner, now=self.now),
+            now=self.now)
+        self.assertEqual(out["status"], "failed")
+        self.assertEqual(self.counts("ao_outbox"), 1)  # only the seed
+        self.assertEqual(rq.get_request(self.room, self.owner,
+                                        r["id"])["status"], "ready")
+        # Closed since drafting: also nothing queued.
+        r2 = self.record("i-20")
+        parked2 = rq.draft_reply(self.room, self.bot, r2["id"], "late",
+                                 now=self.now)
+        rq.close_request(self.room, self.owner, r2["id"], "done",
+                         now=self.now)
+        out = ao.approve_parked(
+            self.room, self.owner, parked2["id"],
+            rq.reply_executors(self.room, self.owner, now=self.now),
+            now=self.now)
+        self.assertEqual(out["status"], "failed")
+        self.assertEqual(self.counts("ao_outbox"), 1)
+        # 4. Unknown heading ends a field; its text is never guessed in.
+        vague = ("**What went wrong**\n\n**Screenshots**\n"
+                 "A long description that must not fill what_wrong.\n")
+        self.assertEqual(rq.parse_template(vague), {})
+        mixed = (BOOKS_FILLED.replace(
+            "Playback stops at the end of chapter two.", "")
+            + "\n## Screenshots\nPlenty of words here instead.\n")
+        got = rq.record_request(self.room, self.bot, "github", "i-21",
+                                mixed, app="anfbooks", kind="bug",
+                                reply_to=REPLY, now=self.now)
+        self.assertEqual(got["status"], "needs_details")
+        self.assertIn("what_wrong", got["missing"])
+
     # -- access, audit, facade -------------------------------------------------
     def test_owner_only_revoked_audit_clean_facade(self):
         r = self.room.request_record(self.bot, "github", "i-1",
