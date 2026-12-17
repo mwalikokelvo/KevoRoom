@@ -1,4 +1,12 @@
-import copy, unittest
+import copy, os, time, unittest
+from datetime import datetime, timezone
+from unittest import mock
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+try:  # plain Windows has no timezone database; local/UTC must not care
+    ZoneInfo("America/Chicago"); HAS_TZDB = True
+except Exception:
+    HAS_TZDB = False
 
 from kevoroom import alwayson as ao
 from kevoroom import bots as bt
@@ -275,9 +283,12 @@ class BotsTest(unittest.TestCase):
                          ("promoted", "room message 12"))
 
     # -- trust check + missed-call text-back ---------------------------------
-    def text_bot(self, **tb):
+    def text_bot(self, name=None, room=None, **tb):
         d = copy.deepcopy(bt.templates()[2])
-        d["text_back"].update(tb)
+        if name: d["name"] = name
+        if room is not None: d["room"] = room
+        d["text_back"]["timezone"] = "UTC"  # pinned: NOON/LATE are UTC,
+        d["text_back"].update(tb)  # whatever clock the test computer has
         bot = bt.create_bot(self.room, self.owner, d, now=NOW)
         bt.test_bot(self.room, self.owner, bot["id"], now=NOW)
         shown = bt.trust_check(self.room, self.owner, bot["id"], now=NOW)
@@ -381,29 +392,127 @@ class BotsTest(unittest.TestCase):
                 fn()
         self.assertEqual(self.count("ao_approvals"), 0)  # nothing parked
 
-    def test_stop_is_canonical_and_quiet_uses_the_hashed_timezone(self):
-        bot = self.text_bot(timezone="America/Chicago")
+    def test_stop_is_canonical_in_every_spelling(self):
+        bot = self.text_bot()  # UTC, no timezone database needed
         bt.record_optout(self.room, self.owner, "+1 (555) 123-0001",
                          "STOP", now=NOW)
-        # 18:00 UTC is noon in Chicago: not quiet, but opted out in
-        # every spelling of the same number.
         for spelling in ("15551230001", "0015551230001", "+15551230001"):
             self.assertIn("opted out", bt.missed_call(
                 self.room, self.owner, bot["id"], spelling,
-                now=NOW + 10 * 3600)["why"])
+                now=NOON)["why"])
         with self.assertRaises(ValueError):  # bare, no country code
             bt.missed_call(self.room, self.owner, bot["id"], "5551230009",
-                           now=NOW + 10 * 3600)
-        # Noon UTC is 06:00 in Chicago: quiet, whatever a caller claims.
-        self.assertIn("quiet", bt.missed_call(
-            self.room, self.owner, bot["id"], "+15551230002",
-            now=NOON)["why"])
+                           now=NOON)
         for tb in ({"quiet_start": 8, "quiet_end": 8},
                    {"timezone": "Not/AZone"}):
             d = copy.deepcopy(bt.templates()[2])
             d["name"] = "Bad clock"; d["text_back"].update(tb)
             with self.assertRaises(ValueError):
                 bt.create_bot(self.room, self.owner, d, now=NOW)
+
+    @unittest.skipUnless(HAS_TZDB, "no timezone database on this computer")
+    def test_quiet_uses_the_hashed_iana_timezone_where_present(self):
+        bot = self.text_bot(timezone="America/Chicago")
+        # Noon UTC is 06:00 in Chicago: quiet, whatever a caller claims.
+        self.assertIn("quiet", bt.missed_call(
+            self.room, self.owner, bot["id"], "+15551230002",
+            now=NOON)["why"])
+        self.assertEqual(bt.missed_call(  # 18:00 UTC is noon there
+            self.room, self.owner, bot["id"], "+15551230002",
+            now=NOW + 10 * 3600)["status"], "parked_for_owner")
+
+    def test_no_timezone_database_the_windows_path(self):
+        # ZoneInfo raises for everything, UTC included, exactly as on
+        # plain Windows. Local and UTC still work end to end; an IANA
+        # name is refused in plain words, never swapped for a guess.
+        iana = self.text_bot(name="Moved install",
+                             timezone="America/Chicago") if HAS_TZDB else None
+        gone = mock.patch.object(bt, "ZoneInfo",
+                                 side_effect=ZoneInfoNotFoundError("no tzdb"))
+        with gone:
+            self.assertEqual(bt.templates()[2]["text_back"]["timezone"],
+                             "local")
+            d = copy.deepcopy(bt.templates()[2]); d["name"] = "Defaulted"
+            del d["text_back"]["timezone"]
+            self.assertEqual(bt.create_bot(self.room, self.owner, d,
+                                           now=NOW)["definition"]
+                             ["text_back"]["timezone"], "local")
+            with self.assertRaises(ValueError) as e:
+                self.text_bot(name="IANA here", timezone="America/Chicago")
+            self.assertIn("no timezone database", str(e.exception))
+            self.assertIn("'local'", str(e.exception))
+            utc = self.text_bot(name="UTC bot")
+            self.assertEqual(bt.missed_call(
+                self.room, self.owner, utc["id"], "+15551230001",
+                now=NOON)["status"], "parked_for_owner")
+            self.assertIn("quiet", bt.missed_call(
+                self.room, self.owner, utc["id"], "+15551230002",
+                now=LATE)["why"])
+            hour = datetime.fromtimestamp(NOON).hour  # this OS, now
+            quiet = self.text_bot(name="Local quiet", timezone="local",
+                                  quiet_start=hour,
+                                  quiet_end=(hour + 1) % 24)
+            self.assertIn("quiet", bt.missed_call(
+                self.room, self.owner, quiet["id"], "+15551230003",
+                now=NOON)["why"])
+            awake = self.text_bot(name="Local awake", timezone="local",
+                                  quiet_start=(hour + 2) % 24,
+                                  quiet_end=(hour + 3) % 24)
+            self.assertEqual(bt.missed_call(
+                self.room, self.owner, awake["id"], "+15551230004",
+                now=NOON)["status"], "parked_for_owner")
+            if iana:  # approved with a database, run without one
+                out = bt.missed_call(self.room, self.owner, iana["id"],
+                                     "+15551230005", now=NOON)
+                self.assertFalse(out["sent"])  # closed, not a guessed clock
+                self.assertIn("not available on this computer", out["why"])
+
+    @unittest.skipUnless(hasattr(time, "tzset"), "no tzset here")
+    def test_local_is_the_os_clock_daylight_saving_included(self):
+        old = os.environ.get("TZ")
+        os.environ["TZ"] = "CST6CDT,M3.2.0/2,M11.1.0/2"  # POSIX, no tzdb
+        time.tzset()
+        try:
+            july = int(datetime(2027, 7, 15, 12,
+                                tzinfo=timezone.utc).timestamp())
+            self.assertEqual(bt._clock_hour(NOON, "local"), 6)   # CST
+            self.assertEqual(bt._clock_hour(july, "local"), 7)   # CDT
+            self.assertEqual(bt._clock_hour(july, "UTC"), 12)
+        finally:
+            os.environ.pop("TZ", None) if old is None else \
+                os.environ.__setitem__("TZ", old)
+            time.tzset()
+
+    def test_paused_room_revoked_templates_and_kill_switch_drafts(self):
+        brief = self.enabled()  # scheduled, bound to "main"
+        self.room.create_room(self.owner, "other")
+        other = self.enabled(name="Other brief", room="other")
+        text = self.text_bot(room="main")
+        self.room.set_pause(self.owner, "room", "main", paused=True)
+        read = [{"tool": "room.read", "args": {"room": "main", "limit": 5}}]
+        with self.assertRaises(PermissionError):
+            bt.run_bot(self.room, self.owner, brief["id"], read, now=NOON)
+        with self.assertRaises(PermissionError):
+            bt.missed_call(self.room, self.owner, text["id"],
+                           "+15551230001", now=NOON)
+        self.assertTrue(bt.record_optout(self.room, self.owner,
+                                         "+15551230001", "STOP",
+                                         now=NOON)["opted_out"])
+        tick = bt.schedule_tick(self.room, self.owner, NOW + 1440 * 60)
+        self.assertEqual(len(tick["queued"]), 1)  # only the other room
+        self.assertEqual([(x["bot_id"], "paused" in x["why"])
+                          for x in tick["skipped"]], [(brief["id"], True)])
+        self.room.set_pause(self.owner, "room", "main", paused=False)
+        tick = bt.schedule_tick(self.room, self.owner, NOW + 1440 * 60)
+        self.assertEqual(len(tick["queued"]), 1)  # clock was not advanced
+        self.room.revoke_agent(self.owner, self.partner["id"])
+        with self.assertRaises(PermissionError):  # stale actor, still no
+            self.room.bots_templates(self.partner)
+        bt.kill_switch(self.room, self.owner, True)
+        child = copy.deepcopy(DEF)
+        child.update(name="Kill switch child", tools=["room.read"])
+        with self.assertRaises(PermissionError):
+            bt.bot_propose_draft(self.room, brief["id"], child, now=NOON)
 
     def test_emergency_stop_stops_bots_but_never_a_stop_optout(self):
         brief = self.enabled()

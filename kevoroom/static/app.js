@@ -649,7 +649,7 @@ $("bot-create").addEventListener("click", async () => {
              tool_calls_per_run: Number($("bot-calls").value)},
     secret_handles: []};
   if ($("bot-textback").value.trim()) definition.text_back = {text: $("bot-textback").value.trim(),
-      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"};
+      timezone: "local"};  // the server computer's own clock; a browser IANA name may not exist there
   try {
     const made = await api("bots_create", {definition});
     setStatus("Draft created, off: " + made.name + ". Test it with fake tools next.");

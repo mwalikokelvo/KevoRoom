@@ -42,7 +42,7 @@ execute only through executors a caller wires in-process, and the
 server wires none. Live model behaviour is UNVERIFIED.
 """
 import copy, hashlib, json, re, time
-from datetime import datetime
+from datetime import datetime, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from . import alwayson
@@ -182,6 +182,59 @@ def _kill_on(room):
     return bool(r and r[0] == "1")
 
 
+def _bound_room_paused(room, definition):
+    """The one room in the approved definition, paused by emergency
+    stop. No room named, or a room not created yet, is not paused --
+    there is nothing to stop; a paused real room stops bot work."""
+    name = definition.get("room") or ""
+    if not name:
+        return False
+    r = room.db.execute("SELECT paused FROM rooms WHERE name=? OR id=?",
+                        (name, name)).fetchone()
+    return bool(r and r[0])
+
+
+# Quiet-hours clock, stdlib only. Windows ships no timezone database,
+# so ZoneInfo("UTC") itself raises there; "local" (the default) and
+# "UTC" must never need one. An IANA name is accepted only where the
+# database is present, and refused in plain words where it is not --
+# never silently swapped for another clock.
+def _check_timezone(value):
+    tz = str(value or "local").strip()
+    if tz.lower() == "local":
+        return "local"
+    if tz.lower() in ("utc", "etc/utc", "gmt", "z"):
+        return "UTC"
+    try:
+        ZoneInfo(tz)
+    except ZoneInfoNotFoundError:
+        try:
+            ZoneInfo("America/New_York")  # is there a database at all?
+        except Exception:
+            raise ValueError(
+                f"timezone {tz!r} cannot be used on this computer: it "
+                "has no timezone database (plain Windows does not). "
+                "Use 'local' for this computer's own clock, or 'UTC'")
+        raise ValueError(f"unknown timezone {tz!r}; use 'local', 'UTC', "
+                         "or an IANA name like 'America/Chicago'")
+    except (ValueError, KeyError):
+        raise ValueError(f"unknown timezone {tz!r}; use 'local', 'UTC', "
+                         "or an IANA name like 'America/Chicago'")
+    return tz
+
+
+def _clock_hour(now, name):
+    """Hour of `now` on the hashed clock. 'local' is the server
+    computer's own timezone, daylight saving included, by the OS --
+    correct on Windows with no timezone database. An IANA name whose
+    database is missing raises; the caller fails closed."""
+    if name == "local":
+        return datetime.fromtimestamp(now, timezone.utc).astimezone().hour
+    if name == "UTC":
+        return datetime.fromtimestamp(now, timezone.utc).hour
+    return datetime.fromtimestamp(now, ZoneInfo(name)).hour
+
+
 def _canonical(value):
     return json.dumps(value, sort_keys=True, separators=(",", ":"))
 
@@ -287,12 +340,10 @@ def validate_definition(definition):
         if clean["quiet_start"] == clean["quiet_end"]:
             raise ValueError("quiet_start and quiet_end must differ; "
                              "equal hours would silently mean no quiet")
-        tz = str(tb.get("timezone") or "UTC")
-        try:
-            ZoneInfo(tz)
-        except (ZoneInfoNotFoundError, ValueError, KeyError):
-            raise ValueError(f"unknown timezone {tz!r}")
-        clean["timezone"] = tz  # hashed: quiet hours have a real clock
+        # Hashed string: quiet hours have a real clock. Default is the
+        # server computer's own ("local"), which is what quiet at
+        # night means, and it works with no timezone database.
+        clean["timezone"] = _check_timezone(tb.get("timezone"))
         if "message.send" not in tools:
             raise ValueError("a text-back bot needs message.send")
         out["text_back"] = clean
@@ -328,7 +379,7 @@ def templates():
                                "back to you when I can.",
                        "quiet_start": 21, "quiet_end": 8,
                        "cooldown_hours": 24, "daily_cap": 10,
-                       "timezone": "UTC"}},
+                       "timezone": "local"}},
         {**base, "name": "Study miner", "room": "",
          "outcome": "Mine one public source the owner named for lessons "
                     "worth keeping, each proposed with its provenance.",
@@ -408,6 +459,9 @@ def bot_propose_draft(room, source_bot_id, definition, now=None):
         "SELECT value FROM settings WHERE key='global_paused'").fetchone()
     if g and g[0] == "1":
         raise PermissionError("paused by emergency stop; no bot work runs")
+    if _kill_on(room):
+        raise PermissionError("bot kill switch is on; no bot work runs, "
+                              "drafts included")
     source = _bot(room, source_bot_id)
     definition = validate_definition(definition)
     if not _scopes(definition) <= _scopes(source["definition"]):
@@ -736,6 +790,13 @@ def schedule_tick(room, actor, now=None):
     queued, skipped = [], []
     for bot_id in heartbeat(room, actor, now)["due"]:
         bot = _bot(room, bot_id)
+        if _bound_room_paused(room, bot["definition"]):
+            # Refused, and the clock is not advanced: like a global
+            # stop, resuming decides it -- still due, or a missed
+            # backlog skipped. Other rooms' bots still tick.
+            skipped.append({"bot_id": bot_id,
+                            "why": "its room is paused by emergency stop"})
+            continue
         step = bot["definition"]["trigger"]["interval_minutes"] * 60
         room.db.execute(
             "UPDATE bt_runs SET status='expired' WHERE bot_id=? AND "
@@ -780,6 +841,9 @@ def run_bot(room, actor, bot_id, planned_calls, input_text="",
     now = _now() if now is None else int(now)
     if _kill_on(room):
         raise PermissionError("bot kill switch is on; nothing runs")
+    if _bound_room_paused(room, definition):
+        raise PermissionError("its room is paused by emergency stop; "
+                              "no bot work runs in it")
     if bot["status"] != "enabled" \
             or bot["approved_hash"] != bot["version_hash"]:
         raise PermissionError("bot is not enabled for this exact version")
@@ -1101,6 +1165,9 @@ def missed_call(room, actor, bot_id, number, now=None):
     def no(why):
         return {"sent": False, "why": why}
 
+    if _bound_room_paused(room, bot["definition"]):
+        raise PermissionError("its room is paused by emergency stop; "
+                              "no bot work runs in it")
     if _kill_on(room) or bot["status"] != "enabled" \
             or bot["approved_hash"] != bot["version_hash"]:
         return no("bot is off")
@@ -1109,8 +1176,16 @@ def missed_call(room, actor, bot_id, number, now=None):
         return no("opted out; never texted again")
     if len(number) < 10:
         return no("short-code or automated sender; no reply loops")
-    hour = datetime.fromtimestamp(
-        now, ZoneInfo(tb.get("timezone") or "UTC")).hour
+    clock = tb.get("timezone") or "UTC"  # old stored rows meant UTC
+    try:
+        hour = _clock_hour(now, clock)
+    except (ZoneInfoNotFoundError, ValueError, KeyError):
+        # Approved where a timezone database existed, run where it
+        # does not (a moved install, plain Windows): fail closed.
+        # No text on a guessed clock.
+        return no(f"timezone {clock!r} is not available on this "
+                  "computer, so quiet hours cannot be known and "
+                  "nothing was sent; set the bot to 'local' or 'UTC'")
     start, end = tb["quiet_start"], tb["quiet_end"]
     quiet = (start <= hour or hour < end) if start > end else start <= hour < end
     if quiet:

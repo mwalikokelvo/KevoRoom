@@ -1887,7 +1887,8 @@ class Room:
         with self.lock: return getattr(bots, name)(self, *a, **kw)
     def bots_templates(self, actor):
         from .bots import templates, TOOLS, HARD_CAPS
-        self._agent(actor["id"])
+        if self._agent(actor["id"])["revoked"]:
+            raise PermissionError("agent revoked")
         return {"templates": templates(), "hard_caps": HARD_CAPS,
                 "tools": {k: {"scope": v["scope"], "say": v["say"],
                               "consequential": v["consequential"]}

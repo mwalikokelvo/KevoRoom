@@ -67,7 +67,10 @@ empty and no bot is ever on by default.
   whole interval expires. The schedule never overlaps and never
   replays a missed backlog. The
   heartbeat is script-only — who is due, no model call. A global kill
-  switch and the room emergency stop both stop everything.
+  switch (bot-proposed drafts included) and the emergency stop stop
+  everything; pausing a bot's one room stops its runs, its tick (clock
+  not advanced), and its texts while other rooms continue, and a STOP
+  opt-out is honoured through all of it.
 - **Secrets by handle.** Secret-like text anywhere in a definition is
   refused with nothing stored. Export is plain JSON carrying handle
   names only; there is no "include secrets" toggle because values were
@@ -109,10 +112,18 @@ and 1… are one number; a bare 10-digit number is refused as
 ambiguous), so STOP and friends are honoured permanently across bots
 and spellings; short codes and automated senders get nothing (no
 reply loops); quiet hours run on the server clock in the timezone
-hashed into the definition (a caller cannot name the hour, and equal
-quiet hours are invalid), with a per-number cooldown and a daily cap
-in code; no
-marketing lane exists. Its trust check shows the owner the exact text
+string hashed into the definition (a caller cannot name the hour, and
+equal quiet hours are invalid). The default, and what the UI sends, is
+`local` — the server computer's own clock, daylight saving by the
+operating system; `UTC` also works everywhere. Neither needs a
+timezone database, which plain Windows does not ship (core is
+stdlib-only, no tzdata dependency). An IANA name like
+`America/Chicago` is accepted only where that database is present,
+and refused in plain words suggesting `local` or `UTC` where it is
+not — never silently swapped for another clock; a bot approved with
+an IANA name and moved to a computer without the database sends
+nothing rather than guessing its quiet hours. A per-number cooldown
+and a daily cap apply in code; no marketing lane exists. Its trust check shows the owner the exact text
 they themselves would receive.
 
 **No telephony or SMS provider is wired, no real number, no spending,
