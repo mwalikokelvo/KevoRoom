@@ -1657,12 +1657,19 @@ class Room:
     def desk_update_offer(self, actor, version, sha256):
         from .desk import update_offer
         with self.lock: return update_offer(self, actor, version, sha256)
-    def desk_update_approve_download(self, actor, approve=None):
+    def desk_update_approve_download(self, actor, approve=None,
+                                     version=None, sha256=None):
         from .desk import update_approve_download
-        with self.lock: return update_approve_download(self, actor, approve)
-    def desk_update_approve_restart(self, actor, approve=None):
+        with self.lock: return update_approve_download(
+            self, actor, approve, version, sha256)
+    def desk_update_downloaded(self, actor, sha256):
+        from .desk import update_downloaded
+        with self.lock: return update_downloaded(self, actor, sha256)
+    def desk_update_approve_restart(self, actor, approve=None,
+                                    version=None, sha256=None):
         from .desk import update_approve_restart
-        with self.lock: return update_approve_restart(self, actor, approve)
+        with self.lock: return update_approve_restart(
+            self, actor, approve, version, sha256)
 
     # -- extension-point validators (interfaces only, no bloat) ----------------
     @staticmethod

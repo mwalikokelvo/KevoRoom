@@ -17,9 +17,32 @@ except Exception:  # standalone use / tests without the pill module
         return "approval" if words & set(_WORDS) else None
 
 _SECRET_RE = re.compile(
-    r"(sk[-_][A-Za-z0-9_-]{12,}|ghp_[A-Za-z0-9]{12,}|AKIA[0-9A-Z]{16}|"
-    r"Bearer\s+\S{12,}|(?:password|api[_-]?key|secret|token)\s*[:=]\s*\S+)",
+    r"(sk[-_][A-Za-z0-9_-]{12,}|ghp_[A-Za-z0-9]{12,}|github_pat_\S+|"
+    r"xox[baprs]-\S+|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----|"
+    r"eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}|"
+    r"Bearer\s+\S{12,}|\b(?:pin|otp|one[- ]time code)\b[^0-9]{0,12}\d|"
+    r"(?:password|passwd|api[_-]?key|secret|token)\s*[:=]\s*\S+)",
     re.I)
+_APPROVAL_WORDS = re.compile(
+    r"\b(send|sending|sent|texting|reply|forward|emailing|posting|pay|"
+    r"paid|buy|bought|order|purchase|checkout|transfer|wire|donate|"
+    r"subscribe|booking|delete|remove|erase|wipe|trash|purge|release|"
+    r"publish|merge|deploy|ship|launch|push|spend|spent)\w*\b", re.I)
+
+def classify_step(title):
+    """Approval if ANY clause is approval-class; read-first never hides
+    a second clause, and this never depends on the pill import."""
+    for clause in re.split(r"[;,.]|\band\b|\bthen\b", str(title), flags=re.I):
+        classified = classify_action(clause)
+        if classified not in (None, "read"):
+            return classified
+        if _APPROVAL_WORDS.search(clause) and not re.match(
+                r"\s*(read|check|show|list|what|how)\b[^;,.]*$", clause, re.I):
+            return "approval"
+        if _APPROVAL_WORDS.search(clause) and re.search(
+                r"\b(it|them|all|now|this|that)\b", clause, re.I):
+            return "approval"
+    return None
 _VAR_RE = re.compile(r"\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}")
 MAX_STEPS = 100
 
@@ -69,10 +92,10 @@ WHAT_LEAVES = [
      "training": "provider terms apply",
      "note": "Everything visible/audible leaves. Never the default."},
     {"provider": "custom", "label": "Custom endpoint (your server)",
-     "tier": "A", "screen": "only what you attach",
+     "tier": "depends", "screen": "only what you attach",
      "mic": "only what you attach", "text": "prompt leaves to your server",
      "files": "only what you attach", "training": "your server's rules",
-     "note": "Loopback stays on this machine."},
+     "note": "Loopback = local; a remote endpoint is Tier B unless it is yours and no-training."},
 ]
 
 def what_leaves(provider=None):
@@ -90,7 +113,9 @@ _KEYISH = re.compile(
     r"SESSION|COOKIE|BEARER|API)", re.I)
 _SAFE_ENV = {"PATH", "HOME", "USER", "USERNAME", "LANG", "LC_ALL", "TERM",
              "TMPDIR", "TEMP", "TMP", "SYSTEMROOT", "WINDIR", "COMSPEC",
-             "PATHEXT", "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE"}
+             "PATHEXT", "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE",
+             "DISPLAY", "WAYLAND_DISPLAY", "APPDATA", "LOCALAPPDATA",
+             "PROGRAMFILES", "USERPROFILE", "OS", "SHELL", "EDITOR"}
 
 def strip_env(environ, allow=()):
     """Child-app environment with key-like variables removed.
@@ -98,15 +123,16 @@ def strip_env(environ, allow=()):
     Returns (child_env, removed_names). Values of removed variables are
     never returned, logged, or echoed -- names only.
     """
-    allow = set(allow or ())
+    # Allowlist only: a denylist always misses a credential-bearing
+    # name (DATABASE_URL, HTTP_PROXY, *_PAT, *_DSN, ...). Explicit
+    # allow can add non-keyish names, never keyish ones.
+    allow = {n for n in (allow or ()) if not _KEYISH.search(str(n))}
     child, removed = {}, []
     for name, value in dict(environ or {}).items():
-        if name in allow or name in _SAFE_ENV:
+        if name in _SAFE_ENV or name in allow:
             child[name] = value
-        elif _KEYISH.search(name):
-            removed.append(name)
         else:
-            child[name] = value
+            removed.append(name)
     return child, sorted(removed)
 
 # -- pointer drift ----------------------------------------------------------
@@ -115,9 +141,10 @@ def check_drift(target, observed, tolerance_px=24):
     for point in (target, observed):
         if (not isinstance(point, (list, tuple)) or len(point) != 2
                 or not all(isinstance(v, (int, float))
+                           and not isinstance(v, bool)
                            and math.isfinite(v) for v in point)):
             raise ValueError("point must be [x, y] numbers")
-    if not (0 <= tolerance_px <= 500):
+    if not (0 <= tolerance_px <= 100):
         raise ValueError("tolerance_px out of range")
     dx, dy = observed[0] - target[0], observed[1] - target[1]
     dist = math.hypot(dx, dy)
@@ -139,6 +166,8 @@ class ScreenDedup:
             raw = re.sub(r"\s+", " ", str(frame)).strip().encode()
         return hashlib.sha256(raw).hexdigest()
     def check(self, frame, window_id=None, force=False):
+        if len(frame) > 1_000_000:
+            raise ValueError("frame too large")
         fp, now = self.fingerprint(frame), self._now()
         same = (fp == self._hash and window_id == self._window
                 and self._at is not None
@@ -203,13 +232,19 @@ class UpdateGate:
     def __init__(self):
         self.state, self.version, self.sha256 = "idle", None, None
     def offer(self, version, sha256):
+        if self.state in ("offered", "download-approved", "restart-offered"):
+            raise ValueError("an update is already in flight")
         if not version or not re.fullmatch(r"[0-9a-f]{64}", sha256 or ""):
             raise ValueError("update needs a version and a sha256 checksum")
         self.state, self.version, self.sha256 = "offered", version, sha256
         return self.snapshot()
-    def approve_download(self, approve=None):
+    def _bound(self, version, sha256):
+        if version != self.version or sha256 != self.sha256:
+            raise ValueError("approval does not match the offered update")
+    def approve_download(self, approve=None, version=None, sha256=None):
         if self.state != "offered":
             raise ValueError("no update on offer")
+        self._bound(version, sha256)
         if approve is not True:
             self.state = "declined"
             return self.snapshot()
@@ -223,13 +258,15 @@ class UpdateGate:
             raise ValueError("checksum mismatch; update discarded")
         self.state = "restart-offered"
         return self.snapshot()
-    def approve_restart(self, approve=None):
+    def approve_restart(self, approve=None, version=None, sha256=None):
         if self.state != "restart-offered":
             raise ValueError("no restart on offer")
+        self._bound(version, sha256)
         self.state = "restart-approved" if approve is True else "postponed"
         return self.snapshot()
     def snapshot(self):
         return {"state": self.state, "version": self.version,
+                "sha256": self.sha256,
                 "auto_download": False, "auto_restart": False}
 
 # -- first-run no-account test ----------------------------------------------
@@ -247,6 +284,11 @@ def first_run_test(controls=None):
         if name.strip().lower() == "hello":
             found = name
             break
+    if controls is not None and not found:
+        return {"ok": False, "label": None, "source": "screen",
+                "account": False, "key": False, "network": False,
+                "model_calls": 0,
+                "detail": "Hello label not found on screen; local route not proven."}
     return {"ok": True, "label": found or "Hello",
             "source": "screen" if found else "local-overlay",
             "account": False, "key": False, "network": False,
@@ -258,10 +300,11 @@ def _canonical(workflow):
     return json.dumps(workflow, sort_keys=True,
                       separators=(",", ":")).encode()
 
-def sign_workflow(workflow, secret):
-    if not secret:
-        raise ValueError("owner secret required to sign a workflow")
-    return hmac.new(str(secret).encode(), _canonical(workflow),
+def sign_workflow(workflow, secret, variables=None):
+    if not secret or len(str(secret)) < 8:
+        raise ValueError("owner secret (8+ chars) required to sign")
+    payload = {"workflow": workflow, "variables": variables or {}}
+    return hmac.new(str(secret).encode(), _canonical(payload),
                     hashlib.sha256).hexdigest()
 
 def _substitute(value, variables):
@@ -280,31 +323,53 @@ def _validate(workflow, variables):
     steps = workflow.get("steps")
     if not isinstance(steps, list) or not steps or len(steps) > MAX_STEPS:
         raise ValueError(f"workflow needs 1-{MAX_STEPS} steps")
+    if len(variables or {}) > 50:
+        raise ValueError("too many variables")
     for name, value in (variables or {}).items():
         if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", str(name)):
             raise ValueError(f"bad variable name: {name}")
-        if _SECRET_RE.search(str(value)):
+        if _KEYISH.search(str(name)):
+            raise ValueError(f"variable name {name} is secret-like; refused")
+        if len(str(value)) > 2000 or _SECRET_RE.search(str(value)):
             raise ValueError(f"variable {name} looks like a secret; refused")
     out = []
     for i, step in enumerate(steps):
         if not isinstance(step, dict):
             raise ValueError(f"step {i} must be an object")
         kind = step.get("kind")
-        if kind not in ("act", "wait", "expect"):
+        allowed = {"act": {"kind", "title", "target", "observed",
+                           "tolerance_px"},
+                   "wait": {"kind", "seconds"},
+                   "expect": {"kind", "text", "absent", "control",
+                              "timeout_s"}}
+        if kind not in allowed:
             raise ValueError(f"step {i}: kind must be act, wait, or expect")
+        extra = set(step) - allowed[kind]
+        if extra:
+            raise ValueError(f"step {i}: unknown fields {sorted(extra)}")
+        for value in step.values():
+            if isinstance(value, (dict, list)) and kind != "act":
+                raise ValueError(f"step {i}: nested values refused")
         step = {k: _substitute(v, variables or {})
                 for k, v in step.items()}
-        if kind == "act" and not str(step.get("title") or "").strip():
-            raise ValueError(f"step {i}: act needs a title")
+        for value in step.values():
+            if isinstance(value, str) and _SECRET_RE.search(value):
+                raise ValueError(f"step {i}: secret-like text refused")
+        if kind == "act":
+            if not isinstance(step.get("title"), str) or \
+                    not step["title"].strip() or len(step["title"]) > 500:
+                raise ValueError(f"step {i}: act needs a short title")
         if kind == "wait":
             secs = float(step.get("seconds", 0))
             if not 0 <= secs <= 300:
                 raise ValueError(f"step {i}: wait seconds out of range")
             step["seconds"] = secs
         if kind == "expect":
-            if not (step.get("text") or step.get("absent")
-                    or step.get("control")):
-                raise ValueError(f"step {i}: expect needs text/absent/control")
+            chosen = [k for k in ("text", "absent", "control")
+                      if step.get(k)]
+            if len(chosen) != 1:
+                raise ValueError(
+                    f"step {i}: expect needs exactly one of text/absent/control")
             timeout = float(step.get("timeout_s", 10))
             if not 0 <= timeout <= 120:
                 raise ValueError(f"step {i}: expect timeout out of range")
@@ -343,21 +408,44 @@ class WorkflowReplay:
                  for c in screen["controls"]]
         return str(step["control"]).lower() in [n.lower() for n in names]
     def run(self, workflow, variables=None, acts=False, secret=None,
-            signature=None, approve_step=None):
+            signature=None):
         steps = _validate(workflow, variables)
+        if acts is not True and acts is not False:
+            raise ValueError("acts must be True or False")
         if acts:
             if self.executor is None:
                 raise ValueError("live replay needs an executor")
-            if not signature or not secret or not hmac.compare_digest(
-                    signature, sign_workflow(workflow, secret)):
+            if not isinstance(signature, str) or not secret or \
+                    not hmac.compare_digest(
+                        signature,
+                        sign_workflow(workflow, secret, variables)):
                 raise ValueError(
-                    "live replay needs a workflow signed by the owner")
+                    "live replay needs workflow+variables signed by owner")
+        self._pending = None
+        return self._execute(steps, 0, acts, workflow)
+    def approve_pending(self, approve=None):
+        """Resume exactly at the parked step; earlier steps never re-run.
+        Approval is bound to the parked step's hash."""
+        if not self._pending:
+            raise ValueError("nothing parked for approval")
+        pending, self._pending = self._pending, None
+        if approve is not True:
+            return {"state": "rejected", "acts": pending["acts"],
+                    "steps": [], "pending_step": None}
+        return self._execute(pending["steps"], pending["index"],
+                             pending["acts"], pending["workflow"],
+                             approved_index=pending["index"],
+                             approved_hash=pending["step_hash"])
+    def _execute(self, steps, start, acts, workflow,
+                 approved_index=None, approved_hash=None):
         results, state = [], "done"
-        for i, step in enumerate(steps):
+        for i in range(start, len(steps)):
+            step = steps[i]
             started = self._now()
+            title = step.get("title") or step.get("text") \
+                or step.get("control") or ""
             entry = {"index": i, "kind": step["kind"],
-                     "title": step.get("title") or step.get("text")
-                     or step.get("control") or ""}
+                     "title": _SECRET_RE.sub("[redacted]", str(title))}
             if step["kind"] == "wait":
                 if acts:
                     self._sleep(step["seconds"])
@@ -372,7 +460,7 @@ class WorkflowReplay:
                 entry.update(status="met" if met else "unmet")
                 if not met:
                     state = "expect-unmet"
-            else:  # act
+            else:
                 if step.get("target") is not None and \
                         step.get("observed") is not None:
                     drift = check_drift(step["target"], step["observed"],
@@ -384,12 +472,18 @@ class WorkflowReplay:
                         entry["elapsed_s"] = round(self._now() - started, 3)
                         results.append(entry)
                         break
-                classified = classify_action(step["title"])
-                approval = classified if classified not in (None, "read") else None
-                if approval and approve_step != i:
-                    entry.update(status="needs-approval", approval=approval)
+                approval = classify_step(step["title"])
+                step_hash = hashlib.sha256(
+                    _canonical(step)).hexdigest()
+                approved = (i == approved_index
+                            and step_hash == approved_hash)
+                if approval and not approved:
+                    entry.update(status="needs-approval",
+                                 approval=approval)
                     state = "needs-approval"
-                    self._pending = i
+                    self._pending = {"index": i, "steps": steps,
+                                     "acts": acts, "workflow": workflow,
+                                     "step_hash": step_hash}
                     entry["elapsed_s"] = round(self._now() - started, 3)
                     results.append(entry)
                     break
@@ -405,8 +499,8 @@ class WorkflowReplay:
             if state != "done":
                 break
         return {"state": state, "acts": bool(acts), "steps": results,
-                "pending_step": self._pending if state == "needs-approval"
-                else None}
+                "pending_step": self._pending["index"]
+                if state == "needs-approval" and self._pending else None}
 
 # -- board: owner-only API surface -------------------------------------------
 class DeskBoard:
@@ -466,8 +560,15 @@ def workflow_dry_run(room, actor, workflow, variables=None):
 def update_offer(room, actor, version, sha256):
     return _board(room, actor).update.offer(version, sha256)
 
-def update_approve_download(room, actor, approve=None):
-    return _board(room, actor).update.approve_download(approve)
+def update_approve_download(room, actor, approve=None, version=None,
+                            sha256=None):
+    return _board(room, actor).update.approve_download(
+        approve, version, sha256)
 
-def update_approve_restart(room, actor, approve=None):
-    return _board(room, actor).update.approve_restart(approve)
+def update_downloaded(room, actor, sha256):
+    return _board(room, actor).update.downloaded(sha256)
+
+def update_approve_restart(room, actor, approve=None, version=None,
+                           sha256=None):
+    return _board(room, actor).update.approve_restart(
+        approve, version, sha256)

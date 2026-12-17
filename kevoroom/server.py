@@ -70,6 +70,7 @@ TOOLS = ["whoami", "inbox", "post", "claim_task", "heartbeat_claim", "release_cl
          "desk_esc", "desk_summon", "desk_first_run", "desk_dedup",
          "desk_strip_env_preview", "desk_workflow_dry_run",
          "desk_update_offer", "desk_update_approve_download",
+         "desk_update_downloaded",
          "desk_update_approve_restart",
          "attach_prompt_gate", "validate_prompt_gate", "compile_prompt",
          "teachback_start", "teachback_check"]
@@ -378,9 +379,15 @@ def _dispatch(room, token, method, args):
         "desk_update_offer": lambda: room.desk_update_offer(
             actor, args.get("version"), args.get("sha256")),
         "desk_update_approve_download": lambda:
-            room.desk_update_approve_download(actor, args.get("approve")),
+            room.desk_update_approve_download(
+                actor, args.get("approve"), args.get("version"),
+                args.get("sha256")),
+        "desk_update_downloaded": lambda: room.desk_update_downloaded(
+            actor, args.get("sha256")),
         "desk_update_approve_restart": lambda:
-            room.desk_update_approve_restart(actor, args.get("approve")),
+            room.desk_update_approve_restart(
+                actor, args.get("approve"), args.get("version"),
+                args.get("sha256")),
     }
     if method not in fn: raise ValueError(f"unknown method {method}")
     return fn[method]()

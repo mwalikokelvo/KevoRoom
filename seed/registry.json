@@ -3521,9 +3521,9 @@
    ],
    "capability": "Local workflow replay wait/expect + variables, pointer-drift, screen dedup, what-leaves table UI/API, env-key stripping, first-run no-account test, exact local commands, Esc stop/hide, update ask-before-download",
    "date": "2026-12-16",
-   "evidence": "kevoroom/desk.py + core/server dispatch + Desk what-leaves UI, tests/test_desk.py; OPENSKY.md remainder; live acting/accessibility/device UNVERIFIED",
+   "evidence": "kevoroom/desk.py + core/server dispatch + Desk what-leaves UI, tests/test_desk.py 16 tests; OPENSKY.md remainder; screenshot replica workspace proof; live acting/accessibility/device UNVERIFIED",
    "gate": {
-    "check": "Fixture tests + screenshot/device proof per slice; workflow store owner-only and integrity-checked; replay never bypasses approval class",
+    "check": "Core tests green (tests/test_desk.py): dry-run plans, approval parks incl. read-first second clause, signed workflow+variables, resume never re-runs earlier steps, env allowlist, bound update approvals; what-leaves screenshot replica; device proof still owed in next_action",
     "examples": [
      "Replay a saved workflow with wait/expect steps, confirm before send",
      "First run with no account proves the local route offline"

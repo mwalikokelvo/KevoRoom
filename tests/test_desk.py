@@ -41,11 +41,19 @@ class WorkflowTests(unittest.TestCase):
         variables = {"app": "Mail", "num": 7}
         with self.assertRaises(ValueError):
             replay.run(WF, variables, acts=True)
-        sig = sign_workflow(WF, SIGNING)
-        out = replay.run(WF, variables, acts=True, secret=SIGNING,
-                         signature=sig, approve_step=3)
+        sig = sign_workflow(WF, SIGNING, variables)
+        parked = replay.run(WF, variables, acts=True, secret=SIGNING,
+                            signature=sig)
+        self.assertEqual(parked["state"], "needs-approval")
+        self.assertEqual(acted, ["Open Mail"])
+        out = replay.approve_pending(True)
         self.assertEqual(out["state"], "done")
+        # earlier steps never re-run on resume
         self.assertEqual(acted, ["Open Mail", "Send the invoice"])
+        # variables are signed: swapping them breaks the signature
+        with self.assertRaises(ValueError):
+            replay.run(WF, {"app": "Other", "num": 7}, acts=True,
+                       secret=SIGNING, signature=sig)
         tampered = dict(WF, name="other")
         with self.assertRaises(ValueError):
             replay.run(tampered, variables, acts=True,
@@ -77,10 +85,13 @@ class SurfaceTests(unittest.TestCase):
             what_leaves("nope")
     def test_strip_env_names_only(self):
         child, removed = strip_env({"PATH": "/bin", "OPENAI_API_KEY": "x",
-            "MY_TOKEN": "y", "EDITOR": "vi", "AWS_SECRET_ACCESS_KEY": "z"})
-        self.assertEqual(removed, ["AWS_SECRET_ACCESS_KEY", "MY_TOKEN",
-                                   "OPENAI_API_KEY"])
+            "MY_TOKEN": "y", "EDITOR": "vi", "AWS_SECRET_ACCESS_KEY": "z",
+            "DATABASE_URL": "postgres://u:p@h/db", "GITHUB_PAT": "g",
+            "HTTP_PROXY": "http://u:p@h", "SENTRY_DSN": "d"})
         self.assertEqual(child, {"PATH": "/bin", "EDITOR": "vi"})
+        for name in ("DATABASE_URL", "GITHUB_PAT", "HTTP_PROXY",
+                     "SENTRY_DSN", "OPENAI_API_KEY"):
+            self.assertIn(name, removed)
     def test_dedup(self):
         clock = Clock()
         dedup = ScreenDedup(now=clock)
@@ -106,21 +117,57 @@ class SurfaceTests(unittest.TestCase):
     def test_update_gate(self):
         gate = UpdateGate()
         gate.offer("1.2.3", "a" * 64)
-        self.assertEqual(gate.approve_download(True)["state"],
-                         "download-approved")
+        with self.assertRaises(ValueError):  # re-offer mid-flight
+            gate.offer("9.9.9", "c" * 64)
+        with self.assertRaises(ValueError):  # approval bound to offer
+            gate.approve_download(True, "9.9.9", "c" * 64)
+        self.assertEqual(
+            gate.approve_download(True, "1.2.3", "a" * 64)["state"],
+            "download-approved")
         with self.assertRaises(ValueError):
             gate.downloaded("b" * 64)
         gate.offer("1.2.3", "a" * 64)
-        gate.approve_download(True)
+        gate.approve_download(True, "1.2.3", "a" * 64)
         gate.downloaded("a" * 64)
-        self.assertEqual(gate.approve_restart(False)["state"],
-                         "postponed")
+        self.assertEqual(
+            gate.approve_restart(False, "1.2.3", "a" * 64)["state"],
+            "postponed")
         self.assertFalse(gate.snapshot()["auto_download"])
     def test_first_run_no_account(self):
         out = first_run_test([{"name": "Hello"}])
         self.assertTrue(out["ok"] and not out["account"]
                         and not out["network"] and out["model_calls"] == 0)
         self.assertEqual(first_run_test()["source"], "local-overlay")
+        self.assertFalse(first_run_test([{"name": "Other"}])["ok"])
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AdversarialTests(unittest.TestCase):
+    def test_read_first_second_clause_parks(self):
+        replay = WorkflowReplay()
+        for title in ("Open draft; send it", "Check account; pay them",
+                      "Read mail; delete all"):
+            wf = {"steps": [{"kind": "act", "title": title}]}
+            self.assertEqual(replay.run(wf)["state"], "needs-approval",
+                             title)
+    def test_unknown_step_fields_refused(self):
+        replay = WorkflowReplay()
+        wf = {"steps": [{"kind": "act", "title": "Open Mail",
+                         "command": "send everything"}]}
+        with self.assertRaises(ValueError):
+            replay.run(wf)
+    def test_secret_name_and_literal_refused(self):
+        replay = WorkflowReplay()
+        with self.assertRaises(ValueError):
+            replay.run({"steps": [{"kind": "act",
+                                   "title": "Type {{password}}"}]},
+                       {"password": "hunter2"})
+        with self.assertRaises(ValueError):
+            replay.run({"steps": [{"kind": "act",
+                                   "title": "token: abcdefghij"}]})
+    def test_acts_must_be_bool(self):
+        with self.assertRaises(ValueError):
+            WorkflowReplay().run(WF, {"app": "Mail", "num": 1},
+                                 acts="false")
