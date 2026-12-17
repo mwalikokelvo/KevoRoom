@@ -3649,6 +3649,75 @@
    ],
    "source": "OpenSky exhaustive harvest",
    "status": "queued"
+  },
+  {
+   "allocation": [
+    "KevoRoom",
+    "AnF",
+    "shared"
+   ],
+   "capability": "Desktop control-plane core: revision envelope fencing, physical takeover deadband, HUD-excluded capture fail-closed, read-only degradation, repeat-loop guard, brain/motor/verify routing, doctor/bench shapes, MCP confirm-unreachable, ROI flicker diff",
+   "date": "2026-12-16",
+   "evidence": "kevoroom/controlplane.py, tests/test_controlplane.py 18 tests; DESKDIVE.md; device UNVERIFIED",
+   "gate": {
+    "check": "tests/test_controlplane.py 18 tests green locally + CI Ubuntu/Windows",
+    "examples": [
+     "Stale coordinates after resize are refused, never clicked",
+     "Owner grabs mouse mid-task: automation pauses, held keys released"
+    ],
+    "interview": {
+     "note": "Standing direction Dec 16: do not hold back, mine littlest lessons, build safe slice, queue rest gated",
+     "status": "clear"
+    },
+    "outcome": "Supervised desktop actions are envelope-fenced, takeover pauses instantly, confirm stays local-owner-only, weak backends degrade read-only",
+    "research": [
+     "DeskDive primary repo verified Dec 16-17 2026, DESKDIVE.md",
+     "Freefall #75 modes + OpenSky #76-79 cross-check"
+    ]
+   },
+   "next_action": "AnF wiring: real capture HUD-exclusion proof, takeover detection, overlay, device proof",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "AnF pill confirm",
+    "tier router",
+    "numbered controls"
+   ],
+   "source": "DeskDive harvest (mechanisms only, original code, no install)",
+   "status": "built"
+  },
+  {
+   "allocation": [
+    "KevoRoom",
+    "AnF",
+    "shared"
+   ],
+   "capability": "DeskDive remainder: eased pointer travel, screenshot-history pruning, duplex speech onset, session backend memory, doctor/bench CLI, multi-monitor scoping, size-budget gate",
+   "date": "2026-12-16",
+   "evidence": "DESKDIVE.md queued section with reasons per slice",
+   "gate": {
+    "check": "Per-slice tests plus device proof named in DESKDIVE.md queued section",
+    "examples": [
+     "Pointer eases to target instead of teleporting",
+     "Zero-key doctor run names one fix per failed check"
+    ],
+    "interview": {
+     "note": "Standing direction Dec 16: do not hold back, mine littlest lessons, build safe slice, queue rest gated",
+     "status": "clear"
+    },
+    "outcome": "Each remainder slice built gated with device or screenshot proof where it touches hardware",
+    "research": [
+     "DeskDive primary repo verified Dec 16-17 2026, DESKDIVE.md"
+    ]
+   },
+   "next_action": "AnF device slices in DESKDIVE.md order, hardware proof first",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "controlplane core",
+    "pill lanes",
+    "instant commands"
+   ],
+   "source": "DeskDive harvest (mechanisms only, original code, no install)",
+   "status": "queued"
   }
  ],
  "note": "Seeded from real studies/reports/queues in ~/workspace. Evidence cites PRs/reports; anything not device-proven is marked UNVERIFIED. Statuses: learned/queued/built/proven/failed/rejected.",
