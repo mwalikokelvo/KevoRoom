@@ -3,13 +3,13 @@
 Audit found 49 missed items across the studies (21 Skydive/FCU and
 kin, 18 Aya/OpenJarvis/FreeLLMAPI/WeaveMind/Qwen, 10 Explore and kin)
 plus registry drift. Regrouped here by what is safe to build now:
-**19 built** (deterministic core, `kevoroom/safecore.py` +
-`desk.py` sharing verbs, `tests/test_safecore.py`), **30 queued
+**20 built** (deterministic core, `kevoroom/safecore.py` +
+`desk.py` sharing verbs, `tests/test_safecore.py`), **29 queued
 gated** in `seed/registry.json`. Nothing below is silently dropped.
 Built means core + tests green; every live/device surface stays
 UNVERIFIED until the user's device says otherwise.
 
-## Built now (19)
+## Built now (20)
 
 1. Sharing/access approval verbs EN/ES/FR — phrases ("anyone with
    the link", "dar acceso", "rendre public"), so "show who has
@@ -50,45 +50,47 @@ UNVERIFIED until the user's device says otherwise.
 17. Supply-chain checklist — SUPPLY_CHAIN.md.
 18. Launched-app identity check — real executable/bundle id and hash
     when known, never the window title; wrong or unknown app, no act.
-19. License ledger shape — SPDX id, source, obligations; bundled
+19. Typed ports — foldmap landed (#85) while this was in CI, so
+    `check_typed_ports` is built, not queued: undeclared ports, type
+    mismatches and secret ports refused before any rehearsal.
+20. License ledger shape — SPDX id, source, obligations; bundled
     without a notice, or unknown/proprietary, refused at write time.
 
-## Queued gated (30)
+## Queued gated (29)
 
 Each needs a device, an account, a renderer, another app's slice, or
 the user's interview — none is core-safe tonight. Registry entries
 group them by lane; gates live there.
 
-1. Typed ports (no foldmap in the repo to fold into — queued, not faked)
-2. Skydive own cursor (visible agent cursor, never the user's)
-3. Inline preview before acting
-4. OS keychain storage
-5. Print-config / stdout hygiene pass
-6. Worker isolation
-7. FCU origin fixtures
-8. Aya teleprompter
-9. Aya shelf
-10. Aya .ics calendar files
-11. Aya fullscreen glance
-12. Aya reorder pages
-13. Aya capture banner
-14. Aya pomodoro
-15. Aya currency + world clock
-16. Deep research with citations + RSS intake
-17. Bandit routing, within tier only
-18. KV-cache context verification
-19. Resume/fork sessions
-20. Study checkpoints
-21. Devil's advocate pass
-22. Reel render (studio core #68 built; rendering is the slice)
-23. AnFSpanish speak-to-type
-24. AnFBooks voice search + notes
-25. Open Library monthly/yearly shelves (#141 trending built)
-26. Guard ops + corrections inbox
-27. Learned allowlists: Context7 / REA / treg (intake, verify first)
-28. Bookkeeping: partial-transcript recovery
-29. Bookkeeping: long-pause replay
-30. Bookkeeping: auth redaction in traces
+1. Skydive own cursor (visible agent cursor, never the user's)
+2. Inline preview before acting
+3. OS keychain storage
+4. Print-config / stdout hygiene pass
+5. Worker isolation
+6. FCU origin fixtures
+7. Aya teleprompter
+8. Aya shelf
+9. Aya .ics calendar files
+10. Aya fullscreen glance
+11. Aya reorder pages
+12. Aya capture banner
+13. Aya pomodoro
+14. Aya currency + world clock
+15. Deep research with citations + RSS intake
+16. Bandit routing, within tier only
+17. KV-cache context verification
+18. Resume/fork sessions
+19. Study checkpoints
+20. Devil's advocate pass
+21. Reel render (studio core #68 built; rendering is the slice)
+22. AnFSpanish speak-to-type
+23. AnFBooks voice search + notes
+24. Open Library monthly/yearly shelves (#141 trending built)
+25. Guard ops + corrections inbox
+26. Learned allowlists: Context7 / REA / treg (intake, verify first)
+27. Bookkeeping: partial-transcript recovery
+28. Bookkeeping: long-pause replay
+29. Bookkeeping: auth redaction in traces
 
 ## Registry drift fixed
 

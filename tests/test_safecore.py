@@ -1,6 +1,7 @@
 import unittest
 
 from kevoroom.desk import classify_step
+from kevoroom.foldmap import check_typed_ports
 from kevoroom.safecore import (
     BudgetPause, ChallengePause, RateLedger, action_speed,
     cart_confirmation, catalog_staleness, consent, delete_plan,
@@ -184,6 +185,28 @@ class LedgerIdentityLicense(unittest.TestCase):
             license_entry("x", "1", "MIT", "s", True)
         with self.assertRaises(ValueError):
             license_entry("x", "1", "unknown", "s", False)
+
+
+class TypedPorts(unittest.TestCase):
+    NODES = [{"id": "a", "ports": {"out": {"title": "text"}}},
+             {"id": "b", "ports": {"in": {"title": "text"}}},
+             {"id": "c", "ports": {"in": {"n": "number"}}}]
+
+    def test_matching_wire(self):
+        out = check_typed_ports(self.NODES, [{"from": "a", "to": "b"}])
+        self.assertEqual(out["wires"][0]["type"], "text")
+
+    def test_mismatch_undeclared_and_secret_refused(self):
+        with self.assertRaises(ValueError):
+            check_typed_ports(self.NODES, [{"from": "a", "to": "c"}])
+        with self.assertRaises(ValueError):
+            check_typed_ports(self.NODES, [{"from": "a", "to": "b",
+                                            "to_port": "nope"}])
+        with self.assertRaises(ValueError):
+            check_typed_ports(
+                [{"id": "x", "ports": {"out": {"k": "secret"}}},
+                 {"id": "b", "ports": {"in": {"t": "any"}}}],
+                [{"from": "x", "to": "b"}])
 
 
 if __name__ == "__main__":

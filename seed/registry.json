@@ -3861,7 +3861,7 @@
    ],
    "capability": "Audit safe core: sharing verbs EN/ES/FR, challenge pause, screenshot masking, trash-first delete, basket-terminal cart, consent-default-No, rate ledger, identity and license contracts",
    "date": "2026-12-17",
-   "evidence": "kevoroom/safecore.py + desk sharing verbs, tests/test_safecore.py green Dec 17 2026; live/device surfaces UNVERIFIED",
+   "evidence": "kevoroom/safecore.py + desk sharing verbs + foldmap typed ports, tests green Dec 17 2026; live/device UNVERIFIED",
    "gate": {
     "check": "tests/test_safecore.py green: three-language sharing, unmaskable secret blocks, Enter never consents, within-tier failover only",
     "examples": [
@@ -3889,9 +3889,9 @@
     "AnF",
     "KevoRoom"
    ],
-   "capability": "Audit queued desktop: typed ports, own agent cursor, inline preview, keychain, print-config/stdout, worker isolation, FCU origin fixtures",
+   "capability": "Audit queued desktop: own agent cursor, inline preview, keychain, print-config/stdout, worker isolation, FCU origin fixtures",
    "date": "2026-12-17",
-   "evidence": "AUDIT_DEC17.md queued 1-7; no foldmap in repo, so typed ports queued not faked",
+   "evidence": "AUDIT_DEC17.md queued; typed ports built once foldmap #85 landed",
    "gate": {
     "check": "Device proof: cursor distinct from user's, preview matches act, keychain round-trip, FCU fixtures green",
     "examples": [
@@ -3920,7 +3920,7 @@
    ],
    "capability": "Audit queued Aya slices: teleprompter, shelf, ics, fullscreen glance, reorder pages, capture banner, pomodoro, currency/world clock",
    "date": "2026-12-17",
-   "evidence": "AUDIT_DEC17.md queued 8-15",
+   "evidence": "AUDIT_DEC17.md queued",
    "gate": {
     "check": "Desktop+mobile screenshot proof per slice; ics opens in a real calendar; clock/currency honest about staleness",
     "examples": [
@@ -3949,7 +3949,7 @@
    ],
    "capability": "Audit queued research and routing: deep research citations + RSS, bandit within tier, KV context verify",
    "date": "2026-12-17",
-   "evidence": "AUDIT_DEC17.md queued 16-18",
+   "evidence": "AUDIT_DEC17.md queued",
    "gate": {
     "check": "Every claim in fixture maps to a source; bandit test refuses cross-tier; poisoned KV fixture detected",
     "examples": [
@@ -3978,7 +3978,7 @@
    ],
    "capability": "Audit queued sessions and study: resume/fork, study checkpoints, devil's advocate, reel render",
    "date": "2026-12-17",
-   "evidence": "AUDIT_DEC17.md queued 19-22; reel studio core #68 built, render is the slice",
+   "evidence": "AUDIT_DEC17.md queued; reel studio core #68 built, render is the slice",
    "gate": {
     "check": "Kill-and-resume fixture loses nothing; rendered file plays; checkpoint marks UNVERIFIED honestly",
     "examples": [
@@ -4009,7 +4009,7 @@
    ],
    "capability": "Audit queued app slices: Spanish speak-to-type, Books voice search/notes, Open Library monthly/yearly, guard ops + corrections inbox",
    "date": "2026-12-17",
-   "evidence": "AUDIT_DEC17.md queued 23-26; OL trending #141 built",
+   "evidence": "AUDIT_DEC17.md queued; OL trending #141 built",
    "gate": {
     "check": "Device: spoken Spanish lands as text, voice search finds the book, shelf dates real, corrections inbox round-trips",
     "examples": [
@@ -4038,7 +4038,7 @@
    ],
    "capability": "Audit queued intake and bookkeeping: Context7/REA/treg allowlists, partial-transcript recovery, long-pause replay, auth redaction in traces",
    "date": "2026-12-17",
-   "evidence": "AUDIT_DEC17.md queued 27-30; allowlists are learned intake, verify before trusting",
+   "evidence": "AUDIT_DEC17.md queued; allowlists are learned intake, verify before trusting",
    "gate": {
     "check": "Fixture traces redacted to zero secrets; partial transcript recovers; allowlist entry without evidence refused",
     "examples": [
@@ -4255,6 +4255,41 @@
    "owner": "kevo",
    "reuse_candidates": [],
    "source": "Registry drift fix Dec 17 2026 (merged earlier, never registered)",
+   "status": "built"
+  },
+  {
+   "allocation": [
+    "KevoRoom",
+    "AnF",
+    "shared"
+   ],
+   "capability": "Foldable codebase map + dry-run simulation: AST map to estimated token budget, secret-like text redacted (not a guarantee), unfold on demand, simulate parks approval and unlisted actions",
+   "date": "2026-12-17",
+   "evidence": "kevoroom/foldmap.py + tests/test_foldmap.py; FOLDMAP.md",
+   "gate": {
+    "check": "tests/test_foldmap.py",
+    "examples": [
+     "approval floor never lowered; unlisted actions park",
+     "executed_for_real always False",
+     "secret-like text redacted, not a guarantee"
+    ],
+    "interview": {
+     "note": "Standing direction: do not hold back, mine littlest lessons, build safe slice",
+     "status": "clear"
+    },
+    "outcome": "Partner sees system shape in few tokens, unfolds one module, rehearses on made-up data without credentials",
+    "research": [
+     "WeaveMind/Weft primary study Dec 17 2026, FOLDMAP.md; 20x marketing not safety, O'Saasy not OSI"
+    ]
+   },
+   "next_action": "Canvas journal screenshot, fold_map in partner briefs, JS/Rust maps, device UNVERIFIED",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "partner briefs",
+    "clean-core audit",
+    "automation builder"
+   ],
+   "source": "WeaveMind video (mechanisms only, original code)",
    "status": "built"
   }
  ],
