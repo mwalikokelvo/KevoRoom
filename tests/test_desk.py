@@ -150,7 +150,10 @@ class AdversarialTests(unittest.TestCase):
         for title in ("Open draft; send it", "Check account; pay them",
                       "Read mail; delete all", "Check invoice pay supplier",
                       "Read draft send invoice", "List files delete backups",
-                      "Show cart checkout", "Read mail delete spam"):
+                      "Show cart checkout", "Read mail delete spam",
+                      "Read draft email supplier", "Open inbox message her",
+                      "Show notes text her", "List files post update",
+                      "Check cart book flight"):
             wf = {"steps": [{"kind": "act", "title": title}]}
             self.assertEqual(replay.run(wf)["state"], "needs-approval",
                              title)

@@ -25,9 +25,9 @@ _SECRET_RE = re.compile(
     r"(?:password|passwd|pwd|pin|otp|passcode)\s+(?=\S*\d)\S+)",
     re.I)
 _APPROVAL_WORDS = re.compile(
-    r"\b(send|sending|sent|texting|reply|forward|emailing|posting|pay|"
+    r"\b(send|sending|sent|text|reply|forward|e-?mail|messag|post|pay|"
     r"paid|buy|bought|order|purchase|checkout|transfer|wire|donate|"
-    r"subscribe|booking|delete|remove|erase|wipe|trash|purge|release|"
+    r"subscribe|book|delete|remove|erase|wipe|trash|purge|release|"
     r"publish|merge|deploy|ship|launch|push|spend|spent)\w*\b", re.I)
 
 def classify_step(title):
