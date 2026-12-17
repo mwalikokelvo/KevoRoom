@@ -314,11 +314,208 @@ class ExportTest(unittest.TestCase):
         self.assertIn("UNVERIFIED", [c["state"] for c in ev["checks"]])
         p = dict(self.approved, revisions=3)
         self.assertIn("ask the user", rp.self_eval(p)["stop"])
+        caps = rp.ass_captions(rp.edited_words(self.approved))
         ok = rp.self_eval(self.approved,
                           probe={"duration_s":
                                  self.approved["edited_duration_s"]},
-                          measured_i=-14.2, caption_coverage=1.0)
-        self.assertTrue(ok["ready"])
+                          measured_i=-14.2, caption_coverage=1.0,
+                          captions=caps, source_sha256_now=SHA)
+        self.assertTrue(ok["ready"], ok["checks"])
+
+
+class ReviewBlockerTest(unittest.TestCase):
+    """Dec 17, 2026 independent review: every hole it proved, pinned."""
+
+    def setUp(self):
+        self.approved = rp.approve_plan(plan())["plan"]
+
+    def test_filter_injection_and_apostrophe_paths_refused(self):
+        for bad in ("edit/x',negate,negate", "edit/x',negate,negate.ass",
+                    "edit/x';movie=/etc/passwd.ass", "edit/it's.ass",
+                    "edit/a\nb.ass", "edit/a\rb.ass", "edit/a\x00b.ass",
+                    "/tmp/edit/a.ass", "../edit/a.ass", "edit/../a.ass",
+                    "raw/a.ass", "C:/edit/a.ass", "edit/a.txt",
+                    "edit/subtitles='x.ass"):
+            e = rp.export_plan(self.approved, "edit/p.mp4", ass_path=bad)
+            self.assertIsNone(e["argv"], bad)
+            self.assertTrue(e["problems"], bad)
+        for good in ("edit/captions.ass", "edit\\captions.ass",
+                     "edit/my captions.ass", "edit/./captions.ass"):
+            e = rp.export_plan(self.approved, "edit/p.mp4", ass_path=good)
+            self.assertEqual(e["problems"], [], good)
+        # Normalised before it reaches the filtergraph.
+        e = rp.export_plan(self.approved, "edit/p.mp4",
+                           ass_path="edit//./captions.ass")
+        self.assertIn("subtitles='edit/captions.ass'", " ".join(e["argv"]))
+
+    def test_control_chars_cannot_forge_ass_events(self):
+        ws = words([("hola\rDialogue:", 0.0, 0.5),
+                    ("mundo\nDialogue:", 0.5, 1.0),
+                    ("a\x00\x1b\u202eb", 1.0, 1.5),
+                    (r"{\pos(0,0)}x\N", 1.5, 2.0)])
+        out = rp.ass_captions(ws, hook="hi\rDialogue: forged",
+                              handle="@a\rb")
+        self.assertEqual(out["problems"], [])
+        ass = out["ass"]
+        for c in "\r\x00\x1b\u202e":
+            self.assertNotIn(c, ass)
+        events = [l for l in ass.splitlines() if l.startswith("Dialogue:")]
+        self.assertEqual(len(events), 2 + len(out["cues"]))
+        self.assertNotIn(r"{\pos(0,0)}", ass)
+
+    def test_all_three_colours_hex_validated(self):
+        for kw in ({"highlight": "red"}, {"highlight": "#GGGGGG"},
+                   {"highlight": "#FFD54A,5,5"},
+                   {"highlight": "#FFD54A\nDialogue: forged"},
+                   {"highlight": None}, {"fg": "white"},
+                   {"outline": "#00000"}, {"highlight": "#111111"}):
+            out = rp.ass_captions(EN, **kw)
+            self.assertIsNone(out["ass"], kw)
+            self.assertTrue(out["problems"], kw)
+        self.assertEqual(rp.ass_captions(EN, fg="#FFF", outline="#000")
+                         ["problems"], [])
+
+    def test_overwrite_spellings_all_refused(self):
+        for out in ("edit/./a.mp4", "edit//a.mp4", "./edit/a.mp4",
+                    "edit/a.mp4.", "edit/a.mp4 ", "edit /a.mp4",
+                    "EDIT/A.MP4", "edit\\a.mp4", "edit/.../a.mp4",
+                    "edit/././a.mp4. "):
+            self.assertTrue(any("overwrite" in x for x in
+                                rp.output_path_problems("edit/a.mp4", out)),
+                            out)
+        for out in ("edit/.. /raw/a.mp4", "edit/a.mp4:hidden",
+                    "edit/a\nb.mp4"):
+            self.assertTrue(rp.output_path_problems("raw/a.mp4", out), out)
+        self.assertEqual(rp.output_path_problems("raw/a.mp4",
+                                                 "edit/out.mp4"), [])
+        self.assertEqual(rp.output_path_problems(
+            "C:/clips/raw/a.mp4", "C:/clips/edit/out.mp4"), [])
+        e = rp.export_plan(dict(self.approved, source="edit/talk.mp4"),
+                           "edit/./talk.mp4")
+        self.assertIsNone(e["argv"])
+
+    def assert_inside(self, layout):
+        self.assertTrue(layout)
+        for e in layout:
+            b = e["box"]
+            self.assertGreaterEqual(b["x_min"], rp.SAFE_ZONE["x_min"], e)
+            self.assertLessEqual(b["x_max"], rp.SAFE_ZONE["x_max"], e)
+            self.assertGreaterEqual(b["y_min"], rp.SAFE_ZONE["y_min"], e)
+            self.assertLessEqual(b["y_max"], rp.SAFE_ZONE["y_max"], e)
+            for line in e["lines"]:
+                self.assertLessEqual(
+                    rp.estimate_text_width(line, e["fontsize"]),
+                    rp.SAFE_ZONE["x_max"] - rp.SAFE_ZONE["x_min"], e)
+
+    def test_long_cue_wraps_within_safe_width(self):
+        # The reviewer's case: ~926px of cue in an 823px safe width,
+        # previously rendered on one unwrapped line.
+        ws = words([(w, i * 0.5, i * 0.5 + 0.4) for i, w in enumerate(
+            "Faith grows daily every single morning".split())])
+        out = rp.ass_captions(ws)
+        self.assertEqual(out["problems"], [])
+        self.assertIn("WrapStyle: 0", out["ass"])
+        self.assertIn(r"\N", out["ass"])          # explicit breaks
+        self.assertTrue(any(len(e["lines"]) == 2 for e in out["layout"]))
+        self.assert_inside(out["layout"])
+        # Wide letters, caps and a hard-split single word fit too.
+        ws = words([("WWWWWW", 0, .5), ("MORNING", .5, 1.0),
+                    ("supercalifragilisticexpialidocious", 1.6, 2.6)])
+        out = rp.ass_captions(ws)
+        self.assertEqual(out["problems"], [])
+        self.assert_inside(out["layout"])
+        # Estimate is from above: DejaVu Bold renders this at 994px.
+        self.assertGreater(rp.estimate_text_width(
+            "Faith grows daily every day", 64), 994)
+
+    def test_long_hook_wrapped_or_refused_handle_capped(self):
+        out = rp.ass_captions(EN, hook="Faith grows daily every morning",
+                              handle="@alwaysnforever")
+        self.assertEqual(out["problems"], [])
+        hook = [e for e in out["layout"] if e["kind"] == "hook"][0]
+        self.assertGreaterEqual(len(hook["lines"]), 2)  # was off-frame
+        handle = [e for e in out["layout"] if e["kind"] == "handle"][0]
+        self.assertLessEqual(handle["box"]["y_max"],
+                             rp.SAFE_ZONE["y_max"])     # was 1240+text
+        self.assert_inside(out["layout"])
+        too_long = rp.ass_captions(
+            EN, hook=" ".join(["morning"] * 20))
+        self.assertIsNone(too_long["ass"])
+        self.assertIn("shorten", " ".join(too_long["problems"]))
+        self.assertTrue(rp.ass_captions(
+            EN, handle="@" + "w" * 60)["problems"])
+        self.assertTrue(rp.ass_captions(
+            words([("W" * 60, 0, 1.0)]))["problems"])
+
+    def test_self_eval_never_hard_coded(self):
+        kw = {"probe": {"duration_s": self.approved["edited_duration_s"]},
+              "measured_i": -14.0, "caption_coverage": 1.0}
+        ev = rp.self_eval(self.approved, **kw)
+        states = {c["check"]: c["state"] for c in ev["checks"]}
+        self.assertEqual(states["safe areas"], "UNVERIFIED")
+        self.assertEqual(states["source untouched"], "UNVERIFIED")
+        self.assertFalse(ev["ready"])
+        forged = {"layout": [{"kind": "caption", "lines": ["x"],
+                              "box": {"x_min": 0, "x_max": 1080,
+                                      "y_min": 1000, "y_max": 1100}}]}
+        ev = rp.self_eval(self.approved, captions=forged,
+                          source_sha256_now="b" * 64, **kw)
+        states = {c["check"]: c["state"] for c in ev["checks"]}
+        self.assertEqual(states["safe areas"], "fail")
+        self.assertEqual(states["source untouched"], "fail")
+        caps = rp.ass_captions(rp.edited_words(self.approved))
+        self.assertTrue(rp.self_eval(self.approved, captions=caps,
+                                     source_sha256_now=SHA,
+                                     **kw)["ready"])
+
+    def test_stt_model_language_and_library_spec(self):
+        for kw in ({"model": "../secret"}, {"model": "-m"},
+                   {"model": "a/b"}, {"model": "a..b"},
+                   {"language": "../es"}, {"language": "-l"},
+                   {"language": "es;rm"}, {"language": "spanish"}):
+            s = rp.stt_plan("raw/a.wav", **kw)
+            self.assertIsNone(s["argv"], kw)
+            self.assertTrue(s["problems"], kw)
+        s = rp.stt_plan("raw/a.wav", engine="faster-whisper",
+                        accuracy=True)
+        self.assertEqual(s["problems"], [])
+        self.assertIsNone(s["argv"])   # no first-party CLI exists
+        self.assertEqual(s["model"], "large-v3-turbo")
+        self.assertTrue(s["library"]["transcribe"]["word_timestamps"])
+        self.assertIsNone(s["library"]["transcribe"]["language"])
+
+    def test_loudnorm_nan_inf_and_music_shift_note(self):
+        base = {"input_i": -20, "input_tp": -9, "input_lra": 5,
+                "input_thresh": -30, "target_offset": 6}
+        for bad in (float("nan"), float("inf"), float("-inf"), "nan",
+                    "-inf", True):
+            f = rp.loudnorm_filter(dict(base, input_i=bad))
+            self.assertIsNone(f["filter"], bad)
+            self.assertTrue(f["problems"], bad)
+        e = rp.export_plan(self.approved, "edit/p.mp4", measured=base,
+                           music={"path": "raw/bed.mp3",
+                                  "licence": "CC-BY 4.0",
+                                  "source": "artist page"})
+        self.assertIn("re-measure", " ".join(e["warnings"]))
+        self.assertIn("edited voice-only",
+                      rp.audio_plan(self.approved)["loudnorm"]["measure"])
+
+    def test_whitespace_licence_and_string_segments(self):
+        e = rp.export_plan(self.approved, "edit/p.mp4", music={
+            "path": "raw/bed.mp3", "licence": "   ", "source": "page"})
+        self.assertIsNone(e["argv"])
+        for segs in ("abc", ["x"], [None], [{"start": "0;movie=x",
+                                             "end": 1}],
+                     [{"start": float("nan"), "end": 1}],
+                     [{"start": 2, "end": 1}],
+                     [{"start": 0, "end": 2}, {"start": 1, "end": 3}],
+                     []):
+            e = rp.export_plan(dict(self.approved, keep_segments=segs),
+                               "edit/p.mp4")
+            self.assertIsNone(e["argv"], segs)
+            self.assertTrue(e["problems"], segs)
+        self.assertTrue(rp.export_plan("not a plan", "edit/p.mp4")
+                        ["problems"])
 
 
 if __name__ == "__main__":

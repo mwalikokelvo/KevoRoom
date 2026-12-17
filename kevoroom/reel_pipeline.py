@@ -19,6 +19,16 @@ Invariants, enforced not promised:
 - Preview first: the final render argv exists only after the preview
   was approved ("render on yes"). Unlicensed music blocks export.
 
+Trust boundary, stated plainly: these gates trust the caller. A plan
+is a plain dict, so "status": "approved" is a claim by whoever built
+the dict, not a signature, and the checks here validate shape and
+paths, not provenance. The executing app (AnF) must therefore never
+accept an EDL from the network, a room, or a file it did not produce
+as approved: it must revalidate untrusted EDL by recomputing the plan
+from the transcript, re-checking the source SHA-256 against the file
+on disk, and getting the user's approval in its own UI before calling
+export_plan. In-process, caller-built plans are the supported input.
+
 Mechanisms learned from studying public tools; all code and text here
 are original. See REEL_PIPELINE.md for tool verdicts and why none of
 them is installed.
@@ -37,9 +47,20 @@ from kevoroom.design_gate import contrast
 # frame bottom where platform captions/buttons cover them.
 PLAY_RES = (1080, 1920)
 SAFE_ZONE = {"x_min": 65, "x_max": 888, "y_min": 288, "y_max": 1248}
-CAPTION_Y = 1120          # within ~1000..1240, inside the safe zone
-HOOK_Y = 360
-LOWER_THIRD_Y = 1240
+# Text geometry. Captions and the handle are centre-anchored
+# (alignment 5 + \pos), the hook is top-anchored (\an8 + \pos) so a
+# wrapped hook grows downwards into the frame, never up out of it.
+# At a conservative 1.25em line height: a 2-line caption centred on
+# 1090 spans ~1004..1176, a 1-line handle centred on 1212 spans
+# ~1183..1241 (inside y_max 1248; the old 1240 centre crossed it),
+# and a 3-line hook from 320 ends ~612. Every event's estimated box
+# is computed and checked in ass_captions/self_eval, not assumed.
+CAPTION_Y = 1090
+HOOK_Y = 320              # top of the hook block, not its centre
+LOWER_THIRD_Y = 1212
+CAPTION_FONT, HOOK_FONT, HANDLE_FONT = 64, 76, 40
+MAX_CAPTION_LINES, MAX_HOOK_LINES = 3, 3
+LINE_HEIGHT_EM = 1.25     # DejaVu is ~1.16; 1.25 leaves headroom
 TEXT_X = (SAFE_ZONE["x_min"] + SAFE_ZONE["x_max"]) // 2
 LOUDNESS_I = -14.0        # integrated LUFS target for vertical social
 LOUDNESS_TP = -1.5
@@ -79,25 +100,66 @@ def _r(v):
     return round(float(v), 3)
 
 
+def _has_control(text):
+    return any(unicodedata.category(c) in ("Cc", "Cf", "Zl", "Zp")
+               for c in str(text))
+
+
 def _norm_path(p):
+    """Collapse a path the way the filesystem will, before comparing.
+
+    A string compare is not a file compare. Interior "." segments
+    ("edit/./a.mp4"), repeated slashes and backslashes name the same
+    file, and Windows additionally strips trailing dots and spaces
+    from every component ("edit/a.mp4.", "edit /a.mp4") and treats
+    a dots-and-spaces component with two dots as "..". All of that
+    is collapsed here, on every platform, so the overwrite check
+    cannot be walked around on the machine that renders. ".." itself
+    is kept, so callers can refuse it outright. Comparison is then
+    casefolded by the callers: Windows (and default macOS) filesystems
+    are case-insensitive, and refusing a case-only-different output
+    on Linux is the safe side of the trade.
+    """
     p = str(p).replace("\\", "/")
-    p = re.sub(r"/+", "/", p)
-    while p.startswith("./"):
-        p = p[2:]
-    return p.rstrip("/")
+    absolute = p.startswith("/")
+    parts = []
+    for part in p.split("/"):
+        if not part:
+            continue
+        if not part.strip(" ."):       # dots/spaces only
+            if part.count(".") == 2:
+                parts.append("..")
+            continue                   # ".", "...", spaces: here
+        parts.append(part.rstrip(" ."))
+    return ("/" if absolute else "") + "/".join(parts)
 
 
 def output_path_problems(source, output):
-    """Source-untouched invariant for any path this pipeline writes."""
+    """Source-untouched invariant for any path this pipeline writes.
+
+    Source and output must be expressed from the same base (both
+    relative to the clip folder, or both absolute): without touching
+    the filesystem this cannot know that a relative and an absolute
+    path name the same file, so the executing app resolves both
+    before calling. Symlinks are likewise the executor's check.
+    """
     p, src, out = [], _norm_path(source), _norm_path(output)
     if not out:
         return ["output path required"]
+    if _has_control(output):
+        p.append("output path must not contain control characters")
     if ".." in out.split("/"):
         p.append("output path must not contain ..")
     if out.casefold() == src.casefold():
         p.append("refused: output would overwrite the source clip")
     parts = out.split("/")
-    if "edit" not in parts[:-1]:
+    # A colon is legal only as a drive letter. Anywhere else it is a
+    # Windows alternate data stream ("a.mp4:hidden") or a protocol.
+    body = parts[1:] if re.fullmatch(r"[A-Za-z]:", parts[0]) else parts
+    if any(":" in part for part in body):
+        p.append("output path must not contain ':' outside a drive "
+                 "letter (alternate data streams and protocols)")
+    if "edit" not in [part.casefold() for part in parts[:-1]]:
         p.append("outputs must live under an edit/ folder, "
                  "the original folder stays untouched")
     return p
@@ -180,6 +242,11 @@ def parse_ffprobe(data):
 # Spanish speech does not fail loudly -- it invents English-sounding
 # text -- so that pairing is refused, not warned about.
 STT_MODELS = {"default": "small", "accuracy": "large-v3-turbo-q5_0"}
+# Model names are engine-specific: the ggml quantisation suffix means
+# nothing to faster-whisper's CTranslate2 aliases.
+_STT_DEFAULTS = {"whisper.cpp": STT_MODELS,
+                 "faster-whisper": {"default": "small",
+                                    "accuracy": "large-v3-turbo"}}
 
 
 def stt_plan(audio_path, language="auto", engine="whisper.cpp",
@@ -191,7 +258,9 @@ def stt_plan(audio_path, language="auto", engine="whisper.cpp",
     clip and acknowledgement that the audio leaves the device. Even
     then this returns a spec, never a key and never an upload.
     """
-    model = model or STT_MODELS["accuracy" if accuracy else "default"]
+    defaults = _STT_DEFAULTS.get(engine, STT_MODELS)
+    model = str(model or defaults["accuracy" if accuracy else "default"])
+    language = str(language).strip().lower()
     if engine == "cloud":
         if not (cloud_opt_in and privacy_ack):
             return {"problems": [
@@ -209,30 +278,57 @@ def stt_plan(audio_path, language="auto", engine="whisper.cpp",
     problems = []
     if engine not in ("whisper.cpp", "faster-whisper"):
         problems.append(f"unknown local STT engine {engine!r}")
+    # Model and language end up inside an argv / a model path, so they
+    # are names, never paths or flags: no "../", no leading "-", no
+    # separators or control characters.
+    if (not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", model)
+            or ".." in model):
+        problems.append(f"model {model!r} refused: a plain model name "
+                         "only, no path, '..' or leading '-'")
+    if language != "auto" and not re.fullmatch(r"[a-z]{2,3}", language):
+        problems.append(f"language {language!r} refused: 'auto' or a "
+                         "2-3 letter Whisper language code")
+    if str(audio_path).startswith("-") or _has_control(audio_path):
+        problems.append("audio path must not start with '-' or contain "
+                         "control characters")
     if model.endswith(".en") and language not in ("en",):
         problems.append(
             f"English-only model {model} refused for language "
             f"{language!r}: use a multilingual model "
-            f"({STT_MODELS['default']} or {STT_MODELS['accuracy']})")
-    problems += output_path_problems(audio_path, output + ".json")
+            f"({defaults['default']} or {defaults['accuracy']})")
+    problems += output_path_problems(audio_path, str(output) + ".json")
     if problems:
         return {"problems": problems, "argv": None, "execute": False}
+    result = {"problems": [], "argv": None, "execute": False,
+              "engine": engine, "model": model, "language": language,
+              "local": True,
+              "note": "model download is a separate gated slice: pinned "
+                      "version + SHA-256 verified before first use, "
+                      "on the user's tap; word timestamps are estimates, "
+                      "the transcript stays editable"}
     if engine == "whisper.cpp":
-        argv = ["whisper-cli", "-m", f"models/ggml-{model}.bin",
-                "-f", str(audio_path), "-l", language,
-                "--output-json-full", "--word-thold", "0.01",
-                "-of", output]
+        result["argv"] = ["whisper-cli", "-m", f"models/ggml-{model}.bin",
+                          "-f", str(audio_path), "-l", language,
+                          "--output-json-full", "--word-thold", "0.01",
+                          "-of", str(output)]
     else:
-        argv = ["faster-whisper", str(audio_path), "--model", model,
-                "--language", language, "--word-timestamps", "true",
-                "--output-format", "json", "--output-dir", "edit"]
-    return {"problems": [], "argv": argv, "execute": False,
-            "engine": engine, "model": model, "language": language,
-            "local": True,
-            "note": "model download is a separate gated slice: pinned "
-                    "version + SHA-256 verified before first use, "
-                    "on the user's tap; word timestamps are estimates, "
-                    "the transcript stays editable"}
+        # Verified Dec 17, 2026 against the project docs: faster-whisper
+        # is a Python library and ships no first-party CLI (the CLI is
+        # a separate project, whisper-ctranslate2, which we do not
+        # install either). So this is a library spec, never an
+        # invented argv. language None is its auto-detect.
+        result["library"] = {
+            "import": "from faster_whisper import WhisperModel",
+            "model": {"model_size_or_path": model, "device": "cpu",
+                      "compute_type": "int8"},
+            "transcribe": {"audio": str(audio_path),
+                           "language": None if language == "auto"
+                           else language,
+                           "word_timestamps": True},
+            "output": str(output) + ".json",
+            "schema": "segments[].words[] -> [{word,start,end}], then "
+                      "validate_words"}
+    return result
 
 
 def validate_words(words):
@@ -574,10 +670,24 @@ def audio_plan(plan):
                                      "drifts; default is edge fades"},
             "loudnorm": {"I": LOUDNESS_I, "TP": LOUDNESS_TP,
                          "LRA": LOUDNESS_LRA, "linear": True,
-                         "sample_rate": SAMPLE_RATE, "passes": 2}}
+                         "sample_rate": SAMPLE_RATE, "passes": 2,
+                         "measure": "the edited voice-only timeline, "
+                                    "never the raw source; a music bed "
+                                    "mixed after loudnorm shifts the "
+                                    "final LUFS, so the final file is "
+                                    "re-measured in self_eval"}}
 
 
 def loudnorm_measure_argv(path):
+    """Measure the EDITED, voice-only timeline -- never the raw source.
+
+    Integrated loudness is a property of the timeline that ships:
+    measuring before the cuts (long pauses included) or with a music
+    bed already mixed in gives numbers for a different programme, and
+    the second pass then lands off target by however much the cuts
+    and the bed changed. Render or stream the approved voice-only
+    edit first, measure that, then export with the result.
+    """
     return ["ffmpeg", "-i", str(path), "-vn", "-af",
             f"loudnorm=I={LOUDNESS_I}:TP={LOUDNESS_TP}:LRA={LOUDNESS_LRA}"
             ":print_format=json", "-f", "null", "-"]
@@ -592,9 +702,20 @@ def loudnorm_filter(measured):
     need = ("input_i", "input_tp", "input_lra", "input_thresh",
             "target_offset")
     try:
-        m = {k: float(measured[k]) for k in need}
+        m = {k: float(measured[k]) for k in need
+             if not isinstance(measured[k], bool)}
     except (KeyError, TypeError, ValueError):
+        m = {}
+    if set(m) != set(need):
         return {"problems": [f"measured loudnorm JSON needs {need}"],
+                "filter": None}
+    # Silence measures as -inf and a broken measurement as NaN; either
+    # would sail into the filter string as text FFmpeg misreads, and
+    # NaN comparisons would even claim the linear pass was safe.
+    if not all(math.isfinite(v) for v in m.values()):
+        return {"problems": ["measured loudnorm values must be finite: "
+                             "NaN/inf means silence or a failed "
+                             "measurement, not a quiet clip"],
                 "filter": None}
     linear_ok = m["input_tp"] + (LOUDNESS_I - m["input_i"]) <= LOUDNESS_TP
     f = (f"loudnorm=I={LOUDNESS_I}:TP={LOUDNESS_TP}:LRA={LOUDNESS_LRA}"
@@ -611,12 +732,155 @@ def loudnorm_filter(measured):
 
 # ------------------------------------------------------------- captions
 
+def _ass_text(text):
+    """One ASS event's text, and only ever text.
+
+    Every control/format/line-separator character becomes a space --
+    a word carrying a carriage return plus "Dialogue:" must not
+    become a second event, and bidi overrides have no business in a
+    caption either. Backslash becomes "/" and braces become
+    parentheses, so override syntax (\\pos, \\N, {\\kf}) cannot be
+    smuggled in through a transcript. The letters themselves are
+    never touched: accents, n-tilde and inverted punctuation survive
+    verbatim.
+    """
+    cleaned = "".join(
+        " " if unicodedata.category(c) in ("Cc", "Cf", "Zl", "Zp")
+        else c for c in str(text))
+    return " ".join(cleaned.replace("\\", "/").replace("{", "(")
+                    .replace("}", ")").split())
+
+
+# Conservative text measurement. libass does the real shaping at
+# render time, and the font on the rendering machine may be a
+# substitute, so this estimates from above: per-character advances
+# are DejaVu Sans Bold's (a wide face; measured from the font itself,
+# Dec 17, 2026) rounded up by class, then a 6% margin, then the
+# outline and shadow are added to every box. Unknown scripts and
+# emoji are charged 1.15em each. The estimate decides line breaks
+# and is reported as an estimate -- the preview a person watches is
+# still the verdict, and WrapStyle 0 lets libass re-wrap inside the
+# same margins if a substitute font is wider than all of this.
+_CHAR_EM = {}
+for _chars, _em in (("W", 1.11), ("m", 1.05), ("%@…—M", 1.01),
+                    ("w", 0.93), ("&", 0.88), ("OQ#+=<>^~HNDG", 0.86),
+                    ("csz", 0.60), ("?¿", 0.59), ("«»“”", 0.67),
+                    ("r", 0.50), ("t", 0.49), ("f!¡()[]", 0.47),
+                    ("-", 0.43), (":;.,IJ|/‘’", 0.41), ("ilj ", 0.36),
+                    ("'", 0.32), ('"*–_`°', 0.54), ("$€£", 0.71)):
+    _CHAR_EM.update({c: _em for c in _chars})
+# kind -> (fontsize, outline, shadow), shared by styles and geometry
+_TEXT_STYLE = {"caption": (CAPTION_FONT, 4, 2),
+               "hook": (HOOK_FONT, 5, 2),
+               "handle": (HANDLE_FONT, 3, 1)}
+
+
+def _char_em(c):
+    if c in _CHAR_EM:
+        return _CHAR_EM[c]
+    base = "".join(x for x in unicodedata.normalize("NFKD", c)
+                   if not unicodedata.combining(x))
+    c = base[0] if base else c          # á measures as a, ñ as n
+    if c in _CHAR_EM:
+        return _CHAR_EM[c]
+    if c.isupper():
+        return 0.82
+    if c.isdigit():
+        return 0.70
+    if c.islower():
+        return 0.72
+    return 1.15 if ord(c) > 0x24F else 0.76
+
+
+def estimate_text_width(text, fontsize):
+    """Estimated rendered width in PlayRes pixels, from above."""
+    return round(sum(_char_em(c) for c in str(text)) * fontsize * 1.06, 1)
+
+
+def _text_budget(kind):
+    _, outline, shadow = _TEXT_STYLE[kind]
+    return (SAFE_ZONE["x_max"] - SAFE_ZONE["x_min"]
+            - 2 * (outline + shadow) - 4)
+
+
+def _hard_split(token, fontsize, budget):
+    """A single token wider than the safe zone, split to fit it."""
+    pieces, cur = [], ""
+    for c in token:
+        if cur and estimate_text_width(cur + c, fontsize) > budget:
+            pieces.append(cur)
+            cur = ""
+        cur += c
+    return pieces + [cur] if cur else pieces
+
+
+def _wrap(tokens, kind):
+    """Tokens -> lines of (token index, piece, is first piece).
+
+    Greedy by estimated width, explicit breaks only: no line this
+    returns estimates wider than the safe zone. A token too wide on
+    its own is hard-split across lines rather than allowed off-frame.
+    """
+    fontsize = _TEXT_STYLE[kind][0]
+    budget = _text_budget(kind)
+    lines = [[]]
+    for i, token in enumerate(tokens):
+        if not token:
+            continue
+        for j, piece in enumerate(_hard_split(token, fontsize, budget)):
+            if j and lines[-1]:
+                lines.append([])
+            cur = " ".join(p for _, p, _ in lines[-1])
+            if lines[-1] and estimate_text_width(
+                    f"{cur} {piece}", fontsize) > budget:
+                lines.append([])
+            lines[-1].append((i, piece, j == 0))
+    return [line for line in lines if line]
+
+
+def _line_texts(lines):
+    return [" ".join(p for _, p, _ in line) for line in lines]
+
+
+def _text_box(kind, lines, y, anchor="center"):
+    fontsize, outline, shadow = _TEXT_STYLE[kind]
+    pad = outline + shadow
+    texts = _line_texts(lines)
+    width = max(estimate_text_width(t, fontsize) for t in texts) + 2 * pad
+    height = len(lines) * fontsize * LINE_HEIGHT_EM + 2 * pad
+    y_min = y - pad if anchor == "top" else y - height / 2
+    return {"kind": kind, "lines": texts, "fontsize": fontsize,
+            "box": {"x_min": round(TEXT_X - width / 2, 1),
+                    "x_max": round(TEXT_X + width / 2, 1),
+                    "y_min": round(y_min, 1),
+                    "y_max": round(y_min + height, 1)}}
+
+
+def _box_inside(box):
+    return (isinstance(box, dict)
+            and all(_num(box.get(k)) for k in SAFE_ZONE)
+            and box["x_min"] >= SAFE_ZONE["x_min"]
+            and box["x_max"] <= SAFE_ZONE["x_max"]
+            and box["y_min"] >= SAFE_ZONE["y_min"]
+            and box["y_max"] <= SAFE_ZONE["y_max"])
+
+
 def caption_cues(words, max_words=4, max_chars=28):
+    """Cues by count, characters, pauses -- and by rendered size.
+
+    Character counts do not keep text on screen: a 25-character cue
+    at 64px measures ~926px in DejaVu Bold against an 823px safe
+    width. So a cue also ends when the next word would push it past
+    two wrapped lines; only a single very long word may take three.
+    """
+    def lines(ws):
+        return len(_wrap([_ass_text(x["word"]) for x in ws], "caption"))
     cues, cur = [], []
     for w in words:
         text = " ".join(x["word"] for x in cur + [w])
         if cur and (len(cur) >= max_words or len(text) > max_chars
-                    or w["start"] - cur[-1]["end"] > 0.6):
+                    or w["start"] - cur[-1]["end"] > 0.6
+                    or lines(cur + [w]) > 2):
             cues.append(cur)
             cur = []
         cur.append(w)
@@ -638,84 +902,164 @@ def _ass_time(sec):
     return f"{h}:{m:02d}:{s:02d}.{cs:02d}"
 
 
-def _ass_text(text):
-    # Escape ASS override syntax; never touch the letters themselves,
-    # so accents, n-tilde and inverted punctuation survive verbatim.
-    return (str(text).replace("\\", "\\\\").replace("{", "(")
-            .replace("}", ")").replace("\n", " ").strip())
+def _hex_colour(value):
+    """'#RGB'/'#RRGGBB' -> '#RRGGBB', else None. Nothing else may
+    reach an ASS style line, where a comma or newline in a 'colour'
+    would rewrite the style."""
+    m = re.fullmatch(r"#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})",
+                     str(value).strip())
+    if not m:
+        return None
+    h = m.group(0)[1:]
+    return "#" + ("".join(c * 2 for c in h) if len(h) == 3 else h).upper()
 
 
 def ass_captions(words, hook=None, handle=None, fg="#FFFFFF",
                  outline="#000000", highlight="#FFD54A"):
-    """Word-by-word karaoke ASS at 1080x1920, inside the safe zone.
+    """Word-by-word karaoke ASS at 1080x1920, wrapped to the safe zone.
 
     Hook title for the first 3 seconds (the scroll-or-stay window),
     lower-third handle after it, captions low in the safe box.
+
+    Wrapping is real, in two layers. Every event is broken here with
+    explicit \\N breaks by conservative estimated width (a token too
+    wide on its own is hard-split), because \\pos placement with
+    WrapStyle 2 -- the first version of this -- wraps nothing at all
+    and a 30-character hook rendered off-frame. WrapStyle is now 0
+    with the safe zone as the style margins, so libass itself re-wraps
+    if the rendering machine's font is wider than the estimate
+    (verified on FFmpeg 8.1.2/libass: WrapStyle 0 wraps inside the
+    margins even with \\pos). Text that still cannot fit -- a hook
+    past three lines, a handle past one, a word past three -- is a
+    problem to shorten, never silently truncated or shipped off-frame.
+
+    The returned "layout" carries every event's estimated box, so
+    self_eval computes the safe-area check from numbers instead of
+    asserting it. It stays an estimate until a person watches the
+    preview on the rendering machine's font.
     """
-    problems = validate_words(words)
-    try:
-        ratio = contrast(fg, outline)
-        if ratio < 4.5:
-            problems.append(f"caption contrast {ratio:.1f}:1 against its "
-                            "outline is under 4.5:1")
-    except ValueError as e:
-        problems.append(str(e))
-        ratio = None
+    word_problems = validate_words(words)
+    problems = list(word_problems)
+    colours = {}
+    for name, value in (("fg", fg), ("outline", outline),
+                        ("highlight", highlight)):
+        colours[name] = _hex_colour(value)
+        if colours[name] is None:
+            problems.append(f"{name} colour {value!r} refused: "
+                            "'#RGB' or '#RRGGBB' hex only")
+    ratio = None
+    if all(colours.values()):
+        ratio = contrast(colours["fg"], colours["outline"])
+        for name in ("fg", "highlight"):
+            r = contrast(colours[name], colours["outline"])
+            if r < 4.5:
+                problems.append(f"{name} contrast {r:.1f}:1 against "
+                                "its outline is under 4.5:1")
+    cues = [] if word_problems else caption_cues(words)
+    layout, events = [], []
+
+    def plain_event(text, kind, y, anchor, max_lines, label):
+        tokens = _ass_text(text).split()
+        if not tokens:
+            return None
+        wrapped = _wrap(tokens, kind)
+        if len(wrapped) > max_lines:
+            problems.append(
+                f"{label} needs {len(wrapped)} lines at "
+                f"{_TEXT_STYLE[kind][0]}px and the safe zone holds "
+                f"{max_lines}: shorten it, it will not be truncated "
+                "or rendered off-frame")
+            return None
+        layout.append(_text_box(kind, wrapped, y, anchor))
+        return "\\N".join(_line_texts(wrapped))
+
+    hook_text = plain_event(hook, "hook", HOOK_Y, "top",
+                            MAX_HOOK_LINES, "hook") if hook else None
+    handle_text = plain_event(handle, "handle", LOWER_THIRD_Y, "center",
+                              1, "handle") if handle else None
+    for cue in cues:
+        ws = cue["words"]
+        wrapped = _wrap([_ass_text(w["word"]) for w in ws], "caption")
+        if len(wrapped) > MAX_CAPTION_LINES:
+            problems.append(
+                f"caption at {cue['start']}s needs {len(wrapped)} "
+                f"lines and the safe zone holds {MAX_CAPTION_LINES} "
+                f"({cue['text'][:40]!r}...): edit the transcript "
+                "word, it will not be rendered off-frame")
+            continue
+        layout.append(_text_box("caption", wrapped, CAPTION_Y))
+        rendered = []
+        for line in wrapped:
+            parts = []
+            for i, piece, first in line:
+                if first:
+                    nxt = (ws[i + 1]["start"] if i + 1 < len(ws)
+                           else ws[i]["end"])
+                    cs = max(1, int(round((nxt - ws[i]["start"]) * 100)))
+                    parts.append(f"{{\\kf{cs}}}{piece}")
+                else:
+                    # Hard-split continuation: still the same karaoke
+                    # syllable, so no new \\kf tag.
+                    parts.append(piece)
+            rendered.append(" ".join(parts))
+        events.append((cue, "\\N".join(rendered)))
+    outside = [e["kind"] for e in layout if not _box_inside(e["box"])]
+    if outside:
+        problems.append(f"estimated {outside} box outside the safe "
+                        "zone; refusing to claim it fits")
     if problems:
-        return {"problems": problems, "ass": None}
+        return {"problems": problems, "ass": None, "layout": layout}
 
     def colour(hexv):
-        h = hexv.lstrip("#")
-        return f"&H00{h[4:6]}{h[2:4]}{h[0:2]}".upper()
+        h = hexv[1:]
+        return f"&H00{h[4:6]}{h[2:4]}{h[0:2]}"
+
+    def style(name, kind, primary, bold):
+        fontsize, outline_w, shadow = _TEXT_STYLE[kind]
+        return (f"Style: {name},DejaVu Sans,{fontsize},{primary},"
+                f"{colour(colours['fg'])},{colour(colours['outline'])},"
+                f"&H64000000,{bold},0,0,0,100,100,0,0,1,{outline_w},"
+                f"{shadow},5,{SAFE_ZONE['x_min']},"
+                f"{PLAY_RES[0] - SAFE_ZONE['x_max']},40,1")
 
     lines = [
         "[Script Info]", "ScriptType: v4.00+",
         f"PlayResX: {PLAY_RES[0]}", f"PlayResY: {PLAY_RES[1]}",
-        "WrapStyle: 2", "", "[V4+ Styles]",
+        "WrapStyle: 0", "", "[V4+ Styles]",
         "Format: Name, Fontname, Fontsize, PrimaryColour, "
         "SecondaryColour, OutlineColour, BackColour, Bold, Italic, "
         "Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, "
         "BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, "
         "MarginV, Encoding",
         # Primary = spoken (karaoke fill), Secondary = not yet spoken.
-        f"Style: Caption,DejaVu Sans,64,{colour(highlight)},"
-        f"{colour(fg)},{colour(outline)},&H64000000,-1,0,0,0,100,100,0,0,"
-        f"1,4,2,5,{SAFE_ZONE['x_min']},"
-        f"{PLAY_RES[0] - SAFE_ZONE['x_max']},40,1",
-        f"Style: Hook,DejaVu Sans,76,{colour(fg)},{colour(fg)},"
-        f"{colour(outline)},&H64000000,-1,0,0,0,100,100,0,0,1,5,2,5,"
-        f"{SAFE_ZONE['x_min']},{PLAY_RES[0] - SAFE_ZONE['x_max']},40,1",
-        f"Style: Handle,DejaVu Sans,40,{colour(fg)},{colour(fg)},"
-        f"{colour(outline)},&H64000000,0,0,0,0,100,100,0,0,1,3,1,5,"
-        f"{SAFE_ZONE['x_min']},{PLAY_RES[0] - SAFE_ZONE['x_max']},40,1",
+        style("Caption", "caption", colour(colours["highlight"]), -1),
+        style("Hook", "hook", colour(colours["fg"]), -1),
+        style("Handle", "handle", colour(colours["fg"]), 0),
         "", "[Events]",
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, "
         "MarginV, Effect, Text",
     ]
-    cues = caption_cues(words)
-    if hook:
+    if hook_text:
         lines.append(f"Dialogue: 2,{_ass_time(0)},{_ass_time(3.0)},Hook,,"
-                     f"0,0,0,,{{\\pos({TEXT_X},{HOOK_Y})}}"
-                     f"{_ass_text(hook)}")
-    if handle:
+                     f"0,0,0,,{{\\an8\\pos({TEXT_X},{HOOK_Y})}}"
+                     f"{hook_text}")
+    if handle_text:
         lines.append(f"Dialogue: 1,{_ass_time(3.0)},{_ass_time(6.0)},"
                      f"Handle,,0,0,0,,{{\\pos({TEXT_X},{LOWER_THIRD_Y})}}"
-                     f"{_ass_text(handle)}")
-    for cue in cues:
-        parts = []
-        ws = cue["words"]
-        for i, w in enumerate(ws):
-            nxt = ws[i + 1]["start"] if i + 1 < len(ws) else w["end"]
-            cs = max(1, int(round((nxt - w["start"]) * 100)))
-            parts.append(f"{{\\kf{cs}}}{_ass_text(w['word'])}")
+                     f"{handle_text}")
+    for cue, text in events:
         lines.append(f"Dialogue: 0,{_ass_time(cue['start'])},"
                      f"{_ass_time(cue['end'])},Caption,,0,0,0,,"
-                     f"{{\\pos({TEXT_X},{CAPTION_Y})}}"
-                     + " ".join(parts))
+                     f"{{\\pos({TEXT_X},{CAPTION_Y})}}" + text)
     return {"problems": [], "ass": "\n".join(lines) + "\n", "cues": cues,
             "safe_zone": SAFE_ZONE, "caption_y": CAPTION_Y,
-            "contrast": ratio}
-
+            "contrast": ratio, "layout": layout,
+            "safe_area_estimate": {
+                "inside": all(_box_inside(e["box"]) for e in layout),
+                "events": len(layout),
+                "basis": "conservative estimated boxes (wide-face "
+                         "advances + 6% + outline/shadow); a person "
+                         "watching the preview is the verdict"}}
 
 def caption_qa(words, cues=None, max_cps=21):
     """Overlaps, dead gaps, reading speed, missing words, pre-post."""
@@ -754,8 +1098,66 @@ def caption_qa(words, cues=None, max_cps=21):
 # --------------------------------------------------------------- export
 
 def _filter_path(path):
-    return (str(path).replace("\\", "/").replace(":", "\\:")
-            .replace("'", "\\'"))
+    # Only ever called on a path _ass_path_problems accepted, so there
+    # is nothing left to escape: the single quotes around it in the
+    # filtergraph protect spaces, commas and brackets (verified on
+    # FFmpeg 8.1.2), and the characters quotes cannot protect were
+    # refused. Backslash is a Windows separator here, not an escape.
+    return _norm_path(path)
+
+
+def _ass_path_problems(path):
+    """The one path that goes inside a filtergraph, kept on a leash.
+
+    FFmpeg filter quoting has no escape for a single quote inside a
+    single-quoted value: "\\'" ends the quote, so a path like
+    "edit/x',negate" injects filters and ";movie=..." pulls in
+    arbitrary sources (proved on FFmpeg 8.1.2 in review), while an
+    innocent "edit/it's.ass" simply breaks. Refusing the quote is
+    the honest fix; inventing escaping FFmpeg does not have is how
+    the hole happened. Colon (option separator / protocol / drive),
+    control characters and ".." go the same way, and the file must
+    be a relative .ass under edit/ -- run FFmpeg from the clip folder.
+    """
+    p, raw = [], str(path)
+    if "'" in raw:
+        p.append("caption path must not contain a single quote: "
+                 "FFmpeg filter quoting cannot escape one, so rename "
+                 "the file (edit/captions.ass)")
+    if _has_control(raw):
+        p.append("caption path must not contain control characters")
+    norm = _norm_path(raw)
+    parts = norm.split("/")
+    if ":" in norm:
+        p.append("caption path must be relative, with no ':' "
+                 "(no drive, protocol or filter option)")
+    if norm.startswith("/") or ".." in parts:
+        p.append("caption path must be relative and contain no ..")
+    if not parts or parts[0].casefold() != "edit" or len(parts) < 2:
+        p.append("captions must live under edit/, relative to the "
+                 "clip folder FFmpeg runs in")
+    if not norm.casefold().endswith(".ass"):
+        p.append("caption path must end in .ass")
+    return p
+
+
+def _segment_problems(segs):
+    """Keep segments as data, checked -- they are interpolated into a
+    filtergraph, so a string segment must be a problem, never a
+    TypeError and never filter text."""
+    if not isinstance(segs, list) or not segs:
+        return ["no keep segments to render"]
+    p, prev_end = [], 0.0
+    for i, s in enumerate(segs):
+        if (not isinstance(s, dict) or not _num(s.get("start"))
+                or not _num(s.get("end")) or s["start"] < 0
+                or s["end"] <= s["start"]):
+            p.append(f"keep segment {i}: need numbers, 0 <= start < end")
+            continue
+        if s["start"] < prev_end - 0.001:
+            p.append(f"keep segment {i}: overlaps or out of order")
+        prev_end = max(prev_end, s["end"])
+    return p
 
 
 def export_plan(plan, output, ass_path=None, music=None, fit="pad",
@@ -769,7 +1171,17 @@ def export_plan(plan, output, ass_path=None, music=None, fit="pad",
     (the reel_studio checklist, enforced here at export) and is ducked
     under speech, never laid over it at full level.
     """
+    if not isinstance(plan, dict):
+        return {"problems": ["plan must be a cut-plan object"],
+                "argv": None, "execute": False}
     problems = list(output_path_problems(plan.get("source", ""), output))
+    if not str(plan.get("source", "")).strip() \
+            or str(plan.get("source", "")).startswith("-") \
+            or _has_control(plan.get("source", "")):
+        problems.append("source path required, and must not start "
+                        "with '-' or contain control characters")
+    if ass_path is not None:
+        problems += _ass_path_problems(ass_path)
     if plan.get("status") != "approved":
         problems.append("render refused: the cut plan is "
                         f"{plan.get('status')}, not approved")
@@ -783,27 +1195,34 @@ def export_plan(plan, output, ass_path=None, music=None, fit="pad",
                         "to 9:16 is refused")
     if encoder not in ENCODERS:
         problems.append(f"encoder must be one of {sorted(ENCODERS)}")
-    if music and not (music.get("licence") and music.get("source")
-                      and music.get("path")):
+    if music is not None and not isinstance(music, dict):
+        problems.append("music must be an object with path, licence "
+                        "and source")
+        music = None
+    if music and not all(str(music.get(k, "")).strip()
+                         for k in ("licence", "source", "path")):
         problems.append("music blocked: path + licence + source are "
-                        "required at export; 'found online' is not a "
-                        "licence")
+                        "required at export, and whitespace is not a "
+                        "licence; 'found online' is not one either")
+    if music and (str(music.get("path", "")).startswith("-")
+                  or _has_control(music.get("path", ""))):
+        problems.append("music path must not start with '-' or "
+                        "contain control characters")
     loud = None
     if measured is not None:
         loud = loudnorm_filter(measured)
         problems += loud["problems"]
-    segs = plan.get("keep_segments") or []
-    if not segs:
-        problems.append("no keep segments to render")
+    segs = plan.get("keep_segments")
+    problems += _segment_problems(segs)
     if problems:
         return {"problems": problems, "argv": None, "execute": False}
 
     w, h = (540, 960) if kind == "preview" else PLAY_RES
     graph, labels = [], []
     for i, s in enumerate(segs):
-        graph.append(f"[0:v]trim=start={s['start']}:end={s['end']},"
+        graph.append(f"[0:v]trim=start={_r(s['start'])}:end={_r(s['end'])},"
                      f"setpts=PTS-STARTPTS[v{i}]")
-        graph.append(f"[0:a]atrim=start={s['start']}:end={s['end']},"
+        graph.append(f"[0:a]atrim=start={_r(s['start'])}:end={_r(s['end'])},"
                      f"asetpts=PTS-STARTPTS,afade=t=in:d=0.03,"
                      f"afade=t=out:st={_r(max(0.0, s['end'] - s['start'] - 0.03))}"
                      f":d=0.03[a{i}]")
@@ -851,9 +1270,15 @@ def export_plan(plan, output, ass_path=None, music=None, fit="pad",
                           "landscape clip; check the preview frame by "
                           "frame"] if fit == "crop" else [])
             + ([] if measured else
-               ["no measured loudnorm supplied: run "
-                "loudnorm_measure_argv first, one-pass guessing is "
-                "not -14 LUFS"]),
+               ["no measured loudnorm supplied: measure the edited "
+                "voice-only timeline with loudnorm_measure_argv "
+                "first (never the raw source), one-pass guessing is "
+                "not -14 LUFS"])
+            + (["the ducked music bed is mixed after loudnorm, so the "
+                "final file will sit above the voice-only -14 LUFS "
+                "by however much the bed adds; re-measure the final "
+                "file and feed that number to self_eval"]
+               if music and measured else []),
             "music": ({"licence": music["licence"],
                        "source": music["source"], "ducked": True}
                       if music else None),
@@ -863,8 +1288,19 @@ def export_plan(plan, output, ass_path=None, music=None, fit="pad",
                     "posts anywhere"}
 
 
-def self_eval(plan, probe=None, measured_i=None, caption_coverage=None):
-    """Honest post-render checklist; stops looping after 3 revisions."""
+def self_eval(plan, probe=None, measured_i=None, caption_coverage=None,
+              captions=None, source_sha256_now=None):
+    """Honest post-render checklist; stops looping after 3 revisions.
+
+    Nothing here passes by construction. Safe areas are computed from
+    the caption layout's estimated boxes (pass the ass_captions
+    result as captions=), and the source is "untouched" only when a
+    fresh hash of the file matches the plan's. Without those inputs
+    both are UNVERIFIED, and UNVERIFIED is never ready. measured_i
+    must be measured on the final file: a music bed mixed after
+    loudnorm shifts it above the voice-only number.
+    """
+    plan = plan if isinstance(plan, dict) else {}
     checks = []
     def add(name, ok, detail):
         checks.append({"check": name,
@@ -875,18 +1311,39 @@ def self_eval(plan, probe=None, measured_i=None, caption_coverage=None):
             - plan.get("edited_duration_s", 0)) <= 0.5,
         f"edited plan {plan.get('edited_duration_s')}s vs rendered "
         f"{(probe or {}).get('duration_s')}")
-    add("loudness", None if measured_i is None else
+    add("loudness", None if not _num(measured_i) else
         abs(measured_i - LOUDNESS_I) <= 1.0,
-        f"target {LOUDNESS_I} LUFS, measured {measured_i}")
-    add("caption coverage", None if caption_coverage is None else
+        f"target {LOUDNESS_I} LUFS, measured on the final file: "
+        f"{measured_i}")
+    add("caption coverage", None if not _num(caption_coverage) else
         caption_coverage >= 0.99, f"coverage {caption_coverage}")
-    add("safe areas", True,
-        f"text inside x{SAFE_ZONE['x_min']}-{SAFE_ZONE['x_max']} "
-        f"y{SAFE_ZONE['y_min']}-{SAFE_ZONE['y_max']} by construction; "
-        "a person still watches the preview")
-    add("source untouched", True,
-        f"source SHA-256 recorded ({plan.get('source_sha256', '')[:12]}…), "
-        "outputs under edit/ only")
+    layout = (captions or {}).get("layout") \
+        if isinstance(captions, dict) else None
+    if not isinstance(layout, list) or not layout or not all(
+            isinstance(e, dict) and isinstance(e.get("box"), dict)
+            for e in layout):
+        add("safe areas", None,
+            "no caption layout supplied, so nothing was measured; "
+            "pass the ass_captions result, and a person still "
+            "watches the preview")
+    else:
+        outside = [e.get("kind") for e in layout
+                   if not _box_inside(e["box"])]
+        add("safe areas", not outside,
+            f"{len(layout)} estimated text boxes against "
+            f"x{SAFE_ZONE['x_min']}-{SAFE_ZONE['x_max']} "
+            f"y{SAFE_ZONE['y_min']}-{SAFE_ZONE['y_max']}"
+            + (f"; outside: {outside}" if outside else
+               "; conservative estimate, a person watching the "
+               "preview on the real font is the verdict"))
+    recorded = str(plan.get("source_sha256", "")).lower()
+    add("source untouched",
+        None if not source_sha256_now or not recorded
+        else str(source_sha256_now).lower() == recorded,
+        f"source SHA-256 recorded ({recorded[:12]}…), outputs under "
+        "edit/ only; " + ("re-hash the source file to prove it"
+                          if not source_sha256_now else
+                          "compared with a fresh hash of the file"))
     revisions = plan.get("revisions", 0)
     return {"checks": checks,
             "ready": all(c["state"] == "pass" for c in checks),

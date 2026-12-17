@@ -4919,7 +4919,7 @@
    ],
    "capability": "Local-first reel pipeline core: ffprobe spec, local Whisper contract with cloud refused by default, plan-first EDL with pause pads, flagged fillers and retake review, two-pass loudnorm, ASS karaoke captions in the safe zone, preview-then-final FFmpeg export gated on approval and music licence",
    "date": "2026-12-17",
-   "evidence": "REEL_PIPELINE.md; kevoroom/reel_pipeline.py, 35 tests; generated argv rendered a synthetic clip once on FFmpeg 8.1.2 (540x960 preview, 30fps, AAC 48kHz); real speech, Whisper accuracy, phone look and laptop speed UNVERIFIED",
+   "evidence": "REEL_PIPELINE.md; kevoroom/reel_pipeline.py, 45 tests including review-blocker regressions (filter injection, overwrite spellings, real caption wrapping, computed self-eval); generated argv rendered a synthetic clip on FFmpeg 8.1.2 and worst-case text pixels measured inside the safe zone at 1080x1920; real speech, Whisper accuracy, phone look and laptop speed UNVERIFIED",
    "gate": {
     "check": "Unit tests green: 60-80ms pads, fillers flagged never auto-cut, source overwrite refused, approval and render-on-yes enforced, ASS timing and safe zone, Spanish accents preserved, captions remapped to edited timeline, unlicensed music blocks, cloud STT refused by default",
     "examples": [
