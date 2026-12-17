@@ -34,10 +34,10 @@ class PillStates(unittest.TestCase):
     def test_approval_class_parks_in_confirm(self):
         for title in ("send the email", "delete the draft",
                        "release the build", "buy tickets"):
-            p = PillBoard(); p.submit(title); snap = p.safety_check()
+            p = PillBoard(); p.set_action_mode("background"); p.submit(title); snap = p.safety_check()
             self.assertEqual(snap["state"], "confirm", title)
             self.assertIn("Needs your approval", snap["pill"])
-        p = PillBoard(); p.submit("send the email"); p.safety_check()
+        p = PillBoard(); p.set_action_mode("background"); p.submit("send the email"); p.safety_check()
         self.assertEqual(p.confirm(False)["state"], "idle")
         p.submit("send the email"); p.safety_check()
         with self.assertRaises(ValueError):
@@ -57,7 +57,7 @@ class PillStates(unittest.TestCase):
         self.assertEqual(lanes["read the news"], "running")
 
     def test_kill_switch_stops_everything_and_resets_consent(self):
-        p = PillBoard(); p.listen("always", consent=True)
+        p = PillBoard(); p.set_action_mode("background"); p.listen("always", consent=True)
         p.submit("build the app"); p.safety_check()
         p.submit("send the email"); p.safety_check()
         snap = p.kill()
@@ -73,14 +73,14 @@ class PillStates(unittest.TestCase):
             p.submit("my api key is hunter2")
         with self.assertRaises(ValueError):
             p.safety_check()
-        p.submit("send the email"); p.safety_check()
+        p.set_action_mode("background"); p.submit("send the email"); p.safety_check()
         with self.assertRaises(ValueError):
             p.submit("play music")  # confirm first, or stop
         self.assertEqual(classify_action("play music"), "read")
 
     def test_no_downgrade_or_default_approval(self):
         p = PillBoard()
-        p.submit("send the email", action="read", kind="background")
+        p.set_action_mode("background"); p.submit("send the email", action="read", kind="background")
         snap = p.safety_check()
         self.assertEqual(snap["state"], "confirm")
         self.assertEqual(snap["lanes"][0]["kind"], "foreground")
@@ -130,7 +130,7 @@ class PillStates(unittest.TestCase):
             self.assertEqual(p.snapshot()["lanes"], [])
 
     def test_background_only_leading_verb(self):
-        p = PillBoard(); p.submit("delete the test files"); p.safety_check()
+        p = PillBoard(); p.set_action_mode("background"); p.submit("delete the test files"); p.safety_check()
         snap = p.confirm(True)
         self.assertEqual(snap["lanes"][0]["kind"], "foreground")
 
@@ -175,10 +175,68 @@ class PillRoomApi(unittest.TestCase):
         dispatch(room, owner["token"], "pill_submit",
                  {"title": "send the email", "action": "read"})
         snap = dispatch(room, owner["token"], "pill_safety_check", {})
-        self.assertEqual(snap["state"], "confirm")
-        with self.assertRaises(ValueError):
-            dispatch(room, owner["token"], "pill_confirm", {})
+        # dry-run default: plans the send, acts on nothing, no confirm
+        self.assertEqual(snap["state"], "acting")
+        self.assertEqual(snap["action_mode"], "dry-run")
+        self.assertFalse(snap["acts"] or snap["pointer_moves"])
 
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ActionModes(unittest.TestCase):
+    def test_dry_run_and_guide_never_act(self):
+        for mode in ("dry-run", "guide"):
+            p = PillBoard(); p.set_action_mode(mode)
+            p.submit("send the email"); snap = p.safety_check()
+            self.assertEqual(snap["state"], "acting", mode)
+            self.assertFalse(snap["acts"] or snap["pointer_moves"], mode)
+            self.assertIn("acts on nothing", snap["mode_detail"])
+        self.assertEqual(PillBoard().snapshot()["action_mode"], "dry-run")
+
+    def test_drive_needs_explicit_enable_and_takeover(self):
+        p = PillBoard()
+        with self.assertRaises(ValueError):
+            p.set_action_mode("drive")
+        p.set_action_mode("drive", allow_drive=True)
+        self.assertTrue(p.snapshot()["pointer_moves"])
+        p.submit("build the app"); p.safety_check()   # background
+        p.submit("play music"); p.safety_check()      # foreground
+        snap = p.user_takeover()
+        lanes = {l["title"]: l["status"] for l in snap["lanes"]}
+        self.assertEqual(lanes["play music"], "stopped")
+        self.assertEqual(lanes["build the app"], "running")
+
+    def test_background_takeover_is_noop_pointer_stays(self):
+        p = PillBoard(); p.set_action_mode("background")
+        p.submit("play music"); p.safety_check()
+        snap = p.user_takeover()
+        self.assertEqual(snap["stopped"], [])
+        self.assertFalse(snap["pointer_moves"])
+        self.assertEqual(snap["lanes"][0]["status"], "running")
+
+    def test_confirm_countdown_expiry_never_approves(self):
+        clock = [100.0]
+        p = PillBoard(now=lambda: clock[0]); p.set_action_mode("background")
+        p.submit("send the email"); snap = p.safety_check()
+        self.assertEqual(snap["confirm_countdown_s"], 30)
+        clock[0] += 31
+        with self.assertRaises(ValueError):
+            p.confirm(True)
+        snap = p.snapshot()
+        self.assertEqual(snap["state"], "idle")
+        self.assertEqual(snap["lanes"][0]["status"], "stopped")
+
+    def test_step_timings(self):
+        clock = [0.0]
+        p = PillBoard(now=lambda: clock[0])
+        p.submit("search the directory", steps=["open search", "press go"])
+        p.safety_check(); p.start_step(0); clock[0] += 1.25
+        snap = p.finish_step(0, True)
+        self.assertEqual(snap["steps"][0]["duration_s"], 1.25)
+        self.assertEqual(snap["steps"][0]["status"], "done")
+        with self.assertRaises(ValueError):
+            p.finish_step(1, True)
+        with self.assertRaises(ValueError):
+            PillBoard().submit("play music", steps=["x"] * 21)

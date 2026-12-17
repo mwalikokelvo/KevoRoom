@@ -14,11 +14,18 @@ is the room-side status surface. Owner only.
 from __future__ import annotations
 
 import re
+import time
 
 from .hands_free import parse_spoken_command
 from .lanes import APPROVAL_CLASS, LaneBoard
 
 STATES = ("idle", "listening", "safety-check", "acting", "confirm")
+# Action modes (Freefall harvest Dec 16, 2026; original code):
+# dry-run plans and acts on nothing (default), guide explains/points
+# and never acts, background acts without moving the pointer, drive
+# uses the real pointer and needs explicit enable + user takeover.
+ACTION_MODES = ("dry-run", "guide", "background", "drive")
+CONFIRM_COUNTDOWN_S = 30
 LABELS = {"idle": "Talk or type", "listening": "Listening",
           "safety-check": "Checking for safety", "acting": "Acting",
           "confirm": "Needs your approval"}
@@ -55,13 +62,32 @@ def classify_action(title):
 
 
 class PillBoard:
-    def __init__(self):
+    def __init__(self, now=time.monotonic):
         self.board = LaneBoard()
         self.state = "idle"
         self.mode = "push_to_talk"
+        self.action_mode = "dry-run"
         self.consent = False
         self._seq = 0
         self._current = None
+        self._now = now
+        self._steps = []
+        self._confirm_deadline = None
+        self._mode_detail = ""
+
+    def set_action_mode(self, mode, allow_drive=False):
+        if mode not in ACTION_MODES:
+            raise ValueError(f"bad action mode: {mode}")
+        if mode == "drive" and allow_drive is not True:
+            raise ValueError("drive mode needs explicit enable")
+        if mode == "drive" and self.state != "idle":
+            raise ValueError("enable drive only while idle")
+        self.action_mode = mode
+        return self.snapshot()
+
+    @property
+    def _acts(self):
+        return self.action_mode in ("background", "drive")
 
     # -- listening ---------------------------------------------------
     def listen(self, mode="push_to_talk", consent=False):
@@ -82,7 +108,7 @@ class PillBoard:
         return self.snapshot()
 
     # -- command flow --------------------------------------------------
-    def submit(self, title, kind=None, action=None):
+    def submit(self, title, kind=None, action=None, steps=None):
         title = " ".join(str(title or "").split())
         if not title:
             raise ValueError("empty command")
@@ -112,6 +138,12 @@ class PillBoard:
         for lane in self.board.snapshot()["lanes"]:
             if lane["kind"] == "foreground" and lane["status"] == "running":
                 self.board.stop(lane["id"])
+        steps = list(steps or [])
+        if len(steps) > 20 or not all(isinstance(x, str) and x.strip()
+                                       for x in steps):
+            raise ValueError("steps must be up to 20 non-empty strings")
+        self._steps = [{"title": " ".join(x.split()), "status": "pending",
+                        "duration_s": None, "_t0": None} for x in steps]
         self.mode, self.consent = "push_to_talk", False
         self._seq += 1
         lane_id = f"lane-{self._seq}"
@@ -125,18 +157,79 @@ class PillBoard:
         if self.state != "safety-check" or not self._current:
             raise ValueError("no safety check in progress")
         lane = self._lane(self._current)
+        if not self._acts:  # dry-run/guide: plan only, nothing to approve
+            self._mode_detail = (f"{self.action_mode}: would "
+                                 f"{lane['action']}, acts on nothing")
+            self.board.safety_result(self._current, True)
+            self.state = "acting"
+            return self.snapshot()
         ok = lane["action"] not in APPROVAL_CLASS
         self.board.safety_result(
             self._current, ok,
             "" if ok else f"{lane['action']} needs your approval")
         self.state = "acting" if ok else "confirm"
+        self._confirm_deadline = (None if ok else
+                                  self._now() + CONFIRM_COUNTDOWN_S)
         return self.snapshot()
+
+    def tick(self):
+        """Countdown expiry stops the parked lane; never auto-approves."""
+        if (self.state == "confirm" and self._confirm_deadline is not None
+                and self._now() >= self._confirm_deadline and self._current):
+            self.board.stop(self._current)
+            self._current = self._confirm_deadline = None
+            self._sync()
+        return self.snapshot()
+
+    def user_takeover(self):
+        """User touched mouse/keyboard: drive/dry-run foreground stops,
+        background lanes keep running (pointer never theirs)."""
+        stopped = []
+        if self.action_mode in ("drive", "dry-run"):
+            for lane in self.board.snapshot()["lanes"]:
+                if lane["kind"] == "foreground" and lane["status"] == "running":
+                    self.board.stop(lane["id"]); stopped.append(lane["id"])
+                    if lane["id"] == self._current:
+                        self._current = None
+            self._sync()
+        return {**self.snapshot(), "stopped": stopped}
+
+    # -- step timings --------------------------------------------------
+    def start_step(self, index):
+        step = self._step(index)
+        if step["status"] != "pending":
+            raise ValueError("step not pending")
+        if any(s["status"] == "running" for s in self._steps):
+            raise ValueError("a step is already running")
+        step["status"], step["_t0"] = "running", self._now()
+        return self.snapshot()
+
+    def finish_step(self, index, ok=None):
+        if not isinstance(ok, bool):
+            raise ValueError("ok must be a boolean")
+        step = self._step(index)
+        if step["status"] != "running":
+            raise ValueError("step not running")
+        step["duration_s"] = round(self._now() - step["_t0"], 3)
+        step["status"], step["_t0"] = ("done" if ok else "failed"), None
+        return self.snapshot()
+
+    def _step(self, index):
+        if not isinstance(index, int) or isinstance(index, bool) \
+                or not 0 <= index < len(self._steps):
+            raise ValueError("bad step index")
+        return self._steps[index]
 
     def confirm(self, approve=None):
         if not isinstance(approve, bool):
             raise ValueError("approve must be a boolean")
         if self.state != "confirm" or not self._current:
             raise ValueError("nothing waiting for confirmation")
+        if (self._confirm_deadline is not None
+                and self._now() >= self._confirm_deadline):
+            self.tick()
+            raise ValueError("confirmation expired; nothing was approved")
+        self._confirm_deadline = None
         if approve:
             self.board.approve(self._current)
         else:
@@ -168,6 +261,7 @@ class PillBoard:
                 stopped.append(lane["id"])
         self.state, self.mode, self.consent, self._current = (
             "idle", "push_to_talk", False, None)
+        self._confirm_deadline = None
         return {**self.snapshot(), "stopped": stopped}
 
     # -- snapshot --------------------------------------------------------
@@ -192,9 +286,18 @@ class PillBoard:
         text = snap["pill"]
         if self.state == "listening" and text == "Talk or type":
             text = "Listening\u2026 talk or type"
+        remaining = None
+        if self.state == "confirm" and self._confirm_deadline is not None:
+            remaining = max(0, round(self._confirm_deadline - self._now(), 1))
         return {"state": self.state, "label": LABELS[self.state],
                 "pill": text, "lanes": snap["lanes"],
                 "mode": self.mode, "consent": self.consent,
+                "action_mode": self.action_mode, "acts": self._acts,
+                "pointer_moves": self.action_mode == "drive",
+                "confirm_countdown_s": remaining,
+                "mode_detail": self._mode_detail,
+                "steps": [{k: v for k, v in st.items() if k != "_t0"}
+                          for st in self._steps],
                 "recording": self.state == "listening",
                 "typed_fallback": True, "kill_switch": True}
 
