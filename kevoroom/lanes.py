@@ -104,7 +104,7 @@ class LaneBoard:
 
     def finish(self, lane_id, ok=True, detail=""):
         lane = self._get(lane_id)
-        if lane.status not in ("running", "checking_safety"):
+        if lane.status not in ("running", "checking_safety", "planned"):
             raise ValueError(f"lane {lane_id} cannot finish from {lane.status}")
         lane.status = "done" if ok else "failed"
         lane.detail = detail

@@ -292,3 +292,20 @@ class ReviewBlockers(unittest.TestCase):
         self.assertEqual(snap["steps"][0]["status"], "done")
         snap = dispatch(room, t, "pill_tick", {})
         self.assertEqual(snap["state"], "acting")
+
+
+class ReReviewBlockers(unittest.TestCase):
+    def test_approval_class_step_parks_in_confirm(self):
+        p = PillBoard(); p.set_action_mode("drive", allow_drive=True)
+        p.submit("play music", steps=["send the email"])
+        snap = p.safety_check()
+        self.assertEqual(snap["state"], "confirm")
+        with self.assertRaises(ValueError):
+            p.start_step(0)
+
+    def test_planned_background_lane_finishable_then_switch(self):
+        p = PillBoard(); p.submit("build the app"); snap = p.safety_check()
+        self.assertEqual(snap["lanes"][0]["status"], "planned")
+        p.finish_lane(snap["lanes"][0]["id"], True)
+        self.assertEqual(p.set_action_mode("background")["action_mode"],
+                         "background")

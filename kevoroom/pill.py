@@ -171,10 +171,14 @@ class PillBoard:
             self.board.plan(self._current, self._mode_detail)
             self.state = "planned"
             return self.snapshot()
-        ok = lane["action"] not in APPROVAL_CLASS
+        step_hits = [classify_action(st["title"]) for st in self._steps]
+        step_hits = [a for a in step_hits if a in APPROVAL_CLASS]
+        ok = lane["action"] not in APPROVAL_CLASS and not step_hits
+        why = lane["action"] if lane["action"] in APPROVAL_CLASS else (
+            step_hits[0] if step_hits else "")
         self.board.safety_result(
             self._current, ok,
-            "" if ok else f"{lane['action']} needs your approval")
+            "" if ok else f"{why} needs your approval")
         self.state = "acting" if ok else "confirm"
         self._confirm_deadline = (None if ok else
                                   self._now() + CONFIRM_COUNTDOWN_S)
