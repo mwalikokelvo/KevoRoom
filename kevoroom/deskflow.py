@@ -13,6 +13,8 @@ import json
 import math
 import re
 
+from .imports import loads_bounded
+
 _SECRET = re.compile(
     r"(sk[-_][A-Za-z0-9_-]{12,}|ghp_[A-Za-z0-9]{12,}|github_pat_\S+|"
     r"xox[baprs]-\S+|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----|"
@@ -283,13 +285,6 @@ DEFAULT_VERBS = ("observe", "click", "double_click", "type", "press",
                  "scroll", "wait", "say", "done")
 
 
-def _no_duplicate_keys(pairs):
-    out = {}
-    for key, value in pairs:
-        if key in out:
-            raise ValueError("duplicate field")
-        out[key] = value
-    return out
 
 
 class CommandStream:
@@ -341,7 +336,9 @@ class CommandStream:
 
     def _line(self, line):
         try:
-            item = json.loads(line, object_pairs_hook=_no_duplicate_keys)
+            # Bounded: a 4000-char line can still nest ~2000 deep,
+            # which the bare parser met with RecursionError.
+            item = loads_bounded(line, max_bytes=64_000, max_nodes=5_000)
         except (ValueError, TypeError):
             return self._reject("malformed-line")
         if not isinstance(item, dict) or set(item) - self.FIELDS \

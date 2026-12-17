@@ -730,9 +730,13 @@ def local_grammar(text, last_action=None, seconds_since=999):
 
 def workflow_export(workflow):
     """Shareable copy: templates only, never runtime values or secrets."""
+    if not isinstance(workflow, dict):
+        raise ValueError("workflow must be an object")
     names = set()
     for step in workflow.get("steps") or []:
-        for value in (step or {}).values():
+        if not isinstance(step, dict):
+            raise ValueError("workflow step must be an object")
+        for value in step.values():
             if isinstance(value, str):
                 names.update(_VAR_RE.findall(value))
     _validate(workflow, {n: "1" for n in names})

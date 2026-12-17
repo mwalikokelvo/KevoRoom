@@ -85,7 +85,7 @@ class AutomationTest(unittest.TestCase):
         self.room.decide(self.owner, did, "Approved")
         self.room.automation_create(self.owner, self.recipe(
             name="approved notify", trigger="decision_approved",
-            action="notify_needs_kelvin",
+            action="notify_needs_user",
             action_config={"title": "Approved: {decision}"}))
         self.room.automation_create(self.owner, self.recipe(
             name="hourly digest", trigger="schedule",
@@ -98,7 +98,7 @@ class AutomationTest(unittest.TestCase):
         self.assertTrue(any("Stale blocker digest" in m for m in msgs))
         self.assertTrue(any("Scheduled digest" in m for m in msgs))
         needs = [t["title"] for t in self.room.list_tasks(self.owner, "ops")
-                 if t["status"] == "Needs Kelvin"]
+                 if t["status"] == "Needs User"]
         self.assertEqual(needs, ["Approved: Queue next?"])
 
     def test_rate_limit_and_emergency_stop(self):
@@ -121,7 +121,7 @@ class AutomationTest(unittest.TestCase):
         made = self.room.automation_create(self.owner, self.recipe(enabled=False))
         self.assertEqual(made["version"], 1)
         updated = self.room.automation_update(self.owner, made["id"], self.recipe(
-            name="verify merged v2", action="notify_needs_kelvin", enabled=False))
+            name="verify merged v2", action="notify_needs_user", enabled=False))
         self.assertEqual(updated["version"], 2)
         rolled = self.room.automation_rollback(self.owner, made["id"], 1)
         self.assertEqual(rolled["version"], 3)

@@ -908,7 +908,7 @@ function renderWork(d) {
     convs.slice(0, 10).forEach((c) => box.append(convCard(c)));
   } else if (name === "mission") {
     const counts = (d && d.counts) || {};
-    box.append(el("p", "Needs User: " + (counts.needs_kelvin_conversations || 0) +
+    box.append(el("p", "Needs User: " + (counts.needs_user_conversations || 0) +
       " \u00b7 conversations: " + convs.length + " \u00b7 routines on: " +
       (counts.routines_enabled || 0) + " \u00b7 unread notifications: " +
       (counts.notifications_unread || 0), "meta"));
@@ -1283,7 +1283,7 @@ function boardCard(item) {
 function renderBoard(board) {
   const box = $("board"); box.replaceChildren();
   if (!board) { box.append(el("p", "Board loads after sign-in.", "empty")); return; }
-  const labels = {needs_kelvin: "Needs User", blocked: "Blocked",
+  const labels = {needs_user: "Needs User", blocked: "Blocked",
     needs_review: "Needs review", waiting: "Waiting", working: "Working",
     ready_candidate: "Ready candidate (UNVERIFIED)",
     draft_queued: "Draft / queued", stale: "Stale"};

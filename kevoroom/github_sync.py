@@ -13,7 +13,7 @@ REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 SECTION_STATUS = {
     "proposed": "Proposed", "queued": "Queued", "in flight": "In flight",
     "done": "Done", "done recently": "Done", "blocked": "Blocked",
-    "needs kelvin": "Needs Kelvin", "in review": "In review",
+    "needs user": "Needs User", "in review": "In review",
 }
 # Local states a re-import must not silently overwrite.
 PROTECTED = {"Claimed", "In flight", "In review", "Verified", "Done", "Rejected"}
@@ -37,6 +37,10 @@ def _ensure(room):
     cols = {r[1] for r in room.db.execute("PRAGMA table_info(github_events)")}
     if "merged" not in cols:  # structured merge provenance for automation
         room.db.execute("ALTER TABLE github_events ADD COLUMN merged INTEGER DEFAULT 0")
+    # Personal-name rename: stored sync statuses follow tasks.
+    room.db.execute("UPDATE sync_items SET status='Needs User' "
+                    "WHERE status LIKE 'Needs %' "
+                    "AND status <> 'Needs User'")
     room.db.commit()
 
 def _repo(repo):
@@ -68,6 +72,10 @@ def parse_coordination(markdown):
         head = re.match(r"^#{1,6}\s+(.*?)\s*$", line)
         if head:
             name = re.sub(r"\(.*?\)", "", head.group(1)).strip().lower()
+            if re.fullmatch(r"needs [a-z]+", name):
+                # "Needs User" now; older coordination files used a
+                # personal-name heading. Only one such section exists.
+                name = "needs user"
             section = name if name in SECTION_STATUS or name == "human-only" else None
             continue
         if section is None:
@@ -133,7 +141,7 @@ def import_coordination(room, actor, room_id, repo, markdown, ref="main"):
                                       recommendation=f"Imported from {provenance}#human-only")
             room.db.execute("INSERT OR REPLACE INTO sync_items VALUES(?,?,?,?,NULL,?,?,?,?,?,?)",
                             (key, "decision", repo, rm["id"], d["decision_id"], title,
-                             "Needs Kelvin", provenance + "#human-only", digest, _now()))
+                             "Needs User", provenance + "#human-only", digest, _now()))
             room.db.commit(); created += 1; continue
         if prev and prev["task_id"]:
             task = room._task(prev["task_id"])
@@ -290,7 +298,10 @@ def handle_github_event(room, actor, room_id, event_type, payload, delivery_id, 
         if not isinstance(prs, list) or (prs and not isinstance(prs[0], dict)):
             raise ValueError("pull_requests must be a list of objects")
         url = str(check.get("html_url") or provenance)
-        if not url.lower().startswith(f"https://github.com/{repo}/") or len(url) > 500:
+        if not url.lower().startswith(f"https://github.com/{repo}/") or len(url) > 500 \
+                or not re.fullmatch(r"[A-Za-z0-9:/?#._~%!$&()*+,;=\[\]@-]+", url):
+            # Prefix alone stored quotes/spaces/controls; the PWA uses
+            # textContent today, but stored provenance stays a clean URL.
             raise ValueError("check html_url does not match repo")
         if prs and isinstance(prs[0].get("number"), int) \
                 and not isinstance(prs[0].get("number"), bool) and prs[0]["number"] >= 1:

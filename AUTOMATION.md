@@ -19,7 +19,7 @@ fire.
 ```
 Triggers: `pr_merged` (merged evidence from GitHub sync), `blocker_stale`
 (`stale_hours`), `decision_approved`, `schedule` (`interval_minutes` >= 15).
-Actions, allowlisted: `queue_task`, `post_digest`, `notify_needs_kelvin`.
+Actions, allowlisted: `queue_task`, `post_digest`, `notify_needs_user`.
 Automation can never approve, merge, release, or spend; forbidden actions are
 rejected at validation. Title placeholders: `{repo} {task} {decision}
 {recipe} {room}`.

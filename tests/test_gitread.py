@@ -124,7 +124,7 @@ class GitReadTest(unittest.TestCase):
         self.assertEqual(lanes["issues"][0]["title"], "Fix the lane")
         self.assertTrue(lanes["issues"][0]["unverified"])
         board = self.room.board(self.owner)
-        self.assertIn("needs_kelvin", board["groups"])
+        self.assertIn("needs_user", board["groups"])
         all_items = [i for items in board["groups"].values() for i in items]
         self.assertTrue(any(i.get("conversation_id") == conv["id"]
                             for i in all_items))

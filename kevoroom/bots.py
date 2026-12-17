@@ -47,6 +47,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from . import alwayson
 from .core import _id, _now, _scan
+from .imports import check_public_https_url
 from .safecore import TIERS
 
 SCHEMA = """
@@ -581,8 +582,11 @@ def _check_call(definition, call):
         raise PermissionError(
             f"this bot is bound to room {definition['room']!r} in its "
             "approved definition; another room is refused")
-    if tool == "public.read" and not args["url"].startswith("https://"):
-        raise ValueError("public.read takes https urls only")
+    if tool == "public.read":
+        # No executor is wired yet; gate the URL anyway so wiring one
+        # cannot inherit an SSRF-ready prefix check (imports.py says
+        # what an executor must still re-check at connect time).
+        check_public_https_url(args["url"])
     _scan(_canonical(args))
     tb = definition.get("text_back")
     if tb and tool == "message.send" and args["body"] != tb["text"]:

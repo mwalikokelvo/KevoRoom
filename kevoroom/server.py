@@ -1,9 +1,10 @@
 """HTTP + MCP-friendly JSON-RPC surface over the thin core. Stdlib only."""
-import gzip, hashlib, json, os, threading
+import gzip, hashlib, json, os, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from .core import Room
 from .hardening import RateLimiter, WebPolicy, verify_github_signature
+from .imports import loads_bounded
 
 STATIC = Path(__file__).parent / "static"
 STATIC_FILES = {
@@ -545,7 +546,11 @@ def handle_github_webhook(room, raw_body, headers, environ=None):
     delivery_id = get("X-GitHub-Delivery", "")
     if not event_type or not delivery_id:
         raise ValueError("webhook event/delivery headers required")
-    payload = json.loads(raw_body.decode("utf-8"))
+    # Signed, so the sender is trusted, but the payload still gets
+    # the same depth/node/NaN caps as every other outside body.
+    payload = loads_bounded(raw_body)
+    if not isinstance(payload, dict):
+        raise ValueError("webhook payload must be an object")
     with room.lock:
         actor = room._agent(agent_id)
         if actor["revoked"]:
@@ -650,6 +655,10 @@ def make_handler(room, limiter=None, policy=None):
         # per 15s poll. timeout drops idle/stalled sockets.
         protocol_version = "HTTP/1.1"
         timeout = 30
+        # Overall body deadline, not just the per-recv socket timeout:
+        # a slow drip (a byte every 29s) would otherwise hold a thread
+        # for hours inside a 1 MB Content-Length.
+        body_deadline = 30
         _cors_origin = None
         def log_message(self, *a): pass
         def send_error(self, code, message=None, explain=None):
@@ -752,27 +761,80 @@ def make_handler(room, limiter=None, policy=None):
             self.close_connection = True
             self._send(405, {"error": "method not allowed"})
         do_PUT = do_PATCH = do_DELETE = _reject_method
+        def _read_body(self, n):
+            end = time.monotonic() + self.body_deadline
+            chunks, got = [], 0
+            while got < n:
+                left = end - time.monotonic()
+                if left <= 0:
+                    raise TimeoutError("request body too slow")
+                self.connection.settimeout(left)
+                chunk = self.rfile.read1(min(65536, n - got))
+                if not chunk:
+                    break
+                chunks.append(chunk); got += len(chunk)
+            self.connection.settimeout(self.timeout)
+            raw = b"".join(chunks)
+            if len(raw) != n:
+                raise ValueError("request body shorter than Content-Length")
+            return raw
         def do_POST(self):
             body_read = False
             try:
                 self._check("POST", self.path.split("?", 1)[0])
                 if self.headers.get("Transfer-Encoding"):
                     raise ValueError("chunked requests not supported")
+                if len(self.headers.get_all("Content-Length") or []) > 1:
+                    # Two lengths is a smuggling shape behind a tunnel
+                    # proxy, even when both agree.
+                    raise ValueError("duplicate Content-Length")
+                encoding = (self.headers.get("Content-Encoding") or "").strip().lower()
+                if encoding and encoding != "identity":
+                    raise ValueError("encoded request bodies not supported")
                 try:
                     n = int(self.headers.get("Content-Length", 0))
                 except ValueError:
                     raise ValueError("bad Content-Length")
                 if n < 0 or n > 1_000_000: raise ValueError("request too large")
-                raw = self.rfile.read(n); body_read = True
+                if n and self.path != "/webhooks/github":
+                    # JSON only, no uploads: a declared non-JSON type
+                    # (multipart, form, octet-stream) is refused. An
+                    # absent type stays allowed for plain partners;
+                    # the signed webhook keeps GitHub's own setting.
+                    ctype = (self.headers.get("Content-Type") or "")
+                    ctype = ctype.split(";", 1)[0].strip().lower()
+                    if ctype and ctype != "application/json":
+                        raise ValueError("request body must be application/json")
+                raw = self._read_body(n); body_read = True
                 client = self.client_address[0] if self.client_address else "local"
                 if self.path == "/webhooks/github":
                     limiter.check(client, "webhook")
                     self._send(200, handle_github_webhook(room, raw, self.headers))
                     return
-                body = json.loads(raw or b"{}")
+                if self.path != "/mcp" and not self.path.startswith("/api/"):
+                    self._send(404, {"error": "not found"}); return
+                # Throttle and (when a Bearer is presented) authenticate
+                # BEFORE parsing: an unauthenticated 1 MB body used to
+                # reach the JSON parser unthrottled. A legacy body token
+                # cannot be checked pre-parse, so it relies on this
+                # bucket plus the bounded parser. Bootstrap registration
+                # has no owner to authenticate against yet.
+                limiter.check(client, "body")
+                bearer = self.headers.get("Authorization", "")\
+                    .removeprefix("Bearer ").strip()
+                bootstrap = self.path == "/api/register_agent" and not \
+                    room.db.execute(
+                        "SELECT 1 FROM agents WHERE role='owner'").fetchone()
+                if bearer and not bootstrap:
+                    try:
+                        room.auth(bearer)
+                    except PermissionError as e:
+                        if str(e) == "bad or revoked token":
+                            limiter.check(client, "auth_failure")
+                        raise
+                body = loads_bounded(raw or b"{}")
                 if not isinstance(body, dict): raise ValueError("body must be an object")
-                token = (self.headers.get("Authorization", "").removeprefix("Bearer ").strip()
-                         or body.get("token"))
+                token = bearer or body.get("token")
                 if self.path == "/mcp":
                     m, p = body.get("method"), body.get("params") or {}
                     if not isinstance(p, dict): raise ValueError("params must be an object")
@@ -788,7 +850,10 @@ def make_handler(room, limiter=None, policy=None):
                     self._send(200, dispatch(room, token, self.path[5:],
                                              body.get("args", body),
                                              limiter=limiter, client_key=client))
-                else: self._send(404, {"error": "not found"})
+            except (TimeoutError, ConnectionError):
+                # Slow drip past the deadline, or the peer vanished
+                # mid-body: close; a reply would race a dead socket.
+                self.close_connection = True
             except PermissionError as e:
                 if not body_read:  # e.g. _check 403: unread body, close
                     self.close_connection = True
@@ -807,6 +872,35 @@ def make_handler(room, limiter=None, policy=None):
                     self.close_connection = True
                 self._send(500, {"error": "internal error"})
     return H
+
+class BoundedThreadingHTTPServer(ThreadingHTTPServer):
+    """ThreadingHTTPServer with a hard connection cap. Keep-alive
+    connections idle at most the handler timeout, so 64 is generous
+    for a private room and a connection flood cannot mint threads
+    without bound; over the cap the socket is closed, not queued."""
+    daemon_threads = True
+    max_connections = 64
+
+    def __init__(self, *args, **kwargs):
+        self._slots = threading.BoundedSemaphore(self.max_connections)
+        super().__init__(*args, **kwargs)
+
+    def process_request(self, request, client_address):
+        if not self._slots.acquire(blocking=False):
+            request.close()
+            return
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self._slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._slots.release()
+
 
 LOOPBACK_HOSTS = {"127.0.0.1", "localhost"}
 
@@ -832,4 +926,4 @@ def serve(db_path=None, host="127.0.0.1", port=None):
         start_scheduler(room, interval)
         print(f"Automation scheduler tick every {interval}s")
     print(f"Kevo Room on http://{host}:{port} (health: /health, api: /api/<method>, mcp: /mcp)")
-    ThreadingHTTPServer((host, port), make_handler(room)).serve_forever()
+    BoundedThreadingHTTPServer((host, port), make_handler(room)).serve_forever()

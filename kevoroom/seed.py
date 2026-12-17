@@ -128,7 +128,10 @@ def main(argv=None):
     try:
         actor = room.auth(Path(args.token_file).read_text(
             encoding="utf-8").strip())
-        data = json.loads(Path(args.seed).read_text(encoding="utf-8"))
+        from .imports import loads_bounded
+        with Path(args.seed).open("rb") as fh:
+            raw = fh.read(5_000_001)
+        data = loads_bounded(raw, max_bytes=5_000_000, max_nodes=200_000)
         print(json.dumps(seed_registry(room, actor, data,
                                        overwrite=args.overwrite),
                          indent=2))

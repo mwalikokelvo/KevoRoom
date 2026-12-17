@@ -7,7 +7,7 @@ No secrets or personal memory are bundled; every install starts empty.
 import hashlib, json, re, secrets, sqlite3, threading, time, uuid
 
 VISIBILITIES = {"private", "invite-only", "public-read", "public-join"}
-TASK_STATUSES = {"Proposed","Queued","Claimed","In flight","Blocked","Needs Kelvin",
+TASK_STATUSES = {"Proposed","Queued","Claimed","In flight","Blocked","Needs User",
                  "In review","Verified","Done","Rejected"}
 SECRET_RE = re.compile(r"(ghp_|gho_|github_pat_|glpat-|xox[baprs]-|sk[-_][A-Za-z0-9_-]{16,}|whsec_[A-Za-z0-9]{16,}|AIza[0-9A-Za-z_-]{20,}|npm_[A-Za-z0-9]{20,}|hf_[A-Za-z0-9]{20,}|AGE-SECRET-KEY-|Bearer\s+[A-Za-z0-9._-]{16,}|https?://[^/\s:@]+:[^/\s:@]+@|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}|(?:password|passwd|api[_-]?key|secret|token)\s*(?:[:=]|is)\s*\S{8,})", re.I)
 ALLOWED_AUTOMATION = {"create_verify_task", "create_task", "post_digest", "request_decision", "notify", "heartbeat_check"}
@@ -71,6 +71,14 @@ class Room:
         self.db.execute("UPDATE rooms SET visibility='private' WHERE e2ee=1 "
                         "AND visibility LIKE 'public%'")
         self.db.execute("UPDATE rooms SET key_pending=1 WHERE e2ee=1 AND key_version=0")
+        # Personal-name identifier rename (Dec 17, 2026): the waiting-
+        # on-the-user task status is "Needs User" now. Old installs
+        # stored a personal-name form; statuses are a closed set and
+        # this is the only "Needs ..." one, so migrate by shape --
+        # the old string is never written in this repo again.
+        self.db.execute("UPDATE tasks SET status='Needs User' "
+                        "WHERE status LIKE 'Needs %' "
+                        "AND status <> 'Needs User'")
         # Public-rooms columns (additive; legacy rows keep working).
         for table, col, ddl in (
                 ("agents", "kind", "ALTER TABLE agents ADD COLUMN kind TEXT DEFAULT 'ai'"),
@@ -437,6 +445,13 @@ class Room:
             return self._post_message(actor, room_id, body, kind, envelope)
     def _post_message(self, actor, room_id, body="", kind="note", envelope=None):
         room = self._room(room_id); self._require_active(actor, room)
+        # The 1 MB HTTP cap was the only bound: 120 req/min of ~1 MB
+        # messages is database bloat by any member. Conversations cap
+        # at 8000; room handoffs/digests get 32000.
+        if not isinstance(body, str) or len(body) > 32_000:
+            raise ValueError("message body must be text, max 32000 chars")
+        if not isinstance(kind, str) or not kind or len(kind) > 64:
+            raise ValueError("message kind must be a short label")
         _scan(kind)
         moderation_status = "visible"
         if room["visibility"].startswith("public"):
@@ -1154,7 +1169,7 @@ class Room:
         blocked, blocked_n = tasks(["Blocked"])
         inflight, inflight_n = tasks(["Claimed", "In flight", "In review"])
         queued, queued_n = tasks(["Proposed", "Queued"])
-        needs_tasks, needs_tasks_n = tasks(["Needs Kelvin"])
+        needs_tasks, needs_tasks_n = tasks(["Needs User"])
         done, done_n = tasks(["Done"], " AND t.updated>=?", (_now() - 86400,))
         stale = self.stale_agents(actor)
         summary = (f"Needs User: {needs_count + needs_tasks_n} · Blocked: {blocked_n} · "
@@ -1162,7 +1177,7 @@ class Room:
                    f"Stale agents: {len(stale)}")
         self._audit(actor["id"], "digest", summary)
         return {"generated_at": _now(), "summary": summary,
-                "needs_kelvin": needs, "needs_kelvin_tasks": needs_tasks,
+                "needs_user": needs, "needs_user_tasks": needs_tasks,
                 "blocked": blocked, "in_flight": inflight, "queued": queued,
                 "done_24h": done, "stale_agents": stale, "presence": self.presence(actor)}
 
@@ -1194,7 +1209,7 @@ class Room:
         presence = self.presence(actor)
         for p in presence: p["stale"] = p["id"] in stale_ids
         g = self.db.execute("SELECT value FROM settings WHERE key='global_paused'").fetchone()
-        needs_tasks = tasks(["Needs Kelvin"])
+        needs_tasks = tasks(["Needs User"])
         blocked = tasks(["Blocked"]); inflight = tasks(["Claimed", "In flight", "In review"])
         done = tasks(["Done"], " AND t.updated>=?", (day_start,))
         def count(statuses, extra="", params=()):
@@ -1207,7 +1222,7 @@ class Room:
             "decisions": self.db.execute(
                 "SELECT COUNT(*) FROM decisions d JOIN rooms rm ON rm.id=d.room_id "
                 "WHERE d.outcome IS NULL AND rm.visibility NOT LIKE 'public%'").fetchone()[0],
-            "needs_tasks": count(["Needs Kelvin"]),
+            "needs_tasks": count(["Needs User"]),
             "blocked": count(["Blocked"]),
             "in_flight": count(["Claimed", "In flight", "In review"]),
             "done_today": count(["Done"], " AND t.updated>=?", (day_start,)),
@@ -1231,7 +1246,7 @@ class Room:
         routines = list_routines(self, actor)
         notifications = list_notifications(self, actor, unread_only=True)
         counts["conversations"] = len(conversations)
-        counts["needs_kelvin_conversations"] = sum(
+        counts["needs_user_conversations"] = sum(
             1 for c in conversations if c["urgency"] == 0)
         counts["notifications_unread"] = len(notifications)
         counts["routines_enabled"] = sum(1 for r in routines if r["enabled"])

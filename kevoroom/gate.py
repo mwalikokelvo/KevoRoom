@@ -396,7 +396,17 @@ def execute_local(manifest, repo_path, push=True, run_argv=None):
         if not patch or len(patch) > 60000:
             raise ValueError("conflict patch missing/too large")
         patch_file = path / ".kevo-gate-conflict.patch"
-        patch_file.write_text(patch, encoding="utf-8")
+        try:
+            # O_EXCL: a pre-planted symlink (dangling or not) or stale
+            # file at this fixed name is refused, never written through.
+            fd = os.open(patch_file, os.O_CREAT | os.O_EXCL | os.O_WRONLY,
+                         0o600)
+        except FileExistsError as exc:
+            raise ValueError(
+                ".kevo-gate-conflict.patch already exists in the "
+                "worktree; remove it and retry") from exc
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(patch)
         try:
             run(["git", "apply", "--check", str(patch_file.name)], path)
             run(["git", "apply", str(patch_file.name)], path)

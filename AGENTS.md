@@ -28,10 +28,12 @@ Every PR fills the Prompt Pyramid checklist in the PR template.
 - Naming: never write the user's personal name in code, docs, seed
   data, tests, commit messages or PR text. Use `user`/`User` for the
   person (possessive: the user's), `owner` for the owner role/fixture,
-  and `Always&Forever` for the brand/full-name form. Display text and
-  docs only: existing identifiers, keys, URLs, signing and package
-  names are not renamed (nothing breaks), and the owner username in
-  repo URLs/API paths and `Kevo` stay as-is.
+  and `Always&Forever` for the brand/full-name form. Identifiers too:
+  the waiting-on-the-user status/action/API keys were renamed to the
+  `user` form on Dec 17, 2026 with shape-based DB migration and input
+  aliases (nothing breaks; the old strings are never written again).
+  Signing/package names and the owner username in repo URLs/API paths
+  and `Kevo` stay as-is.
 - Tests: `python -m unittest discover -s tests -v`
   (CI installs `requirements-e2ee.txt` first; core is stdlib-only).
 - Evidence or UNVERIFIED on completion; never verify your own work.

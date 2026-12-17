@@ -332,7 +332,7 @@ def board(room, actor, include_snoozed=False):
     marks = {r["item_key"]: dict(r) for r in room.db.execute(
         "SELECT * FROM board_marks WHERE owner_id=?", (owner["id"],))}
     now = _now()
-    groups = {"needs_kelvin": [], "blocked": [], "needs_review": [],
+    groups = {"needs_user": [], "blocked": [], "needs_review": [],
                "waiting": [], "working": [], "ready_candidate": [],
                "draft_queued": [], "stale": []}
     def add(group, item):
@@ -343,7 +343,7 @@ def board(room, actor, include_snoozed=False):
             return
         groups[group].append(item)
     for c in list_conversations(room, owner):
-        group = {0: "needs_kelvin", 1: "blocked", 2: "needs_review",
+        group = {0: "needs_user", 1: "blocked", 2: "needs_review",
                  3: "waiting", 4: "working"}.get(c["urgency"], "draft_queued")
         add(group, {"key": "conv:" + c["id"], "kind": "conversation",
                     "title": c["title"], "repo": c["repo"],
