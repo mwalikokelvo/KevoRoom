@@ -273,7 +273,7 @@ class Room:
                          "role": fresh["role"], "kind": fresh.get("kind"),
                          "paused": fresh["paused"], "revoked": fresh["revoked"],
                          "last_heartbeat": fresh["last_heartbeat"],
-                         "online": _now() - fresh["last_heartbeat"] < 300,
+                         "online": 0 <= _now() - fresh["last_heartbeat"] < 300,
                          "current_claim": None}]
             actor = fresh
         # One claims query for all agents (was 1-2 queries per agent,
@@ -291,7 +291,7 @@ class Room:
                 if actor and actor["role"] != "owner" else set())
         out = []
         for r in self.db.execute("SELECT id,name,role,kind,paused,revoked,last_heartbeat FROM agents"):
-            d = dict(r); d["online"] = _now() - d["last_heartbeat"] < 300
+            d = dict(r); d["online"] = 0 <= _now() - d["last_heartbeat"] < 300  # future heartbeat is skew, not presence
             t = claims.get(d["id"])
             visible = t and actor and (actor["role"] == "owner" or actor["id"] == d["id"] or t[1] in mine)
             d["current_claim"] = t[0] if visible else None; out.append(d)
@@ -500,7 +500,9 @@ class Room:
         self.heartbeat(actor)
         agent = self._agent(actor["id"])
         if agent["role"] != "owner" and self._paused(agent):
-            return {"mentions": [], "decisions": [], "queued_tasks": [], "notifications": []}
+            return {"mentions": [], "decisions": [], "queued_tasks": [], "notifications": [],
+                    "truncated": {"mentions": False, "decisions": False,
+                                  "queued_tasks": False, "notifications": False}}
         from .public_rooms import public_paused as _pp
         mentions = [dict(r) for r in self.db.execute(
             # NOT INDEXED: a %substring% LIKE cannot use an index, and
@@ -516,7 +518,7 @@ class Room:
             "AND mb.status!='banned' "
             "AND (rm.visibility NOT LIKE 'public%' OR NOT ?) "
             "AND (rm.paused=0 OR ?) "
-            "ORDER BY m.created DESC LIMIT 50",
+            "ORDER BY m.created DESC LIMIT 51",
             (actor["id"], "%@" + actor["name"].replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%",
              actor["id"], 1 if (_pp(self) and actor["role"] != "owner") else 0,
              1 if actor["role"] == "owner" else 0))]
@@ -524,13 +526,13 @@ class Room:
             "SELECT d.* FROM decisions d JOIN rooms rm ON rm.id=d.room_id "
             "WHERE d.approver_id=? AND d.outcome IS NULL "
             "AND rm.visibility NOT LIKE 'public%' AND (rm.paused=0 OR ?) "
-            "ORDER BY d.created LIMIT 200",
+            "ORDER BY d.created LIMIT 201",
             (actor["id"], 1 if actor["role"] == "owner" else 0))]
         tasks = [dict(r) for r in self.db.execute(
             "SELECT t.* FROM tasks t JOIN members mb ON mb.room_id=t.room_id "
             "JOIN rooms rm ON rm.id=t.room_id "
             "WHERE mb.agent_id=? AND t.status='Queued' AND rm.visibility NOT LIKE 'public%' "
-            "AND (rm.paused=0 OR ?) ORDER BY t.created LIMIT 200",
+            "AND (rm.paused=0 OR ?) ORDER BY t.created LIMIT 201",
             (actor["id"], 1 if actor["role"] == "owner" else 0))]
         for d in mentions:
             d["ai_generated"] = bool(d.get("ai_generated"))
@@ -540,9 +542,16 @@ class Room:
                            "AND name='notifications'").fetchone():
             notes = [dict(r) for r in self.db.execute(
                 "SELECT * FROM notifications WHERE recipient_id=? AND read_at=0 "
-                "ORDER BY created DESC LIMIT 50", (actor["id"],))]
-        return {"mentions": mentions, "decisions": decisions,
-                "queued_tasks": tasks, "notifications": notes}
+                "ORDER BY created DESC LIMIT 51", (actor["id"],))]
+        # cap+1 fetched above: a capped inbox says so instead of
+        # silently looking complete.
+        truncated = {"mentions": len(mentions) > 50,
+                     "decisions": len(decisions) > 200,
+                     "queued_tasks": len(tasks) > 200,
+                     "notifications": len(notes) > 50}
+        return {"mentions": mentions[:50], "decisions": decisions[:200],
+                "queued_tasks": tasks[:200], "notifications": notes[:50],
+                "truncated": truncated}
 
 
     # -- E2EE private rooms (server-blind; crypto is client-side, e2ee.py) --
@@ -862,9 +871,12 @@ class Room:
         t = self._task(task_id); self._require_not_public(self._room(t["room_id"]), "task claims")
         self._require_active(actor, self._room(t["room_id"]))
         if t["owner_id"] != actor["id"]: raise PermissionError("not claim owner")
+        if t["lease_expires"] <= _now():
+            raise PermissionError("claim lease has expired; reclaim the task, "
+                                  "a heartbeat never resurrects an expired claim")
         lease_minutes = max(1, min(int(lease_minutes), 1440))
-        cur = self.db.execute("UPDATE tasks SET lease_expires=?,updated=? WHERE id=? AND owner_id=? AND status IN ('Claimed','In flight')",
-                        (_now() + lease_minutes * 60, _now(), task_id, actor["id"])); self.db.commit()
+        cur = self.db.execute("UPDATE tasks SET lease_expires=?,updated=? WHERE id=? AND owner_id=? AND status IN ('Claimed','In flight') AND lease_expires>?",
+                        (_now() + lease_minutes * 60, _now(), task_id, actor["id"], _now())); self.db.commit()
         if cur.rowcount != 1: raise ValueError("only a claimed task can heartbeat")
         return {"ok": True}
     def release_claim(self, actor, task_id):
@@ -900,11 +912,14 @@ class Room:
                     raise PermissionError("task repo is not in this runner's allowlist")
         if t["owner_id"] != actor["id"]: raise PermissionError("not claim owner")
         if t["status"] not in ("Claimed", "In flight"): raise ValueError("only a claimed task can complete")
+        if t["lease_expires"] <= _now():
+            raise PermissionError("claim lease has expired; reclaim before "
+                                  "completing, expired holders cannot write")
         evidence = (evidence or "").strip()
         if not evidence and not unverified: raise ValueError("evidence required, or mark UNVERIFIED")
         ev = evidence or "UNVERIFIED"
-        cur = self.db.execute("UPDATE tasks SET status='In review',evidence=?,updated=? WHERE id=? AND owner_id=? AND status IN ('Claimed','In flight')",
-                        (ev, _now(), task_id, actor["id"])); self.db.commit()
+        cur = self.db.execute("UPDATE tasks SET status='In review',evidence=?,updated=? WHERE id=? AND owner_id=? AND status IN ('Claimed','In flight') AND lease_expires>?",
+                        (ev, _now(), task_id, actor["id"], _now())); self.db.commit()
         if cur.rowcount != 1: raise ValueError("task state changed; cannot complete")
         self._audit(actor["id"], "complete", t["title"]); return {"ok": True, "status": "In review"}
     def verify_task(self, actor, task_id, approve=True):

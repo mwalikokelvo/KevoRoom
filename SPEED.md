@@ -32,9 +32,13 @@ flight in `app.js`, so this round deliberately stayed backend).
   (50–200). Inbox decisions + queued tasks were unbounded and
   unordered → oldest first, LIMIT 200. `list_tasks` gains opt-in
   `limit`/`offset`; the default stays the full list on purpose, so no
-  partner silently loses claimable tasks to a page size. Activity
-  enrichment read every run ever on every poll → only runs for
-  conversations on the board.
+  partner silently loses claimable tasks to a page size. The inbox
+  reports a per-section `truncated` flag (cap+1 fetch), so a capped
+  inbox never looks complete. Activity enrichment read every run
+  ever on every poll → runs only for conversations on the board
+  (≤200 task rows). Residual, honestly: it still reads every
+  unarchived conversation to build the task map, and every run of a
+  board conversation, not just the latest per conversation.
 - **Caching / browser cache / gzip.** Everything was `no-store`,
   uncompressed, re-read from disk per request, and the service worker
   is network-first — so every load re-sent the whole 132,043-byte
@@ -47,7 +51,10 @@ flight in `app.js`, so this round deliberately stayed backend).
   (runner 30s, git 20s, gate 300s). The server itself had none and
   spoke HTTP/1.0 (fresh connection per asset and per poll) → HTTP/1.1
   keep-alive (all responses carry Content-Length) + 30s socket
-  timeout. Residual: frontend `fetch` has no AbortController timeout.
+  timeout. Rejects that never read the body (policy 403, chunked,
+  bad/oversized Content-Length, 405) close the connection, so an
+  unread body can never be parsed as the next keep-alive request.
+  Residual: frontend `fetch` has no AbortController timeout.
 - **Budget test** (`tests/test_speed.py`, inside the existing suite,
   no extra CI job): index/plan guards, shell ≤180k raw / ≤55k gzipped,
   gzip+ETag+304, API no-store, pagination, presence visibility.

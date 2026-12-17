@@ -46,16 +46,17 @@ class AlwaysOnTest(unittest.TestCase):
         # Crashed worker: lease expires, someone else can claim it.
         got = ao.claim_events(self.room, self.other, now=self.now + 61)
         self.assertEqual([x["id"] for x in got], [ev["id"]])
-        t = self.now + 61
+        t, claim = self.now + 61, got[0]
         for _ in range(4):
             out = ao.fail_event(self.room, self.other, ev["id"],
-                                detail="boom", now=t)
+                                detail="boom", now=t,
+                                claim_token=claim["claim_token"])
             if out["status"] == "dead":
                 break
             t = out["available_at"]
             self.assertEqual(ao.claim_events(self.room, self.other,
                                              now=t - 1), [])
-            ao.claim_events(self.room, self.other, now=t)
+            claim = ao.claim_events(self.room, self.other, now=t)[0]
         self.assertEqual(out["status"], "dead")
         waiting = ao.waiting_list(self.room, self.owner, now=t)
         self.assertEqual(len(waiting["dead_events"]), 1)

@@ -12,6 +12,9 @@ TRIGGERS = {"pr_merged", "blocker_stale", "decision_approved", "schedule"}
 ACTIONS = {"queue_task", "post_digest", "notify_needs_kelvin"}
 FORBIDDEN = ("approve", "merge", "release", "spend", "pay", "decide", "verify")
 PLACEHOLDERS = {"repo", "task", "decision", "recipe", "room"}
+# Failure drills: a failed event backs off, then dies named -- it
+# never retries every tick forever or starves the events behind it.
+FAILURE_BACKOFF = (300, 1800, 7200)  # after failure 1, 2, 3; 4th = dead
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS automation_recipes(id TEXT PRIMARY KEY, name TEXT UNIQUE,
@@ -207,11 +210,11 @@ def list_recipes(room, actor):
         out.append(d)
     return out
 
-def _events(room, r):
+def _events(room, r, now=None):
     """Yield (event_key, context) from current state, lazily and without a
     pre-filter LIMIT: done/repo filtering happens as we scan, so no number
     of historical events can stall newer ones. Idempotent by key."""
-    tc, now = json.loads(r["trigger_config"]), _now()
+    tc, now = json.loads(r["trigger_config"]), _now() if now is None else int(now)
     if r["trigger"] == "schedule":
         yield (f"schedule:{now // (tc['interval_minutes'] * 60)}", {})
         return
@@ -282,17 +285,28 @@ def _act(room, actor, r, ctx):
          _now(), _now()))
     room.db.commit(); return {"task_id": tid, "status": "Needs Kelvin"}
 
-def _run_recipe(room, actor, r, dry_run=False):
+def _run_recipe(room, actor, r, dry_run=False, now=None):
+    # ``now`` drives retry math and run stamps only (fake-clock tests);
+    # _act internals keep the real clock for the work they create.
+    now = _now() if now is None else int(now)
     rm = room._room(r["room_id"])
     results = []
     processed = 0
-    for event_key, ctx in _events(room, r):
+    for event_key, ctx in _events(room, r, now):
         if processed >= 50: break
         done = room.db.execute(
             "SELECT 1 FROM automation_runs WHERE recipe_id=? AND event_key=? "
-            "AND dry_run=0 AND status='done'", (r["id"], event_key)).fetchone()
+            "AND dry_run=0 AND status IN ('done','dead')",
+            (r["id"], event_key)).fetchone()
         if done:
-            continue  # done events never consume the cap or pollute dry-run
+            continue  # done/dead never consume the cap or pollute dry-run
+        failures = [x[0] for x in room.db.execute(
+            "SELECT created FROM automation_runs WHERE recipe_id=? "
+            "AND event_key=? AND dry_run=0 AND status='failed' "
+            "ORDER BY created", (r["id"], event_key))]
+        if failures and not dry_run and now < failures[-1] + \
+                FAILURE_BACKOFF[min(len(failures), len(FAILURE_BACKOFF)) - 1]:
+            continue  # backing off: no new row, no cap spent, others run
         processed += 1
         if dry_run:
             detail = f"would {r['action']} in {rm['name']} for {event_key}"
@@ -300,7 +314,7 @@ def _run_recipe(room, actor, r, dry_run=False):
         else:
             recent = room.db.execute(
                 "SELECT COUNT(*) FROM automation_runs WHERE recipe_id=? AND dry_run=0 "
-                "AND status='done' AND created>=?", (r["id"], _now() - 3600)).fetchone()[0]
+                "AND status='done' AND created>=?", (r["id"], now - 3600)).fetchone()[0]
             if recent >= r["rate_limit"]:
                 detail, status = f"rate limit {r['rate_limit']}/hour reached", "rate_limited"
             else:
@@ -308,22 +322,27 @@ def _run_recipe(room, actor, r, dry_run=False):
                     out = _act(room, actor, r, ctx)
                     detail, status = json.dumps(out)[:500], "done"
                 except Exception as e:  # recorded, never silently swallowed
-                    detail, status = str(e)[:500], "failed"
+                    if len(failures) >= len(FAILURE_BACKOFF):
+                        detail = (f"dead after {len(failures) + 1} failures; "
+                                  f"last: {e}")[:500]
+                        status = "dead"
+                    else:
+                        detail, status = str(e)[:500], "failed"
         if status == "rate_limited" and room.db.execute(
                 "SELECT 1 FROM automation_runs WHERE recipe_id=? AND event_key=? "
                 "AND status='rate_limited' AND created>=?",
-                (r["id"], event_key, _now() - 3600)).fetchone():
+                (r["id"], event_key, now - 3600)).fetchone():
             results.append({"event_key": event_key, "status": status, "detail": detail})
             continue
         room.db.execute("INSERT INTO automation_runs VALUES(?,?,?,?,?,?,?,?,?)",
                         (_id(), r["id"], r["version"], r["trigger"], event_key,
-                         1 if dry_run else 0, status, detail, _now()))
+                         1 if dry_run else 0, status, detail, now))
         room.db.commit()
         room._audit(actor["id"], "automation_run",
                     f"{r['name']}:v{r['version']}:{event_key}:{status}")
         results.append({"event_key": event_key, "status": status, "detail": detail})
     if not dry_run and any(x["status"] == "done" for x in results):
-        room.db.execute("UPDATE automation_recipes SET last_run=? WHERE id=?", (_now(), r["id"]))
+        room.db.execute("UPDATE automation_recipes SET last_run=? WHERE id=?", (now, r["id"]))
         room.db.commit()
     return {"recipe": r["name"], "version": r["version"], "dry_run": dry_run, "runs": results}
 
@@ -338,7 +357,7 @@ def dry_run_recipe(room, actor, recipe_id):
         out["note"] = "emergency stop on: a real tick would not run these"
     return out
 
-def automation_tick(room, actor):
+def automation_tick(room, actor, now=None):
     """Evaluate every enabled recipe once. Emergency stop wins: a paused
     owner/global/room means no actions, recorded in the audit log."""
     _ensure(room); owner = _owner(room, actor)
@@ -347,16 +366,26 @@ def automation_tick(room, actor):
         room._audit(actor["id"], "automation_tick", "skipped: emergency stop")
         return {"ok": True, "paused": True, "results": []}
     results = []
-    for r in room.db.execute("SELECT * FROM automation_recipes WHERE enabled=1 ORDER BY created"):
-        r = dict(r); rm = room._room(r["room_id"])
-        if rm["visibility"].startswith("public"):
+    for r in room.db.execute("SELECT * FROM automation_recipes WHERE enabled=1 ORDER BY created").fetchall():
+        try:
+            r = dict(r); rm = room._room(r["room_id"])
+            if rm["visibility"].startswith("public"):
+                room._audit(actor["id"], "automation_tick",
+                            f"{r['name']}: skipped, public room")
+                results.append({"recipe": r["name"], "status": "skipped_public_room", "runs": []})
+                continue
+            if rm["paused"]:
+                room._audit(actor["id"], "automation_tick", f"{r['name']}: skipped, room paused")
+                results.append({"recipe": r["name"], "status": "skipped_room_paused", "runs": []})
+                continue
+            results.append(_run_recipe(room, actor, r, now=now))
+        except Exception as e:
+            # One poison recipe (vanished room, corrupt config) is
+            # audited named and blocks no other recipe, ever.
+            room.db.rollback()
             room._audit(actor["id"], "automation_tick",
-                        f"{r['name']}: skipped, public room")
-            results.append({"recipe": r["name"], "status": "skipped_public_room", "runs": []})
-            continue
-        if rm["paused"]:
-            room._audit(actor["id"], "automation_tick", f"{r['name']}: skipped, room paused")
-            results.append({"recipe": r["name"], "status": "skipped_room_paused", "runs": []})
-            continue
-        results.append(_run_recipe(room, actor, r))
+                        f"{dict(r)['name']}: error {type(e).__name__}: {e}"[:400])
+            results.append({"recipe": dict(r)["name"], "status": "error",
+                            "detail": f"{type(e).__name__}: {e}"[:300],
+                            "runs": []})
     return {"ok": True, "paused": False, "results": results}

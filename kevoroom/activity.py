@@ -107,7 +107,11 @@ def activity_items(room, now=None, actor=None):
             if r["task_id"]:
                 conv_by_task[r["task_id"]] = r["id"]
         step_by_conv = {}
-        wanted = sorted(set(conv_by_task.values()))
+        # Board conversations only (<=200 task rows): all unarchived
+        # conversations could also blow SQLite's variable limit and
+        # silently lose enrichment via the except below.
+        wanted = sorted({conv_by_task[i["id"]] for i in items
+                         if i["id"] in conv_by_task})
         if wanted:  # was: every run ever, on every dashboard poll
             marks = ",".join("?" * len(wanted))
             for r in room.db.execute(

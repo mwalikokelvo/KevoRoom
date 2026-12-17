@@ -1,9 +1,11 @@
 """Speed budget + regression guards (SPEED.md). Runs inside the
 existing suite: no extra CI job, no network beyond loopback."""
-import gzip, json, threading, unittest, urllib.request
+import gzip, http.client, json, socket, threading, time, unittest
+import urllib.request
 from http.server import ThreadingHTTPServer
 from kevoroom import Room
 from kevoroom.prompting import GATE_TEMPLATE as GATE
+from kevoroom.hardening import RateLimiter, WebPolicy
 from kevoroom.server import STATIC, _static, make_handler
 
 # Shell text the phone PWA pays on a cold load. Measured Dec 17:
@@ -48,6 +50,20 @@ class SpeedTest(unittest.TestCase):
         self.assertEqual(claim(self.owner), "Build thing")
         self.assertEqual(claim(self.codex), "Build thing")  # self
         self.assertIsNone(claim(self.outsider))  # not a member
+        # A non-owner member of the room sees it too (the batched
+        # membership set, not the old per-agent _is_member query).
+        m = self.r.register_agent("teammate", "builder", ["read"])
+        self.r.add_member(self.owner, "ops", m["agent_id"])
+        self.assertEqual(claim(self.r.auth(m["token"])), "Build thing")
+        # #105 future-heartbeat guard survives the rewrite, both places:
+        # the main loop and the paused self-only branch.
+        future = int(time.time()) + 86400
+        self.r.db.execute("UPDATE agents SET last_heartbeat=?", (future,))
+        self.r.db.commit()
+        self.assertFalse(any(p["online"] for p in self.r.presence(self.owner)))
+        self.r.set_pause(self.owner, "agent", self.outsider["id"], True)
+        paused = self.r.presence(self.outsider)
+        self.assertEqual(len(paused), 1); self.assertFalse(paused[0]["online"])
 
     def test_task_pagination_is_opt_in(self):
         for i in range(5):
@@ -95,6 +111,92 @@ class SpeedTest(unittest.TestCase):
                 self.assertEqual(json.loads(resp.read())["name"], "owner")
         finally:
             srv.shutdown(); srv.server_close()
+
+
+    def _serve(self, limiter=None):
+        srv = ThreadingHTTPServer(
+            ("127.0.0.1", 0),
+            make_handler(self.r, limiter=limiter, policy=WebPolicy({})))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close); self.addCleanup(srv.shutdown)
+        return srv.server_address[1]
+
+    def test_429_retry_after_and_static_304_share_headers(self):
+        # #104 cache/ETag and #105 Retry-After go through one _headers
+        # extra type; pin both on one keep-alive connection.
+        port = self._serve(RateLimiter({"default": (1, 60)},
+                                       clock=lambda: 1000.0))
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        self.addCleanup(conn.close)
+        auth = {"Content-Type": "application/json",
+                "Authorization": "Bearer " + self.token}
+        conn.request("POST", "/api/whoami", '{"args":{}}', auth)
+        resp = conn.getresponse(); self.assertEqual(resp.status, 200)
+        resp.read()
+        conn.request("POST", "/api/whoami", '{"args":{}}', auth)
+        resp = conn.getresponse()
+        self.assertEqual(resp.status, 429)
+        self.assertEqual(resp.getheader("Retry-After"), "61")
+        self.assertEqual(resp.getheader("Cache-Control"), "no-store")
+        self.assertIsNone(resp.getheader("Connection"))  # body read
+        resp.read()
+        conn.request("GET", "/app.js")
+        resp = conn.getresponse(); self.assertEqual(resp.status, 200)
+        etag = resp.getheader("ETag"); resp.read()
+        self.assertTrue(etag)
+        conn.request("GET", "/app.js", headers={"If-None-Match": etag})
+        resp = conn.getresponse()
+        self.assertEqual(resp.status, 304)
+        self.assertEqual(resp.getheader("ETag"), etag)
+        self.assertEqual(resp.getheader("Cache-Control"), "no-cache")
+        self.assertEqual(resp.read(), b"")
+
+    def test_unread_body_rejects_close_the_connection(self):
+        # Keep-alive must never parse an unread body as the next request.
+        port = self._serve()
+        bearer = "Authorization: Bearer " + self.token + "\r\n"
+        cases = [
+            (403, "POST /api/whoami HTTP/1.1\r\nHost: evil.example\r\n"
+                  + bearer + "Content-Length: 2\r\n\r\n{}"),
+            (400, "POST /api/whoami HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+                  + bearer + "Transfer-Encoding: chunked\r\n\r\n"
+                  "2\r\n{}\r\n0\r\n\r\n"),
+            (400, "POST /api/whoami HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+                  + bearer + "Content-Length: 1000001\r\n\r\n{}"),
+            (400, "POST /api/whoami HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+                  + bearer + "Content-Length: abc\r\n\r\n{}"),
+            (405, "PUT /api/whoami HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+                  "Content-Length: 2\r\n\r\n{}"),
+            (200, "GET /health HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+                  "Content-Length: 2\r\n\r\n{}"),
+        ]
+        for want, raw in cases:
+            with socket.create_connection(("127.0.0.1", port), 5) as s:
+                s.sendall(raw.encode())
+                chunks = []
+                while True:  # ends only when the server closes
+                    chunk = s.recv(4096)
+                    if not chunk:
+                        break
+                    chunks.append(chunk)
+            head = b"".join(chunks).split(b"\r\n\r\n", 1)[0]
+            self.assertIn(f" {want} ".encode(), head.split(b"\r\n")[0])
+            self.assertIn(b"Connection: close", head)
+
+    def test_inbox_says_when_capped(self):
+        room_id = self.r.db.execute(
+            "SELECT id FROM rooms WHERE name='ops'").fetchone()[0]
+        self.r.db.executemany(
+            "INSERT INTO tasks(id,room_id,title,repo,status,created,updated)"
+            " VALUES(?,?,?,'','Queued',?,?)",
+            [(f"t{i}", room_id, f"task {i}", i, i) for i in range(201)])
+        self.r.db.commit()
+        box = self.r.inbox(self.owner)
+        self.assertEqual(len(box["queued_tasks"]), 200)
+        self.assertEqual(box["queued_tasks"][0]["title"], "task 0")
+        self.assertEqual(box["truncated"],
+                         {"mentions": False, "decisions": False,
+                          "queued_tasks": True, "notifications": False})
 
 
 if __name__ == "__main__":

@@ -104,6 +104,13 @@ def restore_database(backup, destination):
         destination.unlink(missing_ok=True)
         raise
 
+class RateLimitError(PermissionError):
+    """429 with the wait attached, so the handler can send a real
+    Retry-After instead of leaving clients to guess and herd."""
+    def __init__(self, retry_after):
+        super().__init__("rate limit exceeded; retry later")
+        self.retry_after = max(1, int(retry_after))
+
 class RateLimiter:
     """Small in-memory fixed-window limiter (per process; documented)."""
     def __init__(self, limits=None, clock=time.monotonic):
@@ -124,14 +131,14 @@ class RateLimiter:
                 self.buckets = {k: v for k, v in self.buckets.items()
                                 if now - v[0] < self.limits.get(k[1], self.limits["default"])[1]}
                 if len(self.buckets) >= 10000:
-                    raise PermissionError("rate limit exceeded; retry later")
+                    raise RateLimitError(window)
             start, count = self.buckets.get((key, category), (now, 0))
             if now - start >= window:
                 start, count = now, 0
             count += 1
             self.buckets[(key, category)] = (start, count)
             if count > limit:
-                raise PermissionError("rate limit exceeded; retry later")
+                raise RateLimitError(window - (now - start) + 1)
             return {"limit": limit, "remaining": limit - count,
                     "reset_seconds": max(0, int(window - (now - start)))}
 

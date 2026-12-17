@@ -522,6 +522,47 @@ def handle_github_webhook(room, raw_body, headers, environ=None):
         return room.github_event(actor, room_id, event_type, payload, delivery_id,
                                  expected_repo=expected_repo)
 
+def _scheduler_cycle(room):
+    """One scheduler pass, each subsystem isolated: a poison
+    automation can no longer silently block routines every cycle.
+    Failures are audited named, never swallowed; the server lives."""
+    try:
+        row = room.db.execute(
+            "SELECT id FROM agents WHERE role='owner' AND revoked=0 "
+            "ORDER BY created LIMIT 1").fetchone()
+    except Exception:
+        return {"ran": [], "errors": ["owner lookup failed"]}
+    if not row:
+        return {"ran": [], "errors": []}
+    owner = room._agent(row[0])
+    ran, errors = [], []
+    for name, fn in (("automation", lambda: room.automation_tick(owner)),
+                     ("routines", lambda: room.routines_tick(owner)),
+                     ("optimizer", lambda: _optimizer_overnight(room, owner))):
+        try:
+            fn(); ran.append(name)
+        except Exception as e:
+            errors.append(name)
+            try:
+                room.db.rollback()
+                room._audit(owner["id"], "scheduler_error",
+                            f"{name}: {type(e).__name__}: {e}"[:400])
+            except Exception:
+                pass  # DB itself broken; /health says so, loop survives
+    return {"ran": ran, "errors": errors}
+
+
+def health(room):
+    """Honest health: the database must actually answer. A locked,
+    full, or corrupt DB is 503, never a cheerful 200."""
+    try:
+        room.db.execute("SELECT 1 FROM agents LIMIT 1").fetchone()
+    except Exception:
+        return 503, {"ok": False, "service": "kevo-room",
+                     "error": "database unavailable"}
+    return 200, {"ok": True, "service": "kevo-room"}
+
+
 def start_scheduler(room, interval_seconds, stop_event=None):
     """Interval automation_tick wiring. Owner actor; emergency stop inside
     automation_tick still wins. Returns (thread, stop_event)."""
@@ -529,17 +570,7 @@ def start_scheduler(room, interval_seconds, stop_event=None):
     stop_event = stop_event or threading.Event()
     def loop():
         while not stop_event.wait(interval):
-            try:
-                row = room.db.execute(
-                    "SELECT id FROM agents WHERE role='owner' AND revoked=0 "
-                    "ORDER BY created LIMIT 1").fetchone()
-                if row:
-                    owner = room._agent(row[0])
-                    room.automation_tick(owner)
-                    room.routines_tick(owner)
-                    _optimizer_overnight(room, owner)
-            except Exception:
-                pass  # tick failures are audited inside automation; never kill server
+            _scheduler_cycle(room)
     thread = threading.Thread(target=loop, daemon=True, name="kevoroom-scheduler")
     thread.start()
     return thread, stop_event
@@ -602,14 +633,20 @@ def make_handler(room, limiter=None, policy=None):
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Referrer-Policy", "no-referrer")
             self.send_header("Cache-Control", cache)
+            # extra is always (name, value) pairs -- one type, passed by
+            # keyword, so ETag/304 and 429 Retry-After cannot collide
+            # with the cache argument again.
             for k, v in extra:
-                self.send_header(k, v)
+                self.send_header(k, str(v))
+            if self.close_connection:
+                self.send_header("Connection", "close")
             self.send_header("X-Frame-Options", "DENY")
             self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
             self.end_headers()
-        def _send(self, code, obj):
+        def _send(self, code, obj, extra=()):
             b = json.dumps(obj).encode()
-            self._headers(code, "application/json", len(b)); self.wfile.write(b)
+            self._headers(code, "application/json", len(b), extra=extra)
+            self.wfile.write(b)
         def _check(self, method, path):
             bearer = self.headers.get("Authorization", "").startswith("Bearer ") \
                 and bool(self.headers.get("Authorization", "")[7:].strip())
@@ -618,7 +655,14 @@ def make_handler(room, limiter=None, policy=None):
             self._cors_origin = policy.check(
                 method, path, self.headers, has_bearer=bearer,
                 bootstrap_open=bootstrap)
+        def _close_if_unread_body(self):
+            # GET/OPTIONS never read a body; if one arrived, keep-alive
+            # would parse it as the next request.
+            if self.headers.get("Transfer-Encoding") or \
+                    (self.headers.get("Content-Length") or "0").strip() != "0":
+                self.close_connection = True
         def do_OPTIONS(self):
+            self._close_if_unread_body()
             try:
                 self._check("OPTIONS", self.path.split("?", 1)[0])
                 if not self._cors_origin:
@@ -631,16 +675,19 @@ def make_handler(room, limiter=None, policy=None):
                 self.send_header("Access-Control-Max-Age", "600")
                 self.send_header("Vary", "Origin")
                 self.send_header("Content-Length", "0")
+                if self.close_connection:
+                    self.send_header("Connection", "close")
                 self.end_headers()
             except PermissionError as e:
                 self._send(403, {"error": str(e)})
         def do_GET(self):
+            self._close_if_unread_body()
             path = self.path.split("?", 1)[0]
             try:
                 self._check("GET", path)
             except PermissionError as e:
                 self._send(403, {"error": str(e)}); return
-            if path == "/health": self._send(200, {"ok": True, "service": "kevo-room"})
+            if path == "/health": self._send(*health(room))
             elif path in STATIC_FILES:
                 name, ctype = STATIC_FILES[path]
                 raw, gz, etag = _static(name)
@@ -659,9 +706,13 @@ def make_handler(room, limiter=None, policy=None):
                 self.wfile.write(b)
             else: self._send(404, {"error": "not found"})
         def _reject_method(self):
+            # Body (if any) is never read: under HTTP/1.1 keep-alive it
+            # would be parsed as the next request, so close.
+            self.close_connection = True
             self._send(405, {"error": "method not allowed"})
         do_PUT = do_PATCH = do_DELETE = _reject_method
         def do_POST(self):
+            body_read = False
             try:
                 self._check("POST", self.path.split("?", 1)[0])
                 if self.headers.get("Transfer-Encoding"):
@@ -671,7 +722,7 @@ def make_handler(room, limiter=None, policy=None):
                 except ValueError:
                     raise ValueError("bad Content-Length")
                 if n < 0 or n > 1_000_000: raise ValueError("request too large")
-                raw = self.rfile.read(n)
+                raw = self.rfile.read(n); body_read = True
                 client = self.client_address[0] if self.client_address else "local"
                 if self.path == "/webhooks/github":
                     limiter.check(client, "webhook")
@@ -698,11 +749,21 @@ def make_handler(room, limiter=None, policy=None):
                                              limiter=limiter, client_key=client))
                 else: self._send(404, {"error": "not found"})
             except PermissionError as e:
+                if not body_read:  # e.g. _check 403: unread body, close
+                    self.close_connection = True
                 code = 429 if "rate limit" in str(e) else 403
-                self._send(code, {"error": str(e)})
+                extra = (("Retry-After", e.retry_after),) \
+                    if code == 429 and getattr(e, "retry_after", None) else ()
+                self._send(code, {"error": str(e)}, extra=extra)
             except (ValueError, KeyError, TypeError) as e:
+                # Chunked / bad or oversized Content-Length land here
+                # with the body unread: close, never keep-alive.
+                if not body_read:
+                    self.close_connection = True
                 self._send(400, {"error": str(e) or "bad request"})
             except Exception:
+                if not body_read:
+                    self.close_connection = True
                 self._send(500, {"error": "internal error"})
     return H
 
