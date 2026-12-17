@@ -42,7 +42,35 @@ function taskCard(t) {
   const bits = [t.status, t.room, t.repo, t.owner_name ? "Owner: " + t.owner_name : ""].filter(Boolean);
   c.append(el("p", bits.join(" \u00b7 "), "meta"));
   if (t.evidence) c.append(el("p", "Evidence: " + t.evidence));
+  if (t.factory) c.append(factoryChips(t.factory));
   return c;
+}
+function factoryChips(f) {
+  // Text, never colour-only: each lens names its state, n/a included.
+  const box = el("div", "", "factory");
+  const row = el("div", "", "row");
+  Object.entries(f.lenses).forEach(([lens, state]) => {
+    const chip = el("span", lens + ": " + state, "count-chip");
+    row.append(chip);
+  });
+  box.append(row);
+  box.append(el("p", "Factory " + f.state + " \u00b7 round " + f.round +
+    " \u00b7 rework " + f.reworks + " of " + f.max_reworks +
+    " \u00b7 criteria " + f.criteria_met.length + "/" + f.criteria.length +
+    (f.pending.length ? " \u00b7 waiting on " + f.pending.join(", ") : ""), "meta"));
+  return box;
+}
+async function factoryDecide(taskId, action) {
+  let note = "";
+  if (action === "rework") {
+    note = prompt("Send it back with a note -- what must change?") || "";
+    if (!note.trim()) { setStatus("Rework needs a written note."); return; }
+  } else if (!confirm("Approve this factory job? The merge Gate, green CI and your tap still stand.")) return;
+  try {
+    await api("factory_decide", {task_id: taskId, action, note});
+    setStatus("Factory decision recorded: " + action + ".");
+    await load();
+  } catch (e) { setStatus(e.message); }
 }
 function fill(id, items, empty, total) {
   const box = $(id); box.replaceChildren();
@@ -79,6 +107,22 @@ function decisionCard(d) {
   if (d.recommendation) c.append(el("p", "Recommendation: " + d.recommendation));
   c.append(el("p", d.room, "meta"));
   const row = el("div", "", "row");
+  if (d.factory && d.factory.card) {
+    const f = d.factory, card = f.card;
+    c.append(factoryChips(f));
+    c.append(el("p", "Why: " + card.why));
+    if (card.criteria_unmet.length)
+      c.append(el("p", "Not met: " + card.criteria_unmet.join("; ")));
+    Object.entries(card.findings).forEach(([lens, items]) =>
+      c.append(el("p", lens + " findings: " + items.join("; "))));
+    card.questions.forEach((q) => c.append(el("p", q)));
+    const yes = el("button", "Approve"); yes.type = "button";
+    yes.addEventListener("click", () => factoryDecide(f.task_id, "approve"));
+    const no = el("button", "Rework with note", "secondary"); no.type = "button";
+    no.addEventListener("click", () => factoryDecide(f.task_id, "rework"));
+    row.append(yes, no); c.append(row);
+    return c;
+  }
   const yes = el("button", "Approve"); yes.type = "button";
   yes.addEventListener("click", () => decide(d.id, "Approved"));
   const no = el("button", "Reject", "secondary"); no.type = "button";

@@ -871,6 +871,16 @@ class Room:
         if t["owner_id"] == actor["id"]: raise PermissionError("verifier cannot be the builder")
         if t["status"] != "In review" or not t["evidence"]:
             raise ValueError("only an in-review task with evidence (or UNVERIFIED) can be verified")
+        # A factory job is verified only after its round machine says
+        # passed: pending lenses, rework and needs-human are not
+        # skippable through the plain boolean (factory.py).
+        if self.db.execute("SELECT 1 FROM sqlite_master WHERE type='table' "
+                           "AND name='factory_jobs'").fetchone():
+            fj = self.db.execute("SELECT state FROM factory_jobs WHERE "
+                                 "task_id=?", (task_id,)).fetchone()
+            if fj and fj[0] != "passed":
+                raise ValueError(f"factory job is {fj[0]}; its lenses "
+                                 f"finish first, no bypass")
         status = "Done" if approve else "Blocked"
         cur = self.db.execute("UPDATE tasks SET status=?,verifier_id=?,updated=? WHERE id=? AND status='In review' AND owner_id=? AND evidence=?",
                         (status, actor["id"], _now(), task_id, t["owner_id"], t["evidence"])); self.db.commit()
@@ -937,6 +947,16 @@ class Room:
         return {"decision_id": did, "approver_id": approver_id}
     def decide(self, actor, decision_id, outcome):
         with self.lock:
+            # A factory needs-human decision is answered through
+            # factory_decide (approve/rework moves the round machine);
+            # deciding it here would strand the job waiting forever.
+            if self.db.execute("SELECT 1 FROM sqlite_master WHERE type='table' "
+                               "AND name='factory_jobs'").fetchone() and \
+                    self.db.execute("SELECT 1 FROM factory_jobs WHERE "
+                                    "decision_id=? AND state='needs_human'",
+                                    (decision_id,)).fetchone():
+                raise ValueError("factory decision: use factory_decide "
+                                 "(approve, or rework with a note)")
             return self._decide(actor, decision_id, outcome)
     def _decide(self, actor, decision_id, outcome):
         r = self.db.execute("SELECT * FROM decisions WHERE id=?", (decision_id,)).fetchone()
@@ -1146,6 +1166,9 @@ class Room:
             1 for c in conversations if c["urgency"] == 0)
         counts["notifications_unread"] = len(notifications)
         counts["routines_enabled"] = sum(1 for r in routines if r["enabled"])
+        from .factory import attach_dashboard
+        attach_dashboard(self, [needs_tasks, inflight, blocked, done],
+                         decisions)
         return {"generated_at": now, "summary": summary, "counts": counts,
                 "activity": activity[:100], "views": list_views(self, actor),
                 "conversations": conversations[:50], "routines": routines,
@@ -1779,6 +1802,42 @@ class Room:
         from .alwayson import record_eval
         with self.lock: return record_eval(self, actor, proposer_id,
                                            surface, title, cases, **kw)
+
+    # -- factory review rounds (factory.py) --------------------------------
+    def factory_start(self, actor, task_id, surfaces, assumptions=None,
+                      acceptance_criteria=None, risk="normal"):
+        from .factory import factory_start
+        with self.lock:
+            return factory_start(self, actor, task_id, surfaces,
+                                 assumptions, acceptance_criteria, risk)
+    def factory_submit(self, actor, task_id, head_sha, checks):
+        from .factory import factory_submit
+        with self.lock:
+            return factory_submit(self, actor, task_id, head_sha, checks)
+    def factory_verdict(self, actor, task_id, lens, verdict, head_sha,
+                        findings=None, criteria_met=None,
+                        criteria_unmet=None, evidence=""):
+        from .factory import factory_verdict
+        with self.lock:
+            return factory_verdict(self, actor, task_id, lens, verdict,
+                                   head_sha, findings, criteria_met,
+                                   criteria_unmet, evidence)
+    def factory_escalate(self, actor, task_id, questions):
+        from .factory import factory_escalate
+        with self.lock: return factory_escalate(self, actor, task_id, questions)
+    def factory_decide(self, actor, task_id, action, note=""):
+        from .factory import factory_decide
+        with self.lock:
+            return factory_decide(self, actor, task_id, action, note)
+    def factory_job(self, actor, task_id):
+        from .factory import factory_job
+        with self.lock: return factory_job(self, actor, task_id)
+    def factory_board(self, actor):
+        from .factory import factory_board
+        with self.lock: return factory_board(self, actor)
+    def factory_export(self, actor, task_id):
+        from .factory import factory_export
+        with self.lock: return factory_export(self, actor, task_id)
 
     # -- extension-point validators (interfaces only, no bloat) ----------------
     @staticmethod

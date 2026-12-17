@@ -5100,6 +5100,83 @@
    ],
    "source": "Dec 17 2026 Sean/Waku study, ALWAYS_ON.md",
    "status": "rejected"
+  },
+  {
+   "allocation": [
+    "KevoRoom",
+    "shared"
+   ],
+   "capability": "Factory review rounds: surface-routed lenses (code always, security sensitive, ux+ui only UI, n/a named), red checks refused before review, SHA-pinned verdicts, wait-all with pending named, max 2 reworks then an auto needs-human card with exact questions, escalation surfaces to the owner even on all PASS, markdown job export, server tools and lens-chip cards wired in the same PR",
+   "date": "2026-12-17",
+   "evidence": "FACTORY.md; kevoroom/factory.py plus Room facade, server TOOLS and card UI, 12 tests (routing and typo, red refused, stale SHA, self-review refused, wait-all 3 of 4, duplicate refused, cap then card, all-PASS signing escalates, unmet wins, builder ask resumes without lens bypass, plain verify bypass refused, public refused, board/export/dashboard/tools, existing paths unchanged); live partners and real-device UI UNVERIFIED",
+   "gate": {
+    "check": "Unit tests green as listed in evidence; factory never merges; Gate, green CI and owner unchanged",
+    "examples": [
+     "3 of 4 lenses in is still in_review with ui named pending",
+     "A signing job every lens passes still goes to the owner"
+    ],
+    "interview": {
+     "note": "Clear from record: original code only, no bypass, releases and spending stay the owner's, unknown stays UNVERIFIED, wire in the same PR; no new interview claimed",
+     "status": "clear"
+    },
+    "outcome": "Independent review recorded per lens per job, with wait-all, a rework cap and an owner card, instead of one boolean claimed in PR text",
+    "research": [
+     "Dec 17 2026 software-factory study and gap audit: pattern as ideas only (GPL source, nothing copied), existing core verify, Gate, design gate, always-on verdicts, decisions and board read first; one structural gap named"
+    ]
+   },
+   "next_action": "Run one real multi-round job with partner reviewers, then link the pinned SHA to the Gate proposal",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "AnF, AnFBooks and AnFSpanish surface routing later; UI touched means screenshot lens"
+   ],
+   "source": "Dec 17 2026 software-factory study, FACTORY.md",
+   "status": "built"
+  },
+  {
+   "allocation": [
+    "KevoRoom"
+   ],
+   "capability": "Factory companions, named out of scope: parked-approval executor wiring, always-on server routes, intake agent, cost and time per job, concurrency scheduler, cross-family reviewer enforcement, auto-assigning reviewers, per-app slices, COORDINATION single-writer process change (owner decision)",
+   "date": "2026-12-17",
+   "evidence": "FACTORY.md out-of-scope list; enforcement first, agents already exist",
+   "gate": {
+    "check": "Unit tests green as listed in evidence; factory never merges; Gate, green CI and owner unchanged",
+    "examples": [
+     "3 of 4 lenses in is still in_review with ui named pending",
+     "A signing job every lens passes still goes to the owner"
+    ],
+    "interview": {
+     "note": "Clear from record: original code only, no bypass, releases and spending stay the owner's, unknown stays UNVERIFIED, wire in the same PR; no new interview claimed",
+     "status": "clear"
+    },
+    "outcome": "Independent review recorded per lens per job, with wait-all, a rework cap and an owner card, instead of one boolean claimed in PR text",
+    "research": [
+     "Dec 17 2026 software-factory study and gap audit: pattern as ideas only (GPL source, nothing copied), existing core verify, Gate, design gate, always-on verdicts, decisions and board read first; one structural gap named"
+    ]
+   },
+   "next_action": "Slice after one real factory job proves the round machine",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "alwayson parked approvals",
+    "runner worktrees"
+   ],
+   "source": "Dec 17 2026 software-factory study, FACTORY.md",
+   "status": "queued"
+  },
+  {
+   "allocation": [
+    "shared"
+   ],
+   "capability": "Rejected: auto-merge on confidence, bypass-permissions modes, LAN factory dashboard, same-family-only review sold as independence, local merge to main, a file board every agent writes, copying GPL factory code, prompts or look",
+   "date": "2026-12-17",
+   "evidence": "Refused in FACTORY.md and in code where applicable (factory never merges, no bypass through verify or owner approve); nothing copied",
+   "next_action": "None unless the user asks, and then only gated",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "refused list in FACTORY.md"
+   ],
+   "source": "Dec 17 2026 software-factory study, FACTORY.md",
+   "status": "rejected"
   }
  ],
  "note": "Seeded from real studies/reports/queues in ~/workspace. Evidence cites PRs/reports; anything not device-proven is marked UNVERIFIED. Statuses: learned/queued/built/proven/failed/rejected.",
