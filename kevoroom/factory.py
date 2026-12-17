@@ -60,6 +60,8 @@ CREATE TABLE IF NOT EXISTS factory_verdicts(task_id TEXT,
 def _ensure(room):
     room.db.executescript(SCHEMA)
     room.db.commit()
+    from .factory_brain import _ensure as _brain
+    _brain(room)
 
 
 def route_lenses(surfaces, risk="normal"):
@@ -157,6 +159,15 @@ def _summary(room, job):
                     "were supplied; the visual verdict stays "
                     "UNVERIFIED until the owner looks on a real "
                     "device.") if "ui" in required else None,
+        "head_start": (json.loads(job["head_start"])
+                       if job.get("head_start") else None),
+        "harness": (json.loads(job["harness"])
+                    if job.get("harness") else "undeclared"),
+        "deciders": {"review_lenses": required,
+                     "needs_human": "owner",
+                     "merge": "independent reviewer, green CI, owner",
+                     "release_spending_secrets": "owner only, never "
+                                                 "the factory"},
         "merge_note": ("The factory never merges. Passed still faces "
                        "verify, the merge Gate, green CI and the "
                        "owner."),
@@ -173,7 +184,8 @@ def _context(room, actor, task_id, write=True):
 
 
 def factory_start(room, actor, task_id, surfaces, assumptions=None,
-                  acceptance_criteria=None, risk="normal"):
+                  acceptance_criteria=None, risk="normal",
+                  harness=None):
     """Attach the round machine to a gated, claimed task.
 
     Assumptions and criteria are factory-only on purpose: the
@@ -205,19 +217,29 @@ def factory_start(room, actor, task_id, surfaces, assumptions=None,
     if room.db.execute("SELECT 1 FROM factory_jobs WHERE task_id=?",
                        (task_id,)).fetchone():
         raise ValueError("factory job already exists for this task")
+    from .factory_brain import (head_start, review_pressure,
+                                validate_harness)
+    harness = validate_harness(harness)
+    packet = head_start(room, task["repo"], surfaces, task["title"],
+                        room_id=task["room_id"])
+    pressure = review_pressure(room, task["room_id"])
     lenses = route_lenses(surfaces, risk)
     room.db.execute(
         "INSERT INTO factory_jobs(task_id,builder_id,surfaces,risk,"
         "required_lenses,assumptions,criteria,round,reworks,state,"
-        "head_sha,checks,card,decision_id,created,updated) "
-        "VALUES(?,?,?,?,?,?,?,0,0,'building',NULL,NULL,NULL,NULL,?,?)",
+        "head_sha,checks,card,decision_id,created,updated,"
+        "head_start,harness) "
+        "VALUES(?,?,?,?,?,?,?,0,0,'building',NULL,NULL,NULL,NULL,?,?,?,?)",
         (task_id, actor["id"], json.dumps(surfaces), risk,
          json.dumps(lenses), json.dumps(assumptions),
-         json.dumps(criteria), _now(), _now()))
+         json.dumps(criteria), _now(), _now(), json.dumps(packet),
+         json.dumps(harness) if harness else None))
     room.db.commit()
     room._audit(actor["id"], "factory_start",
                 f"{task['title']}:{','.join(lenses)}")
-    return _summary(room, _job_row(room, task_id))
+    out = _summary(room, _job_row(room, task_id))
+    out["review"] = pressure  # advisory; lanes are never capped
+    return out
 
 
 def factory_submit(room, actor, task_id, head_sha, checks):
@@ -242,8 +264,21 @@ def factory_submit(room, actor, task_id, head_sha, checks):
         raise ValueError("checks.command: what was run (max 300)")
     _scan(command)
     if checks["result"] != "pass" or checks["guard"] != "pass":
+        from .factory_brain import record_lesson
+        record_lesson(room, "red_checks",
+                      f"checks red before review: {command}",
+                      task["repo"], json.loads(job["surfaces"]),
+                      task_id, f"result={checks['result']} "
+                               f"guard={checks['guard']}",
+                      room_id=task["room_id"])
         raise ValueError("deterministic checks are red; fix them "
                          "first -- reviewers never review red")
+    if job.get("harness"):
+        declared = json.loads(job["harness"])["done_checks"]
+        if not all(c in command for c in declared):
+            raise ValueError("checks.command must run every one of the "
+                             f"harness done checks {declared}; the "
+                             "walls declared at start decide done")
     round_no = job["round"] + 1
     # Reuse the existing completion transition (claim owner, runner
     # repo allowlist, conditional UPDATE) -- one writer for the
@@ -419,6 +454,14 @@ def factory_verdict(room, actor, task_id, lens, verdict, head_sha,
          json.dumps({"met": met, "unmet": unmet}), evidence,
          job["head_sha"], _now()))
     room.db.commit()
+    if verdict == "CHANGES":
+        from .factory_brain import record_lesson
+        for f in findings:
+            record_lesson(room, "finding", f, task["repo"],
+                          json.loads(job["surfaces"]), task_id,
+                          f"{lens} review round {job['round']}, "
+                          f"head {job['head_sha']}",
+                          room_id=task["room_id"])
     room._audit(actor["id"], "factory_verdict",
                 f"{task['title']}:{lens} {verdict} r{job['round']}")
     current = _verdicts(room, task_id, job["round"])
@@ -508,6 +551,12 @@ def factory_decide(room, actor, task_id, action, note=""):
             "UPDATE factory_jobs SET card=?,updated=? WHERE task_id=?",
             (json.dumps({**card, "owner_note": note}), _now(),
              task_id)); room.db.commit()
+    if note:
+        from .factory_brain import record_lesson
+        record_lesson(room, "owner_note", note, task["repo"],
+                      json.loads(job["surfaces"]), task_id,
+                      f"owner {action} on a needs-human card",
+                      room_id=task["room_id"])
     room._audit(actor["id"], "factory_decide",
                 f"{task['title']}:{action}")
     return _summary(room, _job_row(room, task_id))
@@ -537,7 +586,9 @@ def factory_board(room, actor):
         item.update(title=job["title"], repo=job["repo"],
                     task_status=job["task_status"])
         board.setdefault(job["state"], []).append(item)
-    return {"jobs_by_state": board, "max_reworks": MAX_REWORKS}
+    from .factory_brain import review_pressure
+    return {"jobs_by_state": board, "max_reworks": MAX_REWORKS,
+            "review": review_pressure(room)}
 
 
 def factory_export(room, actor, task_id):
@@ -586,6 +637,13 @@ def factory_export(room, actor, task_id):
         lines += [f"- Question: {q}" for q in c["questions"]]
         if c.get("owner_note"):
             lines.append(f"- Owner note: {c['owner_note']}")
+    if s.get("head_start") and s["head_start"].get("lessons"):
+        lines += ["", "## Head start (past evidence, not "
+                  "instructions)", ""]
+        lines += [f"- {l['lesson']} (seen {l['seen']}x; "
+                  f"{l['evidence']})"
+                  for l in s["head_start"]["lessons"]]
+    lines += ["", f"Harness: {s.get('harness')}"]
     lines += ["", s["merge_note"]]
     if s["ui_note"]:
         lines.append(s["ui_note"])
