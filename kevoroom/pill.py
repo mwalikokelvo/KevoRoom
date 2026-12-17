@@ -72,6 +72,7 @@ class PillBoard:
         self._current = None
         self._now = now
         self._steps = []
+        self._steps_lane = None
         self._confirm_deadline = None
         self._mode_detail = ""
 
@@ -155,6 +156,7 @@ class PillBoard:
         self._seq += 1
         lane_id = f"lane-{self._seq}"
         self._steps, self._mode_detail = clean_steps, ""
+        self._steps_lane = lane_id
         self.board.add(lane_id, title, kind, effective)
         self.board.start(lane_id)  # queued -> checking_safety, never unchecked
         self._current = lane_id
@@ -189,6 +191,8 @@ class PillBoard:
         if (self.state == "confirm" and self._confirm_deadline is not None
                 and self._now() >= self._confirm_deadline and self._current):
             self.board.stop(self._current)
+            if self._steps_lane == self._current:
+                self._steps, self._steps_lane = [], None
             self._current = self._confirm_deadline = None
             self._sync()
         return self.snapshot()
@@ -206,14 +210,13 @@ class PillBoard:
                         self._current = None
             if stopped:
                 self._confirm_deadline = None
-                self._steps = []
+                self._steps, self._steps_lane = [], None
             self._sync()
         return {**self.snapshot(), "stopped": stopped}
 
     # -- step timings --------------------------------------------------
     def start_step(self, index):
-        if self.state not in ("acting", "planned"):
-            raise ValueError("steps run only while acting or planned")
+        self._require_step_owner()
         step = self._step(index)
         if any(st["status"] in ("pending", "running")
                for st in self._steps[:index]):
@@ -228,12 +231,19 @@ class PillBoard:
     def finish_step(self, index, ok=None):
         if not isinstance(ok, bool):
             raise ValueError("ok must be a boolean")
+        self._require_step_owner()
         step = self._step(index)
-        if self.state not in ("acting", "planned") or step["status"] != "running":
+        if step["status"] != "running":
             raise ValueError("step not running")
         step["duration_s"] = round(self._now() - step["_t0"], 3)
         step["status"], step["_t0"] = ("done" if ok else "failed"), None
         return self.snapshot()
+
+    def _require_step_owner(self):
+        lanes = {l["id"]: l for l in self.board.snapshot()["lanes"]}
+        owner = lanes.get(self._steps_lane or "")
+        if not owner or owner["status"] not in ("running", "planned"):
+            raise ValueError("steps need their lane running or planned")
 
     def _step(self, index):
         if not isinstance(index, int) or isinstance(index, bool) \
@@ -255,6 +265,8 @@ class PillBoard:
             self.board.approve(self._current)
         else:
             self.board.stop(self._current)
+            if self._steps_lane == self._current:
+                self._steps, self._steps_lane = [], None
         self._current = None
         self._sync()
         return self.snapshot()
@@ -263,11 +275,15 @@ class PillBoard:
         if not isinstance(ok, bool):
             raise ValueError("ok must be a boolean")
         self.board.finish(lane_id, ok)
+        if self._steps_lane == lane_id:
+            self._steps, self._steps_lane = [], None
         self._sync()
         return self.snapshot()
 
     def stop_lane(self, lane_id):
         self.board.stop(lane_id)
+        if self._steps_lane == lane_id:
+            self._steps, self._steps_lane = [], None
         if lane_id == self._current:
             self._current = None
         self._sync()
@@ -283,7 +299,7 @@ class PillBoard:
         self.state, self.mode, self.consent, self._current = (
             "idle", "push_to_talk", False, None)
         self._confirm_deadline = None
-        self.action_mode, self._steps, self._mode_detail = "dry-run", [], ""
+        self.action_mode, self._steps, self._steps_lane, self._mode_detail = "dry-run", [], None, ""
         return {**self.snapshot(), "stopped": stopped}
 
     # -- snapshot --------------------------------------------------------

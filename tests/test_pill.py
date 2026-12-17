@@ -309,3 +309,26 @@ class ReReviewBlockers(unittest.TestCase):
         p.finish_lane(snap["lanes"][0]["id"], True)
         self.assertEqual(p.set_action_mode("background")["action_mode"],
                          "background")
+
+
+class StepOwnership(unittest.TestCase):
+    def _board_with_bg(self):
+        p = PillBoard(); p.set_action_mode("background")
+        p.submit("build the app"); p.safety_check()
+        p.submit("play music", steps=["send the email"]); p.safety_check()
+        return p
+
+    def test_rejected_step_cannot_start_beside_background(self):
+        p = self._board_with_bg(); p.confirm(False)
+        self.assertEqual(p.snapshot()["state"], "acting")  # build lane
+        with self.assertRaises(ValueError):
+            p.start_step(0)
+
+    def test_expired_step_cannot_start_beside_background(self):
+        clock = [0.0]
+        p = PillBoard(now=lambda: clock[0]); p.set_action_mode("background")
+        p.submit("build the app"); p.safety_check()
+        p.submit("play music", steps=["send the email"]); p.safety_check()
+        clock[0] += 31; p.tick()
+        with self.assertRaises(ValueError):
+            p.start_step(0)
