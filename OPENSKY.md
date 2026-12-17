@@ -124,3 +124,23 @@ per-provider table UI; environment-key stripping for child apps
 the agent launches; first-run no-account test of the local route.
 Each needs its Prompt Pyramid gate and device proof before Done.
 Registry 128 -> 130.
+
+## Remainder built (Dec 16-17, 2026)
+
+`kevoroom/desk.py` (original code) + core/server dispatch + Desk UI
+section: workflow replay with act/wait/expect steps and
+`{{variables}}` (unknown or secret-like variables refused before any
+step), dry-run default that plans and never sleeps or acts, live
+acting only with an injected executor and an owner-signed (HMAC)
+workflow, approval-class steps park for explicit owner approval,
+pointer-drift check refuses a moved centre, unchanged-screen dedup
+by fingerprint with window/stale/force reasons, what-leaves table
+per provider (local/A/B tiers, live-stream warning) in the UI,
+environment key stripping for child apps (names only ever
+returned), first-run no-account Hello label test, exact local
+commands with zero model calls, Esc stop then Esc-again hide, and
+an update gate that asks before download, verifies the checksum,
+and asks again before restart. Numbered-control actions are now
+wired through core/server dispatch too. KevoRoom plans and checks;
+live acting, accessibility lookup, and badge overlay stay on the
+device side (AnF) and remain UNVERIFIED on a real device.

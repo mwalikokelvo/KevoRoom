@@ -1607,6 +1607,62 @@ class Room:
     def pill_kill(self, actor):
         from .pill import kill
         with self.lock: return kill(self, actor)
+    def pill_register_numbered(self, actor, window_id, controls):
+        from .pill import register_numbered
+        with self.lock: return register_numbered(self, actor, window_id, controls)
+    def pill_select_numbered(self, actor, number):
+        from .pill import select_numbered
+        with self.lock: return select_numbered(self, actor, number)
+    def pill_hide_numbered(self, actor):
+        from .pill import hide_numbered
+        with self.lock: return hide_numbered(self, actor)
+    def pill_set_approval_mode(self, actor, mode):
+        from .pill import set_approval_mode
+        with self.lock: return set_approval_mode(self, actor, mode)
+    def pill_set_share_names(self, actor, share):
+        from .pill import set_share_names
+        with self.lock: return set_share_names(self, actor, share)
+    def pill_provider_changed(self, actor, provider):
+        from .pill import provider_changed
+        with self.lock: return provider_changed(self, actor, provider)
+
+    # -- desk remainder: workflow replay + honesty surfaces (desk.py) -----
+    def desk_snapshot(self, actor):
+        from .desk import snapshot
+        with self.lock: return snapshot(self, actor)
+    def desk_what_leaves(self, actor, provider=None):
+        from .desk import what_leaves_api
+        with self.lock: return what_leaves_api(self, actor, provider)
+    def desk_local_command(self, actor, text):
+        from .desk import local_command_api
+        with self.lock: return local_command_api(self, actor, text)
+    def desk_esc(self, actor):
+        from .desk import esc_api
+        with self.lock: return esc_api(self, actor)
+    def desk_summon(self, actor):
+        from .desk import summon_api
+        with self.lock: return summon_api(self, actor)
+    def desk_first_run(self, actor, controls=None):
+        from .desk import first_run_api
+        with self.lock: return first_run_api(self, actor, controls)
+    def desk_dedup(self, actor, frame, window_id=None, force=False):
+        from .desk import dedup_api
+        with self.lock: return dedup_api(self, actor, frame, window_id, force)
+    def desk_strip_env_preview(self, actor, names):
+        from .desk import strip_env_api
+        with self.lock: return strip_env_api(self, actor, names)
+    def desk_workflow_dry_run(self, actor, workflow, variables=None):
+        from .desk import workflow_dry_run
+        with self.lock: return workflow_dry_run(self, actor, workflow, variables)
+    def desk_update_offer(self, actor, version, sha256):
+        from .desk import update_offer
+        with self.lock: return update_offer(self, actor, version, sha256)
+    def desk_update_approve_download(self, actor, approve=None):
+        from .desk import update_approve_download
+        with self.lock: return update_approve_download(self, actor, approve)
+    def desk_update_approve_restart(self, actor, approve=None):
+        from .desk import update_approve_restart
+        with self.lock: return update_approve_restart(self, actor, approve)
 
     # -- extension-point validators (interfaces only, no bloat) ----------------
     @staticmethod
