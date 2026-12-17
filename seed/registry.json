@@ -3412,6 +3412,72 @@
    ],
    "source": "Capability-max audit Dec 15 2026: underused Kevo capabilities applied to apps/queue (CAPABILITY_MAX.md)",
    "status": "queued"
+  },
+  {
+   "capability": "Pill action modes dry-run/guide/background/drive + step timings + confirm countdown expiry-stops",
+   "allocation": [
+    "KevoRoom",
+    "AnF",
+    "shared"
+   ],
+   "status": "built",
+   "date": "2026-12-16",
+   "owner": "kevo",
+   "source": "Freefall harvest Dec 16 2026 (mechanisms only, original code)",
+   "evidence": "kevoroom/pill.py ActionModes tests; dry-run default, guide never acts, drive explicit+takeover, 30s countdown expiry never approves; FREEFALL.md",
+   "next_action": "Mode switch UI + AnF wiring screenshot proof, real-device UNVERIFIED",
+   "reuse_candidates": [
+    "AnF pill",
+    "hands-free driving mode"
+   ],
+   "gate": {
+    "outcome": "Owner picks how much the agent may act: plan-only, guide-only, background pointer-stays, or drive with takeover; steps timed; confirm countdown visible",
+    "check": "Tests: dry/guide act on nothing, drive needs explicit enable, takeover stops foreground only, countdown expiry stops never approves, step durations recorded",
+    "research": [
+     "Freefall primary repo/README verified live Dec 16 2026, FREEFALL.md"
+    ],
+    "interview": {
+     "status": "clear",
+     "note": "Standing direction: mine littlest lessons, implement safe thin slice, queue rest gated"
+    },
+    "examples": [
+     "Dry-run onboarding plans on real screen, clicks nothing",
+     "Background acts, pointer stays put; Drive takeover on touch"
+    ]
+   }
+  },
+  {
+   "capability": "Six-clock action timing log + replay, per-app notes scoping, private/exclude-app capture, MCP through safety gate",
+   "allocation": [
+    "AnF",
+    "KevoRoom",
+    "shared"
+   ],
+   "status": "queued",
+   "date": "2026-12-16",
+   "owner": "kevo",
+   "source": "Freefall harvest Dec 16 2026",
+   "evidence": "FREEFALL.md queued remainder; no code copied, no install",
+   "next_action": "Gated slices in order: timing log, per-app notes, capture privacy, MCP gate; device proof each",
+   "reuse_candidates": [
+    "optimizer audit",
+    "guardrails scanner"
+   ],
+   "gate": {
+    "outcome": "Every action timed end to end locally; notes/capture scoped per app; partner agents act only through safety gate",
+    "check": "Fixture tests + screenshot/device proof per slice; private capture never falls back to whole display",
+    "research": [
+     "Freefall primary repo/README verified live Dec 16 2026, FREEFALL.md"
+    ],
+    "interview": {
+     "status": "clear",
+     "note": "Standing direction: mine littlest lessons, implement safe thin slice, queue rest gated"
+    },
+    "examples": [
+     "Dry-run onboarding plans on real screen, clicks nothing",
+     "Background acts, pointer stays put; Drive takeover on touch"
+    ]
+   }
   }
  ],
  "note": "Seeded from real studies/reports/queues in ~/workspace. Evidence cites PRs/reports; anything not device-proven is marked UNVERIFIED. Statuses: learned/queued/built/proven/failed/rejected.",
@@ -3476,6 +3542,6 @@
    "source": "User Dec 13 2026"
   }
  ],
- "updated": "2026-12-15",
+ "updated": "2026-12-16",
  "version": 1
 }

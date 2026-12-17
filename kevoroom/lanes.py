@@ -23,7 +23,7 @@ callers enforce real execution. Rules encoded here:
 from __future__ import annotations
 
 STATUSES = ("queued", "checking_safety", "running", "waiting_approval",
-            "done", "failed", "stopped")
+            "planned", "done", "failed", "stopped")
 APPROVAL_CLASS = frozenset({"send", "pay", "delete", "release", "spend"})
 
 
@@ -81,6 +81,14 @@ class LaneBoard:
             lane.status, lane.detail = "waiting_approval", reason
         return lane.to_dict()
 
+    def plan(self, lane_id, detail=""):
+        """Dry-run/guide: checked and planned, explicitly not running."""
+        lane = self._get(lane_id)
+        if lane.status != "checking_safety":
+            raise ValueError(f"lane {lane_id} is not checking safety")
+        lane.status, lane.detail = "planned", detail
+        return lane.to_dict()
+
     def grant_approve_for_me(self, lane_id, granted=True):
         lane = self._get(lane_id)
         lane.approve_for_me = bool(granted)
@@ -96,7 +104,7 @@ class LaneBoard:
 
     def finish(self, lane_id, ok=True, detail=""):
         lane = self._get(lane_id)
-        if lane.status not in ("running", "checking_safety"):
+        if lane.status not in ("running", "checking_safety", "planned"):
             raise ValueError(f"lane {lane_id} cannot finish from {lane.status}")
         lane.status = "done" if ok else "failed"
         lane.detail = detail

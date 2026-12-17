@@ -342,6 +342,7 @@ body.contrast .graph-edge{stroke:#ffff00}
 #pill[data-state="listening"] #pill-dot{background:#fb7185;box-shadow:0 0 0 .45rem rgba(251,113,133,.35)}
 #pill[data-state="safety-check"] #pill-dot{background:#f2b705;box-shadow:0 0 0 .45rem rgba(242,183,5,.3)}
 #pill[data-state="acting"] #pill-dot{background:#5eead4;box-shadow:0 0 0 .45rem rgba(94,234,212,.3)}
+#pill[data-state="planned"] #pill-dot{background:#a78bfa}
 #pill[data-state="confirm"]{border-color:#fb7185}
 #pill[data-state="confirm"] #pill-dot{background:#fb7185}
 .pill-main{flex:1;min-width:0}

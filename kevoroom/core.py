@@ -1574,9 +1574,24 @@ class Room:
     def pill_stop_listening(self, actor):
         from .pill import stop_listening
         with self.lock: return stop_listening(self, actor)
-    def pill_submit(self, actor, title, kind=None, action=None):
+    def pill_submit(self, actor, title, kind=None, action=None, steps=None):
         from .pill import submit
-        with self.lock: return submit(self, actor, title, kind, action)
+        with self.lock: return submit(self, actor, title, kind, action, steps)
+    def pill_set_action_mode(self, actor, mode, allow_drive=False):
+        from .pill import set_action_mode
+        with self.lock: return set_action_mode(self, actor, mode, allow_drive)
+    def pill_tick(self, actor):
+        from .pill import tick
+        with self.lock: return tick(self, actor)
+    def pill_user_takeover(self, actor):
+        from .pill import user_takeover
+        with self.lock: return user_takeover(self, actor)
+    def pill_start_step(self, actor, index):
+        from .pill import start_step
+        with self.lock: return start_step(self, actor, index)
+    def pill_finish_step(self, actor, index, ok=None):
+        from .pill import finish_step
+        with self.lock: return finish_step(self, actor, index, ok)
     def pill_safety_check(self, actor):
         from .pill import safety_check
         with self.lock: return safety_check(self, actor)
