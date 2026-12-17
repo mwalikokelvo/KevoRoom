@@ -3479,6 +3479,75 @@
     ]
    }
   }
+,
+  {
+   "allocation": [
+    "KevoRoom",
+    "AnF",
+    "shared"
+   ],
+   "capability": "Numbered control selection (48 badges, 20s expiry, ambiguity skipped) + provider-change approval/name-sharing reset",
+   "date": "2026-12-16",
+   "evidence": "kevoroom/numbered.py + pill wiring, tests/test_numbered.py 15 tests; OPENSKY.md; real accessibility wiring UNVERIFIED",
+   "gate": {
+    "check": "Tests: 48 cap, duplicate/overlap/editable/password skipped, 20s expiry, consume on select, hide/stop/window-change clears, names hidden from model by default, provider reset, model cannot change settings",
+    "examples": [
+     "Say the badge number for Send instead of guessing its coordinates",
+     "Switch provider and reduced approval + name sharing reset to safe defaults"
+    ],
+    "interview": {
+     "note": "Standing direction: mine littlest lessons, implement safe thin slice, queue rest gated",
+     "status": "clear"
+    },
+    "outcome": "User picks an on-screen control by badge number; selection preview always needs explicit approval; consent resets when provider changes",
+    "research": [
+     "OpenSky primary repo verified Dec 16-17 2026, OPENSKY.md",
+     "kevoroom/pill.py action modes + confirm flow"
+    ]
+   },
+   "next_action": "AnF accessibility lookup + badge overlay with screenshot/device proof",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "AnF hands-free list picking",
+    "approval-mode state"
+   ],
+   "source": "OpenSky harvest Dec 16-17 2026 (mechanisms only, original code, no install)",
+   "status": "built"
+  },
+  {
+   "allocation": [
+    "AnF",
+    "KevoRoom",
+    "shared"
+   ],
+   "capability": "Local workflow replay wait/expect, pointer-drift tolerance, unchanged-screen dedup, what-leaves table, env-key stripping, first-run no-account test",
+   "date": "2026-12-16",
+   "evidence": "OPENSKY.md queued gated remainder; no code copied, no install",
+   "gate": {
+    "check": "Fixture tests + screenshot/device proof per slice; workflow store owner-only and integrity-checked; replay never bypasses approval class",
+    "examples": [
+     "Replay a saved workflow with wait/expect steps, confirm before send",
+     "First run with no account proves the local route offline"
+    ],
+    "interview": {
+     "note": "Standing direction: mine littlest lessons, implement safe thin slice, queue rest gated",
+     "status": "clear"
+    },
+    "outcome": "Repeated tasks replay locally through the safety gate; user sees what leaves per provider; child apps inherit no keys; local route proven before any account",
+    "research": [
+     "OpenSky primary repo verified Dec 16-17 2026, OPENSKY.md"
+    ]
+   },
+   "next_action": "Gated slices in order: workflow replay through safety gate, drift/dedup, what-leaves UI, env stripping, no-account test; device proof each",
+   "owner": "kevo",
+   "reuse_candidates": [
+    "optimizer audit",
+    "guardrails scanner",
+    "tier router"
+   ],
+   "source": "OpenSky harvest Dec 16-17 2026",
+   "status": "queued"
+  }
  ],
  "note": "Seeded from real studies/reports/queues in ~/workspace. Evidence cites PRs/reports; anything not device-proven is marked UNVERIFIED. Statuses: learned/queued/built/proven/failed/rejected.",
  "rules": [
