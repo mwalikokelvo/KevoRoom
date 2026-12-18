@@ -311,6 +311,20 @@ def factory_submit(room, actor, task_id, head_sha, checks,
     head_sha = str(head_sha or "").strip().lower()
     if not _SHA.match(head_sha):
         raise ValueError("head_sha must be a commit SHA (7-64 hex)")
+    from .council import opinions, sha_alias
+    alias = sha_alias(head_sha, [job["head_sha"]]
+                      + [v["head_sha"]
+                         for v in _verdicts(room, task_id)]
+                      + [r["head_sha"]
+                         for r in opinions(room, task_id)])
+    if alias:
+        # Records key on the exact string: an abbreviation of a
+        # prior head would shed its dissent and verdicts and read
+        # as a fix. Identical resubmits with its record intact.
+        raise ValueError(f"head_sha {head_sha} only abbreviates or "
+                         f"extends the recorded {alias}; a new round "
+                         f"is a new commit, or the exact same head "
+                         f"with its dissent still standing")
     if not isinstance(checks, dict) \
             or set(checks) != {"command", "result", "guard"}:
         raise ValueError("checks must be exactly {command, result, "

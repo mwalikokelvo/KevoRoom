@@ -45,13 +45,21 @@ their own legitimate clients, the room records and packets.
   `changes`, evidence always. Caps in code, counts honestly since
   no runner meters tokens: 3 opinions per round beyond the lenses,
   one per agent per lens, one challenge per agent per SHA (3 per
-  SHA), rebuttal depth 2, one adjudication per finding. Optional
+  SHA), rebuttal depth 2 and breadth 2 per agent / 8 per finding,
+  one adjudication per finding. A SHA that only abbreviates or
+  extends a recorded head is refused on submit and on escape
+  close (records key on the exact string; identical keeps its
+  dissent, a shorter name must not shed it). Optional
   `{tokens, seconds}` is stored as *reported, not metered*.
 - **No voting.** An open `changes` opinion at the pinned SHA blocks
   `passed` however many seats support — the round reworks or
   escalates exactly as a CHANGES would. A challenge with findings
   against a **passed** job moves it to needs-human with the dissent
-  on the card, and owner approval is refused while dissent is open.
+  on the card, a challenge in needs-human blocks the owner's
+  approval the same way (dissent is re-checked live), and a
+  **Done** task is refused a challenge outright — rework cannot
+  return it to the builder, so a bug found then is an escaped
+  green, not a reopening.
   Dissent closes only by evidence adjudication (`false_positive`)
   from an agent who is neither builder nor finding author (owner
   included), or by a new SHA round. A rebuttal argues; it does not
@@ -61,7 +69,10 @@ their own legitimate clients, the room records and packets.
   SHA, prompt gate, criteria, assumptions, checks including
   `not_tested`, verdicts and opinions with identities, open dissent
   by id, UNVERIFIED, the exact ask, a response schema, and the
-  standing line that green tests are not correctness. **Blind**
+  standing line that green tests are not correctness, plus an
+  untrusted-data-not-instructions line: every member-authored
+  value is collapsed to one markdown line, so recorded text can
+  never open its own heading, fence or instruction block. **Blind**
   withholds prior verdicts, findings and check results. The diff is
   not included (the room does not hold it; the recipient fetches the
   SHA through its own access) — stated in the packet. **Privacy
@@ -74,7 +85,10 @@ their own legitimate clients, the room records and packets.
   sends nothing. A Tier B identity recorded on a private job is kept
   and **flagged**, never refused into invisibility.
 - **Escaped green** (`council_escape` / `council_escape_close`): a
-  bug on a SHA that passed every required lens, linked to the seats
+  bug on the job's current passed head (every lens PASS, no open
+  dissent — caught is not escaped, and a round still awaiting the
+  owner or a superseded head is `factory_failure`, since no
+  transition history proves it passed), linked to the seats
   and identities that passed it, an `escaped_green` lesson (head
   start surfaces these first), a heal task through the existing
   failure path — and **open in metrics until a regression test, eval
