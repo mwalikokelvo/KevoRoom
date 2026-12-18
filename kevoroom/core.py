@@ -1889,11 +1889,13 @@ class Room:
 
     # -- factory review rounds (factory.py) --------------------------------
     def factory_start(self, actor, task_id, surfaces, assumptions=None,
-                      acceptance_criteria=None, risk="normal"):
+                      acceptance_criteria=None, risk="normal",
+                      harness=None):
         from .factory import factory_start
         with self.lock:
             return factory_start(self, actor, task_id, surfaces,
-                                 assumptions, acceptance_criteria, risk)
+                                 assumptions, acceptance_criteria, risk,
+                                 harness)
     def factory_submit(self, actor, task_id, head_sha, checks):
         from .factory import factory_submit
         with self.lock:
@@ -1922,6 +1924,22 @@ class Room:
     def factory_export(self, actor, task_id):
         from .factory import factory_export
         with self.lock: return factory_export(self, actor, task_id)
+    def factory_failure(self, actor, task_id, what_failed, evidence):
+        from .factory_brain import factory_failure
+        with self.lock: return factory_failure(
+            self, actor, task_id, what_failed, evidence)
+    def factory_ci_record(self, actor, task_id, head_sha, result,
+                          minutes):
+        from .factory_brain import factory_ci_record
+        with self.lock: return factory_ci_record(
+            self, actor, task_id, head_sha, result, minutes)
+    def factory_lesson_promote(self, actor, lesson_text):
+        from .factory_brain import factory_lesson_promote
+        with self.lock: return factory_lesson_promote(
+            self, actor, lesson_text)
+    def factory_metrics(self, actor):
+        from .factory_brain import factory_metrics
+        with self.lock: return factory_metrics(self, actor)
 
     # -- incoming request queue (requests.py) --------------------------------
     def request_record(self, actor, source, external_id, original, **kw):
