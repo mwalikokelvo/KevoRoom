@@ -574,11 +574,34 @@ _ASKS = {
 }
 
 
-def _one_line(text):
-    """Member-authored text as one line of markdown: newlines (and
-    all whitespace runs) collapse, so recorded text can never open
-    its own heading, fence or instruction block in the packet."""
+_MD_INLINE = re.compile(r"([\\`#*_\[\]<>!|~$])")
+
+
+def _collapse(text):
     return " ".join(str(text).split())
+
+
+def _one_line(text):
+    """Member-authored text as inert markdown, on one line.
+
+    Collapsing whitespace alone was not enough: a criterion is
+    rendered at the start of a list item, where CommonMark reads
+    a fresh block, so "# ...", "```", "> ...", "<script>" or a
+    remote "![x](url)" would open real structure inside the
+    packet. Inline metacharacters (backslash first, so a
+    pre-escaped "\\#" stays literal) are backslash-escaped
+    everywhere -- emphasis, code, links, images, HTML,
+    autolink angles, tables, math; a remaining punctuation
+    first character is escaped too (bullet, thematic break,
+    setext, definition), and an ordered-list marker loses its
+    delimiter. The structured packet keeps the raw text; only
+    this rendering is escaped. A code span needs none of this:
+    the checks command is collapsed with its backticks swapped
+    out, so it stays copy-paste exact."""
+    line = _MD_INLINE.sub(r"\\\1", _collapse(text))
+    if line and line[0] in "\"%&'()+,-./:;=?@^{}":
+        line = "\\" + line
+    return re.sub(r"^(\d+)([.)])(?=\s|$)", r"\1\\\2", line)
 
 
 def _privacy_gate(job, recipient):
@@ -709,7 +732,7 @@ def council_packet(room, actor, task_id, mode="second_opinion",
     else:
         if s["checks"]:
             lines += ["", "## Checks", "",
-                      f"- `{one(s['checks']['command']).replace('`', chr(39))}`"
+                      f"- `{_collapse(s['checks']['command']).replace('`', chr(39))}`"
                       f" -> {s['checks']['result']}, guard "
                       f"{s['checks']['guard']}"]
         lines += ["", f"Diversity: {s['diversity']['label']} "
