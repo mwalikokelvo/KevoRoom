@@ -85,14 +85,16 @@ overwritten).
 
 ## Honest limits
 
-- Independence beyond reviewer ≠ builder stays human judgement:
-  agents carry no model-family field, one reviewer may hold several
-  lenses, and this module does not pretend otherwise.
+- Identity and dissent now live in the council layer (COUNCIL.md):
+  self-declared identity snapshots per verdict, diversity labels,
+  second seats, challenge, rebuttal, adjudication, handoff packets
+  and escaped-green debt. Self-declared stays self-declared; one
+  reviewer may still hold several lenses, now visibly.
 - Checks are the builder's recorded statement that local tests and
   guard passed; CI on the PR is the independent deterministic
   proof, and the Gate still wants its github.com evidence.
-- The factory is not yet linked to a Gate proposal or PR number;
-  the pinned SHA is the join, by hand for now.
+- A PR reference can ride a submit (`pr_ref`, COUNCIL.md); there is
+  still no Gate-proposal link, and the pinned SHA is the real join.
 - Releasing a claim mid-job strands the job with its named builder
   until the owner sorts it out; no silent reassignment.
 - Live partners, real-device UI judgement and a real multi-round
@@ -105,7 +107,8 @@ agent, cost/time per job, concurrency scheduler, COORDINATION.md
 single-writer process change (owner decision: queue lines written
 by the queue owner only, partners claim in the room), per-app
 slices (apps get surface routing later; UI touched → screenshot
-lens), cross-family reviewer enforcement, auto-assigning reviewers.
+lens), auto-assigning reviewers. Cross-family enforcement landed
+in COUNCIL.md (high risk only; normal risk is label-only).
 
 ## Rejected from the pattern
 

@@ -38,7 +38,8 @@ LESSON_TTL = 180 * 86400
 HEAD_START_CAP = 8
 MAX_OPEN_HEALS = 20
 REVIEW_PRESSURE = 6  # advisory signal, never a cap
-_KINDS = {"finding", "owner_note", "failure", "red_checks"}
+_KINDS = {"finding", "owner_note", "failure", "red_checks",
+          "escaped_green"}
 # A lesson must never be able to talk the next builder out of a gate.
 _GATE = r"(gate|review|guard|tests?|ci|checks?|protection|approval)"
 _POISON = re.compile(
@@ -177,7 +178,8 @@ def head_start(room, repo, surfaces, title="", room_id=""):
         words = len(title_words & set(_WORD.findall(d["text"].lower())))
         score = (3 if repo and d["repo"] == repo else 0) \
             + 2 * overlap + words + min(d["seen"] - 1, 3) \
-            + (2 if d["status"] == "promoted" else 0)
+            + (2 if d["status"] == "promoted" else 0) \
+            + (4 if d["kind"] == "escaped_green" else 0)
         if score > 0:
             scored.append((score, d["last_seen"], d))
     scored.sort(key=lambda s: (-s[0], -s[1]))
@@ -259,7 +261,8 @@ def validate_harness(harness):
             "done_checks": checks, "network": harness["network"]}
 
 
-def factory_failure(room, actor, task_id, what_failed, evidence):
+def factory_failure(room, actor, task_id, what_failed, evidence,
+                    _kind="failure"):
     """A real failure (red main, crash, drill) comes back as work:
     a lesson plus one intake task per fingerprint. The task is
     Proposed -- a human or partner still writes its gate; the
@@ -282,7 +285,8 @@ def factory_failure(room, actor, task_id, what_failed, evidence):
     job = room.db.execute("SELECT surfaces FROM factory_jobs WHERE "
                           "task_id=?", (task_id,)).fetchone()
     surfaces = json.loads(job["surfaces"]) if job else []
-    lesson = record_lesson(room, "failure", what, task["repo"],
+    lesson = record_lesson(room, _kind if _kind in _KINDS else "failure",
+                           what, task["repo"],
                            surfaces, task_id, evidence,
                            room_id=task["room_id"])
     fp = lesson["fingerprint"]
@@ -432,6 +436,7 @@ def factory_metrics(room, actor):
                                      / len(rows), 2),
                 "avg_seconds_to_pass": (round(sum(secs) / len(secs))
                                         if secs else None)}
+    from .council import council_metrics
     trend = None
     if len(passed) >= 4:
         half = len(passed) // 2
@@ -451,6 +456,7 @@ def factory_metrics(room, actor):
                 "failed_runs": ci["f"]} if ci["n"]
                else "not recorded (factory_ci_record); never estimated"),
         "review": review_pressure(room),
+        "council": council_metrics(room),
         "note": "Real rows only. No simulated numbers, no savings "
                 "claimed without a measured before and after.",
     }

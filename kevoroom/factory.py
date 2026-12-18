@@ -25,9 +25,10 @@ Rules enforced in code, not claimed in prose:
   does not skip the missing lenses.
 
 Original code. The pattern was studied as ideas (FACTORY.md);
-nothing copied. Independence beyond reviewer != builder stays
-human judgement: agents carry no model-family field, and this
-module does not pretend otherwise. Live partners UNVERIFIED.
+nothing copied. Council seats, identity snapshots and dissent
+live in council.py (COUNCIL.md): identity is self-declared, open
+dissent blocks passed, and high risk needs a cross-family or
+human seat or the owner. Live partners UNVERIFIED.
 """
 import json, re
 
@@ -39,7 +40,8 @@ SECURITY_SURFACES = {"auth", "data", "network", "secrets", "release",
 ESCALATION_SURFACES = {"signing", "release", "spending", "public",
                        "access"}
 SURFACES = SECURITY_SURFACES | {"ui", "docs", "parser", "core",
-                                "storage", "automation", "other"}
+                                "storage", "automation", "audio",
+                                "device", "other"}
 MAX_REWORKS = 2
 _SHA = re.compile(r"^[0-9a-f]{7,64}$")
 
@@ -59,9 +61,22 @@ CREATE TABLE IF NOT EXISTS factory_verdicts(task_id TEXT,
 
 def _ensure(room):
     room.db.executescript(SCHEMA)
+    # Additive council migrations (COUNCIL.md); old rows keep every
+    # value and read unknown identity / private.
+    for table, cols in (("factory_jobs", ("builder_identity",
+                                          "sensitivity", "pr_ref")),
+                        ("factory_verdicts", ("reviewer_identity",))):
+        have = {r[1] for r in room.db.execute(
+            f"PRAGMA table_info({table})")}
+        for col in cols:
+            if have and col not in have:
+                room.db.execute(f"ALTER TABLE {table} ADD COLUMN "
+                                f"{col} TEXT")
     room.db.commit()
     from .factory_brain import _ensure as _brain
     _brain(room)
+    from .council import _ensure_tables
+    _ensure_tables(room)
 
 
 def route_lenses(surfaces, risk="normal"):
@@ -112,6 +127,9 @@ def _verdicts(room, task_id, round_no=None):
         d = dict(r)
         d["findings"] = json.loads(d["findings"])
         d["criteria"] = json.loads(d["criteria"])
+        from .council import parse_identity
+        d["identity"] = parse_identity(d.pop("reviewer_identity",
+                                             None))
         out.append(d)
     return out
 
@@ -135,6 +153,30 @@ def _summary(room, job):
         if job["round"] else []
     by_lens = {v["lens"]: v["verdict"] for v in current}
     met, unmet = _criteria_state(job, current)
+    from . import council
+    builder_identity = council.parse_identity(
+        job.get("builder_identity"))
+    seats = [{"agent_id": v["reviewer_id"], "identity": v["identity"],
+              "lens": v["lens"]} for v in current]
+    council_rows = council.opinions(room, job["task_id"],
+                                    job["head_sha"]) \
+        if job["head_sha"] else []
+    seats += [{"agent_id": r["author_id"], "identity": r["identity"],
+               "lens": r["lens"]} for r in council_rows
+              if r["kind"] in ("opinion", "challenge")]
+    dissent = council.open_dissent(room, job["task_id"],
+                                   job["head_sha"])
+    sensitivity = job.get("sensitivity") or "private"
+    flags = []
+    if sensitivity == "private":
+        # Kept and flagged, never refused: refusing the record
+        # would hide the incident. The packet gate is prevention.
+        for who, ident in [("builder", builder_identity)] + [
+                (x["agent_id"], x["identity"]) for x in seats]:
+            if ident["tier"] == "B":
+                flags.append(f"Tier B (public-only) identity "
+                             f"recorded on a private job: {who} "
+                             f"{ident['provider']}/{ident['model']}")
     return {
         "task_id": job["task_id"], "state": job["state"],
         "builder_id": job["builder_id"],
@@ -153,6 +195,12 @@ def _summary(room, job):
         "criteria_met": met, "criteria_unmet": unmet,
         "findings": [{"lens": v["lens"], "finding": f}
                      for v in current for f in v["findings"]],
+        "builder_identity": builder_identity,
+        "sensitivity": sensitivity, "pr_ref": job.get("pr_ref"),
+        "diversity": council.diversity(builder_identity, seats),
+        "open_dissent": dissent,
+        "council_opinions": council_rows,
+        "privacy_flags": flags,
         "card": json.loads(job["card"]) if job["card"] else None,
         "decision_id": job["decision_id"],
         "ui_note": ("A ui PASS means structure and screenshot proof "
@@ -185,7 +233,8 @@ def _context(room, actor, task_id, write=True):
 
 def factory_start(room, actor, task_id, surfaces, assumptions=None,
                   acceptance_criteria=None, risk="normal",
-                  harness=None):
+                  harness=None, identity=None,
+                  sensitivity="private"):
     """Attach the round machine to a gated, claimed task.
 
     Assumptions and criteria are factory-only on purpose: the
@@ -211,6 +260,10 @@ def factory_start(room, actor, task_id, surfaces, assumptions=None,
                          f"known: {sorted(SURFACES)}")
     if risk not in ("normal", "high"):
         raise ValueError("risk is normal or high")
+    if sensitivity not in ("private", "public"):
+        raise ValueError("sensitivity is private or public")
+    from .council import identity_for
+    builder_identity = identity_for(room, actor, identity)
     assumptions = _strings(assumptions, "assumptions", 0, 12)
     criteria = _strings(acceptance_criteria, "acceptance_criteria",
                         1, 12)
@@ -228,12 +281,14 @@ def factory_start(room, actor, task_id, surfaces, assumptions=None,
         "INSERT INTO factory_jobs(task_id,builder_id,surfaces,risk,"
         "required_lenses,assumptions,criteria,round,reworks,state,"
         "head_sha,checks,card,decision_id,created,updated,"
-        "head_start,harness) "
-        "VALUES(?,?,?,?,?,?,?,0,0,'building',NULL,NULL,NULL,NULL,?,?,?,?)",
+        "head_start,harness,builder_identity,sensitivity,pr_ref) "
+        "VALUES(?,?,?,?,?,?,?,0,0,'building',NULL,NULL,NULL,NULL,"
+        "?,?,?,?,?,?,NULL)",
         (task_id, actor["id"], json.dumps(surfaces), risk,
          json.dumps(lenses), json.dumps(assumptions),
          json.dumps(criteria), _now(), _now(), json.dumps(packet),
-         json.dumps(harness) if harness else None))
+         json.dumps(harness) if harness else None,
+         json.dumps(builder_identity), sensitivity))
     room.db.commit()
     room._audit(actor["id"], "factory_start",
                 f"{task['title']}:{','.join(lenses)}")
@@ -242,7 +297,8 @@ def factory_start(room, actor, task_id, surfaces, assumptions=None,
     return out
 
 
-def factory_submit(room, actor, task_id, head_sha, checks):
+def factory_submit(room, actor, task_id, head_sha, checks,
+                   pr_ref=None, not_tested=None):
     """Builder hands a round to review. Deterministic checks are
     recorded and must state pass: red is refused outright, no
     reviewers on red. The head SHA is pinned for the round."""
@@ -279,6 +335,13 @@ def factory_submit(room, actor, task_id, head_sha, checks):
             raise ValueError("checks.command must run every one of the "
                              f"harness done checks {declared}; the "
                              "walls declared at start decide done")
+    not_tested = _strings(not_tested, "not_tested", 0, 12,
+                          limit=500)
+    if pr_ref is not None:
+        pr_ref = str(pr_ref).strip()
+        if not pr_ref or len(pr_ref) > 200:
+            raise ValueError("pr_ref: PR number or URL, max 200")
+        _scan(pr_ref)
     round_no = job["round"] + 1
     # Reuse the existing completion transition (claim owner, runner
     # repo allowlist, conditional UPDATE) -- one writer for the
@@ -288,13 +351,15 @@ def factory_submit(room, actor, task_id, head_sha, checks):
         f"pass, guard pass: {command}"), _factory=True)
     cur = room.db.execute(
         "UPDATE factory_jobs SET round=?,state='in_review',"
-        "head_sha=?,checks=?,card=NULL,decision_id=NULL,updated=? "
+        "head_sha=?,checks=?,card=NULL,decision_id=NULL,"
+        "pr_ref=COALESCE(?,pr_ref),updated=? "
         "WHERE task_id=? AND state IN ('building','rework') "
         "AND round=?",
         (round_no, head_sha, json.dumps(
             {"command": command, "result": "pass", "guard": "pass",
-             "round": round_no, "head_sha": head_sha}),
-         _now(), task_id, job["round"]))
+             "round": round_no, "head_sha": head_sha,
+             "not_tested": not_tested}),
+         pr_ref, _now(), task_id, job["round"]))
     room.db.commit()
     if cur.rowcount != 1:
         raise ValueError("factory state changed; round not opened")
@@ -317,6 +382,12 @@ def _needs_human(room, actor, job, task, why, round_complete,
     questions += [f"This job touches {s}; that surface is yours "
                   f"even when every lens passes. Approve, or send "
                   f"it back?" for s in escalation]
+    from .council import open_dissent
+    dissent = open_dissent(room, job["task_id"], job["head_sha"])
+    questions += [f"Open dissent [{d['id']}] ({d['lens']}): "
+                  f"{'; '.join(d['findings'])} -- adjudicate it on "
+                  f"evidence, or send the job back? Approval is "
+                  f"refused while it is open." for d in dissent]
     questions += list(extra_questions)
     if not questions:
         questions = ["Approve this job, or send it back with a note?"]
@@ -334,7 +405,7 @@ def _needs_human(room, actor, job, task, why, round_complete,
         "rounds": [{"round": v["round"], "lens": v["lens"],
                     "verdict": v["verdict"], "head_sha": v["head_sha"]}
                    for v in _verdicts(room, job["task_id"])],
-        "escalation_surfaces": escalation,
+        "escalation_surfaces": escalation, "dissent": dissent,
         "questions": questions,
         "recommendation": (
             "Send it back with a note unless the unmet criteria are "
@@ -389,7 +460,8 @@ def _back_to_builder(room, job, task, reworks):
 
 def factory_verdict(room, actor, task_id, lens, verdict, head_sha,
                     findings=None, criteria_met=None,
-                    criteria_unmet=None, evidence=""):
+                    criteria_unmet=None, evidence="",
+                    identity=None):
     """One lens, one verdict, pinned to the round's SHA. The round
     closes only when every required lens is in (wait-all)."""
     job = _job_row(room, task_id)
@@ -427,6 +499,8 @@ def factory_verdict(room, actor, task_id, lens, verdict, head_sha,
         raise ValueError("evidence required (what you ran or read; "
                          "the ui lens names its screenshot proof)")
     _scan(evidence)
+    from .council import identity_for
+    reviewer_identity = identity_for(room, actor, identity)
     if room.db.execute(
             "SELECT 1 FROM factory_verdicts WHERE task_id=? AND "
             "round=? AND lens=?",
@@ -448,11 +522,13 @@ def factory_verdict(room, actor, task_id, lens, verdict, head_sha,
                 "criteria_met, or return CHANGES with findings "
                 "(the round stays in review)")
     room.db.execute(
-        "INSERT INTO factory_verdicts VALUES(?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO factory_verdicts(task_id,round,lens,"
+        "reviewer_id,verdict,findings,criteria,evidence,head_sha,"
+        "created,reviewer_identity) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
         (task_id, job["round"], lens, actor["id"], verdict,
          json.dumps(findings),
          json.dumps({"met": met, "unmet": unmet}), evidence,
-         job["head_sha"], _now()))
+         job["head_sha"], _now(), json.dumps(reviewer_identity)))
     room.db.commit()
     if verdict == "CHANGES":
         from .factory_brain import record_lesson
@@ -467,11 +543,29 @@ def factory_verdict(room, actor, task_id, lens, verdict, head_sha,
     current = _verdicts(room, task_id, job["round"])
     if len(current) < len(required):
         return _summary(room, _job_row(room, task_id))  # wait-all
-    if all(v["verdict"] == "PASS" for v in current):
+    from .council import open_dissent
+    dissent = open_dissent(room, task_id, job["head_sha"])
+    if all(v["verdict"] == "PASS" for v in current) and not dissent:
+        div = _summary(room, _job_row(room, task_id))["diversity"]
         if set(json.loads(job["surfaces"])) & ESCALATION_SURFACES:
             _needs_human(room, actor, job, task,
                          "escalation surface, all lenses passed",
                          round_complete=True)
+        elif job["risk"] == "high" and not (div["cross_family"]
+                                            or div["human_seat"]):
+            # Normal risk is label-only (most real lanes are
+            # same-family today; a hard block would stall them).
+            # High risk passes only cross-family, human, or here.
+            _needs_human(
+                room, actor, job, task,
+                f"high risk, review diversity is {div['label']}: "
+                f"no cross-family or human seat",
+                round_complete=True,
+                extra_questions=[
+                    "High risk with no cross-family or human seat "
+                    "(identities self-declared). Your approval is "
+                    "the human call, or send it back for a diverse "
+                    "seat?"])
         else:
             room.db.execute(
                 "UPDATE factory_jobs SET state='passed',updated=? "
@@ -483,7 +577,9 @@ def factory_verdict(room, actor, task_id, lens, verdict, head_sha,
     else:
         _needs_human(room, actor, job, task,
                      f"rework cap exhausted ({MAX_REWORKS} reworks, "
-                     f"still changes requested)", round_complete=True)
+                     f"still changes requested"
+                     + (", open dissent" if dissent else "") + ")",
+                     round_complete=True)
     return _summary(room, _job_row(room, task_id))
 
 
@@ -524,6 +620,15 @@ def factory_decide(room, actor, task_id, action, note=""):
                          "to change")
     _scan(note)
     card = json.loads(job["card"]) if job["card"] else {}
+    if action == "approve" and card.get("round_complete"):
+        from .council import open_dissent
+        dissent = open_dissent(room, task_id, job["head_sha"])
+        if dissent:
+            raise ValueError(
+                f"open dissent at the pinned head "
+                f"({', '.join(d['id'] for d in dissent)}) blocks "
+                f"passed, owner included: adjudicate it on "
+                f"evidence (council_adjudicate) or rework")
     # Immutable outcome first, through the existing decision path
     # (approver check included); the card keeps what was shown.
     room._decide(actor, job["decision_id"],
@@ -644,6 +749,26 @@ def factory_export(room, actor, task_id):
                   f"{l['evidence']})"
                   for l in s["head_start"]["lessons"]]
     lines += ["", f"Harness: {s.get('harness')}"]
+    lines += ["", f"Diversity: {s['diversity']['label']} "
+              f"(self-declared; builder "
+              f"{s['builder_identity']['family']}/"
+              f"{s['builder_identity']['tier']})"]
+    for flag in s["privacy_flags"]:
+        lines.append(f"Privacy flag: {flag}")
+    from .council import opinions as _opinions
+    for r in _opinions(room, task_id):
+        lines += ["", f"## Council {r['kind']} [{r['id']}]: "
+                  f"{r['stance']}", "",
+                  f"- {r['lens']} · {r['author_id']} · "
+                  f"{r['identity']['family']}/"
+                  f"{r['identity']['tier']} (self-declared) · head "
+                  f"{r['head_sha']} · evidence: {r['evidence']}"]
+        lines += [f"- Finding: {f}" for f in r["findings"]]
+    if s["open_dissent"]:
+        lines.append("")
+        lines.append("Open dissent blocks passed: "
+                     + ", ".join(d["id"]
+                                 for d in s["open_dissent"]))
     lines += ["", s["merge_note"]]
     if s["ui_note"]:
         lines.append(s["ui_note"])
@@ -657,6 +782,7 @@ def attach_dashboard(room, task_lists, decisions):
             "SELECT 1 FROM sqlite_master WHERE type='table' AND "
             "name='factory_jobs'").fetchone():
         return
+    _ensure(room)
     jobs = {r["task_id"]: dict(r) for r in
             room.db.execute("SELECT * FROM factory_jobs")}
     for tasks in task_lists:
