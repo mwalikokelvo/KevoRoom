@@ -1890,24 +1890,63 @@ class Room:
     # -- factory review rounds (factory.py) --------------------------------
     def factory_start(self, actor, task_id, surfaces, assumptions=None,
                       acceptance_criteria=None, risk="normal",
-                      harness=None):
+                      harness=None, identity=None,
+                      sensitivity="private"):
         from .factory import factory_start
         with self.lock:
             return factory_start(self, actor, task_id, surfaces,
                                  assumptions, acceptance_criteria, risk,
-                                 harness)
-    def factory_submit(self, actor, task_id, head_sha, checks):
+                                 harness, identity, sensitivity)
+    def factory_submit(self, actor, task_id, head_sha, checks,
+                       pr_ref=None, not_tested=None):
         from .factory import factory_submit
         with self.lock:
-            return factory_submit(self, actor, task_id, head_sha, checks)
+            return factory_submit(self, actor, task_id, head_sha,
+                                  checks, pr_ref, not_tested)
     def factory_verdict(self, actor, task_id, lens, verdict, head_sha,
                         findings=None, criteria_met=None,
-                        criteria_unmet=None, evidence=""):
+                        criteria_unmet=None, evidence="",
+                        identity=None):
         from .factory import factory_verdict
         with self.lock:
             return factory_verdict(self, actor, task_id, lens, verdict,
                                    head_sha, findings, criteria_met,
-                                   criteria_unmet, evidence)
+                                   criteria_unmet, evidence, identity)
+    def _council(self, name, *a, **kw):
+        from . import council
+        with self.lock:
+            return getattr(council, name)(self, *a, **kw)
+    def council_opinion(self, actor, task_id, lens, stance, head_sha,
+                        **kw):
+        return self._council("council_opinion", actor, task_id, lens,
+                             stance, head_sha, **kw)
+    def council_challenge(self, actor, task_id, head_sha, findings,
+                          **kw):
+        return self._council("council_challenge", actor, task_id,
+                             head_sha, findings, **kw)
+    def council_rebut(self, actor, task_id, parent_id, evidence="",
+                      **kw):
+        return self._council("council_rebut", actor, task_id,
+                             parent_id, evidence, **kw)
+    def council_adjudicate(self, actor, task_id, parent_id, outcome,
+                           evidence="", **kw):
+        return self._council("council_adjudicate", actor, task_id,
+                             parent_id, outcome, evidence, **kw)
+    def council_packet(self, actor, task_id, **kw):
+        return self._council("council_packet", actor, task_id, **kw)
+    def council_plan(self, actor, available_identities=None,
+                     risk="normal", sensitivity="private"):
+        from .council import council_plan
+        self._require_active(actor)
+        return council_plan(available_identities, risk, sensitivity)
+    def council_escape(self, actor, task_id, head_sha, what,
+                       evidence=""):
+        return self._council("council_escape", actor, task_id,
+                             head_sha, what, evidence)
+    def council_escape_close(self, actor, escape_id, regression_ref,
+                             fix_sha):
+        return self._council("council_escape_close", actor, escape_id,
+                             regression_ref, fix_sha)
     def factory_escalate(self, actor, task_id, questions):
         from .factory import factory_escalate
         with self.lock: return factory_escalate(self, actor, task_id, questions)
