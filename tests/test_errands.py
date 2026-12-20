@@ -1,4 +1,5 @@
 import tempfile, threading, time, unittest
+from pathlib import Path
 from kevoroom.errands import (Store, link_card, refund_card, timed_card,
     approve, preapprove, revoke_preapproval, record_check, mark_sent,
     finish, due, run_due, clean_url)
@@ -165,4 +166,9 @@ class Errands(unittest.TestCase):
         th.start(); self.assertTrue(started.wait(5))
         self.assertEqual(run_due(self.s, {"refund": send}), [])
         release.set(); th.join(5); self.assertEqual(calls, [r["id"]])
+
+    def test_path_file_card_persists(self):
+        f = Path(tempfile.mktemp()); f.write_text("receipt")
+        c, _ = link_card(self.s, file=f)
+        self.assertEqual(Store(self.s.p).get(c["id"])["file"], str(f))
 if __name__ == "__main__": unittest.main()

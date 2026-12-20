@@ -100,7 +100,8 @@ class Store:
 def _serialized(fn):
     @wraps(fn)
     def w(store, *a, **k):
-        with store.locked():
+        with store.locked() as held:
+            if not held: raise RuntimeError("errand store locked; retry")
             card = a[0] if a else k.get("c")
             if isinstance(card, dict) and "id" in card:
                 try:
@@ -140,6 +141,7 @@ def _card(store, lane, key, title, **kw):
 @_serialized
 def link_card(store, url=None, file=None, why="", watch=None, interval_h=24):
     if not url and not file: raise ValueError("link or file")
+    file = str(file) if file else None
     u = clean_url(url) if url else None
     key = "link:" + (u or hashlib.sha256(Path(file).read_bytes()).hexdigest())
     c = _card(store, "link", key, why or (u or Path(file).name), url=u,
