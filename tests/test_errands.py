@@ -88,6 +88,8 @@ class Errands(unittest.TestCase):
     def test_plain_link_runs_once_and_url_keeps_real_params(self):
         self.assertEqual(clean_url("https://user:pw@example.com/item;version=2?preview=&q=room&utm_source=x"),
                          "https://example.com/item;version=2?preview=&q=room")
+        self.assertNotEqual(clean_url("https://example.com/docs/"),
+                            clean_url("https://example.com/docs"))
         c, _ = link_card(self.s, url="https://example.com/page")
         calls = []
         self.assertEqual(run_due(self.s, {"link": lambda c: calls.append(1) or "text"}),

@@ -24,8 +24,10 @@ def clean_url(u):
     host = p.hostname or ""
     if ":" in host: host = f"[{host}]"  # userinfo never stored
     netloc = host + (f":{p.port}" if p.port else "")
-    return urlunparse((p.scheme, netloc, p.path.rstrip("/") or "/",
-                       p.params, urlencode(q), ""))
+    path = p.path or "/"
+    if any(k in host for k in ("instagram", "tiktok", "youtube", "youtu.be", "github")):
+        path = path.rstrip("/") or "/"  # these treat /x and /x/ as one
+    return urlunparse((p.scheme, netloc, path, p.params, urlencode(q), ""))
 
 def source_kind(u):
     h = urlparse(u).netloc.lower()
