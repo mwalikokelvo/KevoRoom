@@ -48,6 +48,9 @@ class Store:
         for c in self.d["cards"]:
             if c["key"] == card["key"] and c["status"] not in ("done","cancelled"):
                 return c, False
+        base, n = card["id"], 2
+        while any(c["id"] == card["id"] for c in self.d["cards"]):
+            card["id"] = f"{base}-{n}"; n += 1
         self.d["cards"].append(card); self.save(); return card, True
     def get(self, i): return next(c for c in self.d["cards"] if c["id"] == i)
 
@@ -55,6 +58,13 @@ def preapprove(store, lane, by="user"):
     """One yes per errand type; that lane then runs alone. Revocable."""
     if lane not in LANES: raise ValueError(f"lane must be one of {LANES}")
     store.d["preapprovals"][lane] = {"by": by, "at": int(time.time())}
+    for c in store.d["cards"]:  # the lane yes covers cards already waiting
+        if c["lane"] == lane and c["status"] in (
+                "awaiting_approval", "awaiting_preapproval") and not (
+                lane == "refund" and c.get("sends", 0) >= c.get("max_sends", 3)):
+            c["status"] = "approved"; c["approved_by"] = "preapproval:" + lane
+            if lane == "refund" and not c.get("next_check"):
+                c["next_check"] = int(time.time())
     store.save(); return store.d["preapprovals"][lane]
 
 def revoke_preapproval(store, lane):
@@ -80,7 +90,11 @@ def link_card(store, url=None, file=None, why="", watch=None, interval_h=24):
         watch=watch, interval_h=interval_h,
         next_check=int(time.time()),  # run once now; watches then recur
         last_value=None)
-    return store.add(c)
+    c, new = store.add(c)
+    if watch and not new:  # one watch per link; latest request wins, never dropped
+        c["watch"] = watch; c["interval_h"] = interval_h
+        c["next_check"] = c.get("next_check") or int(time.time()); store.save()
+    return c, new
 
 def due(store, now=None):
     now = now or int(time.time())
@@ -166,10 +180,16 @@ def finish(store, c, observed, now=None):
     v = c["facts"].get("verify_text", "").strip().lower()
     o = (observed or "").strip().lower()
     hint = c["facts"].get("account_hint", "").strip().lower()
-    i = o.find(v) if v else -1
-    ok = bool(v and o and i >= 0 and (not hint or hint in o) and not re.search(
-        r"(\bnot\b|\bno\b|\bnever\b|\bunable\b|\bfailed\b|\bcannot\b|n't)[^.\n]*$",
-        o[max(0, i - 40):i]))
+    def unnegated(t):
+        i = t.find(v)
+        return i >= 0 and not re.search(
+            r"(\bnot\b|\bno\b|\bnever\b|\bunable\b|\bfailed\b|\bcannot\b|n't)[^.\n]*$",
+            t[max(0, i - 40):i])
+    # with an account, proof must sit in that account's own segment,
+    # so "a@x: Active. b@x: Cancelled" never completes a@x
+    ok = bool(v and o and (any(hint in seg and unnegated(seg)
+                               for seg in re.split(r"\n|;\s*|\.\s+", o))
+                           if hint else unnegated(o)))
     observed = observed or ""
     c["status"] = "done" if ok else "unknown"; c["next_check"] = None
     c["history"].append({"at": now or int(time.time()),
@@ -211,7 +231,16 @@ def run_due(store, adapters, now=None):
             c["status"] = "unknown"; c["next_check"] = None
             store.save(); results.append((c["id"], "unknown")); continue
         if c["lane"] == "link":
-            results.append((c["id"], "changed" if record_check(store, c, out, now) else "checked"))
+            if out is None or out == "":  # fetched nothing is not a check
+                if c.get("watch"):
+                    c["status"] = "watching"
+                    c["next_check"] = now + c.get("interval_h", 24)*3600
+                    store.save(); results.append((c["id"], "check_failed"))
+                else:
+                    c["status"] = "unknown"; c["next_check"] = None; store.save()
+                    results.append((c["id"], "unknown"))
+            else:
+                results.append((c["id"], "changed" if record_check(store, c, out, now) else "checked"))
         elif c["lane"] == "refund":
             if not out:
                 c["status"] = "unknown"; c["next_check"] = None; store.save()

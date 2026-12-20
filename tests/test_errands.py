@@ -95,4 +95,26 @@ class Errands(unittest.TestCase):
         self.assertEqual((c["status"], c["next_check"]), ("done", None))
         self.assertEqual(run_due(self.s, {"link": lambda c: calls.append(1)}), [])
         self.assertEqual(len(calls), 1)
+
+    def test_preapproval_activates_waiting_and_proof_is_account_scoped(self):
+        t, _ = timed_card(self.s, "trial", "cancel", 1, "Cancelled", "a@example.com")
+        self.assertEqual(t["status"], "awaiting_preapproval")
+        preapprove(self.s, "timed")
+        self.assertEqual(t["status"], "approved")
+        self.assertFalse(finish(self.s, t, "a@example.com: Active. b@example.com: Cancelled"))
+        t2, _ = timed_card(self.s, "two", "cancel", 1, "Cancelled", "a@example.com")
+        self.assertTrue(finish(self.s, t2, "b@example.com: Active. a@example.com: Cancelled"))
+    def test_repeat_id_watch_upgrade_and_empty_link(self):
+        c, _ = link_card(self.s, url="https://example.com/x")
+        c2, new = link_card(self.s, url="https://example.com/x", watch="price", interval_h=2)
+        self.assertFalse(new); self.assertEqual((c2["watch"], c2["interval_h"]), ("price", 2))
+        self.assertEqual(run_due(self.s, {"link": lambda c: None}, now=9999999999),
+                         [(c["id"], "check_failed")])
+        p, _ = link_card(self.s, url="https://example.com/y")
+        self.assertEqual(run_due(self.s, {"link": lambda c: ""}), [(p["id"], "unknown")])
+        q, _ = link_card(self.s, url="https://example.com/z")
+        run_due(self.s, {"link": lambda c: "text"})
+        q2, new2 = link_card(self.s, url="https://example.com/z")
+        self.assertTrue(new2); self.assertNotEqual(q["id"], q2["id"])
+        self.assertIs(self.s.get(q2["id"]), q2)
 if __name__ == "__main__": unittest.main()
