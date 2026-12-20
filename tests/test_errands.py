@@ -119,4 +119,25 @@ class Errands(unittest.TestCase):
         q2, new2 = link_card(self.s, url="https://example.com/z")
         self.assertTrue(new2); self.assertNotEqual(q["id"], q2["id"])
         self.assertIs(self.s.get(q2["id"]), q2)
+
+    def test_overlapping_runners_send_once_and_mutable_snapshot(self):
+        preapprove(self.s, "refund")
+        r, _ = refund_card(self.s, "Shop", "Broken.", "p.jpg")
+        other = Store(self.s.p)  # loaded the same due card before either runs
+        calls, nested = [], []
+        def send(c):
+            calls.append(c["id"])
+            nested.append(run_due(other, {"refund": send}))  # locked out
+            return "receipt"
+        run_due(self.s, {"refund": send})
+        self.assertEqual(nested, [[]])
+        self.assertEqual(run_due(other, {"refund": send}), [])  # fresh read
+        self.assertEqual(calls, [r["id"]])
+        c, _ = link_card(self.s, url="https://example.com/house", watch="price", interval_h=1)
+        seen = {"price": 100}; c["next_check"] = 1; self.s.save()
+        run_due(self.s, {"link": lambda c: seen}, now=10)
+        seen["price"] = 90; c["next_check"] = 11; self.s.save()
+        self.assertEqual(run_due(self.s, {"link": lambda c: seen}, now=12),
+                         [(c["id"], "changed")])
+        self.assertEqual(c["history"][0]["value"], {"price": 100})
 if __name__ == "__main__": unittest.main()

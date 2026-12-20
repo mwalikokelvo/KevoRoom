@@ -7,7 +7,7 @@ done only when the service itself proves it. External sends/clicks are
 adapters the runner supplies (browser/email/cron) -- this core decides,
 records, and executes through them instead of only queueing digests.
 """
-import hashlib, json, re, time
+import copy, hashlib, json, re, time
 from pathlib import Path
 from urllib.parse import urlparse, parse_qsl, urlencode, urlunparse
 
@@ -42,10 +42,17 @@ class Store:
         self.p = Path(path)
         self.d = json.loads(self.p.read_text()) if self.p.exists() else {}
         self.d.setdefault("cards", []); self.d.setdefault("preapprovals", {})
+        self._seen = self._disk()
+    def _disk(self):
+        return hashlib.sha256(self.p.read_bytes()).hexdigest() if self.p.exists() else None
+    def refresh(self):  # another runner wrote since we loaded: take its truth
+        if self._disk() != self._seen and self.p.exists():
+            self.d = json.loads(self.p.read_text()); self._seen = self._disk()
     def save(self):
         self.p.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.p.with_suffix(self.p.suffix + ".tmp")
         tmp.write_text(json.dumps(self.d, indent=2)); tmp.replace(self.p)
+        self._seen = self._disk()
     def add(self, card):
         for c in self.d["cards"]:
             if c["key"] == card["key"] and c["status"] not in ("done","cancelled"):
@@ -106,7 +113,7 @@ def due(store, now=None):
                                     "awaiting_approval","awaiting_preapproval")]
 
 def record_check(store, c, value, now=None):
-    now = now or int(time.time())
+    now = now or int(time.time()); value = copy.deepcopy(value)
     changed = c.get("last_value") not in (None, value)
     c["history"].append({"at": now, "value": value, "changed": changed})
     c["last_value"] = value
@@ -199,6 +206,26 @@ def finish(store, c, observed, now=None):
     store.save(); return ok
 
 def run_due(store, adapters, now=None):
+    """One runner at a time, across processes; a second gets [].
+
+    The OS lock dies with its process, so a crash leaves no stale lock,
+    and the in_flight card it persisted is never resent.
+    """
+    store.p.parent.mkdir(parents=True, exist_ok=True)
+    f = open(store.p.with_suffix(store.p.suffix + ".lock"), "a+b")
+    try:
+        try:
+            import fcntl; fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except ImportError:
+            import msvcrt; f.seek(0); msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+    except OSError:
+        f.close(); return []
+    try:
+        store.refresh(); return _run_due(store, adapters, now)
+    finally:
+        f.close()
+
+def _run_due(store, adapters, now=None):
     """ACT on every due approved errand through runner adapters.
 
     adapters: {"link": fn(card)->value, "refund": fn(card)->receipt,
