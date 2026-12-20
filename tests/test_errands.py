@@ -140,4 +140,12 @@ class Errands(unittest.TestCase):
         self.assertEqual(run_due(self.s, {"link": lambda c: seen}, now=12),
                          [(c["id"], "changed")])
         self.assertEqual(c["history"][0]["value"], {"price": 100})
+
+    def test_two_writers_keep_both_cards_and_fragments(self):
+        other = Store(self.s.p)
+        a, _ = link_card(self.s, url="https://example.com/#/orders/1")
+        b, _ = link_card(other, url="https://example.com/#/orders/2")
+        self.assertNotEqual(a["id"], b["id"])
+        self.assertEqual({c["id"] for c in Store(self.s.p).d["cards"]},
+                         {a["id"], b["id"]})
 if __name__ == "__main__": unittest.main()

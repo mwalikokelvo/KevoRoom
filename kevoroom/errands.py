@@ -8,6 +8,8 @@ adapters the runner supplies (browser/email/cron) -- this core decides,
 records, and executes through them instead of only queueing digests.
 """
 import copy, hashlib, json, re, time
+from contextlib import contextmanager
+from functools import wraps
 from pathlib import Path
 from urllib.parse import urlparse, parse_qsl, urlencode, urlunparse
 
@@ -27,7 +29,7 @@ def clean_url(u):
     path = p.path or "/"
     if any(k in host for k in ("instagram", "tiktok", "youtube", "youtu.be", "github")):
         path = path.rstrip("/") or "/"  # these treat /x and /x/ as one
-    return urlunparse((p.scheme, netloc, path, p.params, urlencode(q), ""))
+    return urlunparse((p.scheme, netloc, path, p.params, urlencode(q), p.fragment))
 
 def source_kind(u):
     h = urlparse(u).netloc.lower()
@@ -42,12 +44,40 @@ class Store:
         self.p = Path(path)
         self.d = json.loads(self.p.read_text()) if self.p.exists() else {}
         self.d.setdefault("cards", []); self.d.setdefault("preapprovals", {})
-        self._seen = self._disk()
+        self._seen = self._disk(); self._depth = 0
     def _disk(self):
         return hashlib.sha256(self.p.read_bytes()).hexdigest() if self.p.exists() else None
     def refresh(self):  # another runner wrote since we loaded: take its truth
         if self._disk() != self._seen and self.p.exists():
             self.d = json.loads(self.p.read_text()); self._seen = self._disk()
+    @contextmanager
+    def locked(self, blocking=True):
+        """Interprocess lock + fresh read; reentrant per instance.
+
+        Every mutation and the runner go through here, so a stale
+        instance can neither delete another writer's cards nor send
+        a card another runner already claimed. The OS lock dies with
+        its process: a crash leaves no stale lock.
+        """
+        if self._depth:
+            self._depth += 1
+            try: yield True
+            finally: self._depth -= 1
+            return
+        self.p.parent.mkdir(parents=True, exist_ok=True)
+        f = open(self.p.with_suffix(self.p.suffix + ".lock"), "a+b")
+        try:
+            try:
+                import fcntl
+                fcntl.flock(f, fcntl.LOCK_EX | (0 if blocking else fcntl.LOCK_NB))
+            except ImportError:
+                import msvcrt; f.seek(0)
+                msvcrt.locking(f.fileno(), msvcrt.LK_LOCK if blocking else msvcrt.LK_NBLCK, 1)
+        except OSError:
+            f.close(); yield False; return
+        self._depth = 1; self.refresh()
+        try: yield True
+        finally: self._depth = 0; f.close()
     def save(self):
         self.p.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.p.with_suffix(self.p.suffix + ".tmp")
@@ -63,6 +93,17 @@ class Store:
         self.d["cards"].append(card); self.save(); return card, True
     def get(self, i): return next(c for c in self.d["cards"] if c["id"] == i)
 
+def _serialized(fn):
+    @wraps(fn)
+    def w(store, *a, **k):
+        with store.locked():
+            if a and isinstance(a[0], dict) and "id" in a[0]:
+                try: a = (store.get(a[0]["id"]),) + a[1:]  # fresh card, not stale
+                except StopIteration: pass
+            return fn(store, *a, **k)
+    return w
+
+@_serialized
 def preapprove(store, lane, by="user"):
     """One yes per errand type; that lane then runs alone. Revocable."""
     if lane not in LANES: raise ValueError(f"lane must be one of {LANES}")
@@ -76,6 +117,7 @@ def preapprove(store, lane, by="user"):
                 c["next_check"] = int(time.time())
     store.save(); return store.d["preapprovals"][lane]
 
+@_serialized
 def revoke_preapproval(store, lane):
     store.d["preapprovals"].pop(lane, None); store.save()
 
@@ -87,6 +129,7 @@ def _card(store, lane, key, title, **kw):
         c["status"] = "approved"; c["approved_by"] = "preapproval:" + lane
     return c
 
+@_serialized
 def link_card(store, url=None, file=None, why="", watch=None, interval_h=24):
     if not url and not file: raise ValueError("link or file")
     u = clean_url(url) if url else None
@@ -112,6 +155,7 @@ def due(store, now=None):
             and c["status"] not in ("done","cancelled","unknown","in_flight",
                                     "awaiting_approval","awaiting_preapproval")]
 
+@_serialized
 def record_check(store, c, value, now=None):
     now = now or int(time.time()); value = copy.deepcopy(value)
     changed = c.get("last_value") not in (None, value)
@@ -124,6 +168,7 @@ def record_check(store, c, value, now=None):
         c["next_check"] = None; c["status"] = "done"
     store.save(); return changed
 
+@_serialized
 def refund_card(store, merchant, what_happened, evidence,
                 ask="refund or replacement", order_ref=""):
     if not all([merchant, what_happened, evidence]):
@@ -147,6 +192,7 @@ def refund_draft(c):
             f"Evidence attached: {f['evidence']}. Could you please make "
             f"this right with a {f['ask']}? Thank you.")
 
+@_serialized
 def approve(store, c, by="user"):
     if c["lane"] == "refund" and c.get("sends", 0) >= c.get("max_sends", 3):
         raise PermissionError("follow-up cap reached; human decides")
@@ -155,6 +201,7 @@ def approve(store, c, by="user"):
         c["next_check"] = int(time.time())
     store.save(); return c
 
+@_serialized
 def mark_sent(store, c, receipt, now=None):
     if c["status"] not in ("approved", "waiting_reply", "in_flight"):
         raise PermissionError("no send without approval or preapproval")
@@ -166,6 +213,7 @@ def mark_sent(store, c, receipt, now=None):
     c["next_check"] = now + 3*86400 if c["sends"] < c["max_sends"] else None
     store.save(); return c
 
+@_serialized
 def timed_card(store, service, action, at, verify_text, account_hint=""):
     if action not in ("stop", "cancel", "pause"):
         raise ValueError("stop/cancel/pause only; never buy/upgrade")
@@ -179,6 +227,7 @@ def timed_card(store, service, action, at, verify_text, account_hint=""):
     if c["status"] != "approved": c["status"] = "awaiting_preapproval"
     return store.add(c)
 
+@_serialized
 def finish(store, c, observed, now=None):
     """Done only on the service's own unnegated, account-scoped proof.
 
@@ -206,24 +255,9 @@ def finish(store, c, observed, now=None):
     store.save(); return ok
 
 def run_due(store, adapters, now=None):
-    """One runner at a time, across processes; a second gets [].
-
-    The OS lock dies with its process, so a crash leaves no stale lock,
-    and the in_flight card it persisted is never resent.
-    """
-    store.p.parent.mkdir(parents=True, exist_ok=True)
-    f = open(store.p.with_suffix(store.p.suffix + ".lock"), "a+b")
-    try:
-        try:
-            import fcntl; fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except ImportError:
-            import msvcrt; f.seek(0); msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
-    except OSError:
-        f.close(); return []
-    try:
-        store.refresh(); return _run_due(store, adapters, now)
-    finally:
-        f.close()
+    """One runner at a time, across processes; a second gets []."""
+    with store.locked(blocking=False) as held:
+        return _run_due(store, adapters, now) if held else []
 
 def _run_due(store, adapters, now=None):
     """ACT on every due approved errand through runner adapters.
