@@ -1,0 +1,183 @@
+"""Errand bots that ACT: link inbox/watches, refunds, timed stop/cancel.
+
+User rule Dec 20: automation can act, preapprove once per errand type,
+no approval drip. Kept hard: truthful facts only, stop/cancel/pause
+only (never buy/upgrade), caps, unknown outcome never blindly retried,
+done only when the service itself proves it. External sends/clicks are
+adapters the runner supplies (browser/email/cron) -- this core decides,
+records, and executes through them instead of only queueing digests.
+"""
+import hashlib, json, time
+from pathlib import Path
+from urllib.parse import urlparse, parse_qsl, urlencode, urlunparse
+
+TRACKING = {"igsh","igshid","utm_source","utm_medium","utm_campaign",
+            "si","feature","cnvx","bqrl"}
+LANES = ("link", "refund", "timed")
+
+def clean_url(u):
+    p = urlparse(u.strip())
+    if p.scheme not in ("http", "https") or not p.netloc:
+        raise ValueError("need http(s) link")
+    q = [(k, v) for k, v in parse_qsl(p.query) if k.lower() not in TRACKING]
+    return urlunparse((p.scheme, p.netloc.lower(),
+                       p.path.rstrip("/") or "/", "", urlencode(q), ""))
+
+def source_kind(u):
+    h = urlparse(u).netloc.lower()
+    for k, v in [("instagram","instagram"),("tiktok","tiktok"),
+                 ("youtube","youtube"),("youtu.be","youtube"),
+                 ("github","github")]:
+        if k in h: return v
+    return "web"
+
+class Store:
+    def __init__(self, path):
+        self.p = Path(path)
+        self.d = json.loads(self.p.read_text()) if self.p.exists() else {}
+        self.d.setdefault("cards", []); self.d.setdefault("preapprovals", {})
+    def save(self):
+        self.p.parent.mkdir(parents=True, exist_ok=True)
+        self.p.write_text(json.dumps(self.d, indent=2))
+    def add(self, card):
+        for c in self.d["cards"]:
+            if c["key"] == card["key"] and c["status"] not in ("done","cancelled"):
+                return c, False
+        self.d["cards"].append(card); self.save(); return card, True
+    def get(self, i): return next(c for c in self.d["cards"] if c["id"] == i)
+
+def preapprove(store, lane, by="user"):
+    """One yes per errand type; that lane then runs alone. Revocable."""
+    if lane not in LANES: raise ValueError(f"lane must be one of {LANES}")
+    store.d["preapprovals"][lane] = {"by": by, "at": int(time.time())}
+    store.save(); return store.d["preapprovals"][lane]
+
+def revoke_preapproval(store, lane):
+    store.d["preapprovals"].pop(lane, None); store.save()
+
+def _card(store, lane, key, title, **kw):
+    c = {"id": hashlib.sha256(key.encode()).hexdigest()[:12], "key": key,
+         "lane": lane, "title": title, "status": "new",
+         "created": int(time.time()), "history": [], "facts": {}, **kw}
+    if lane in store.d["preapprovals"]:
+        c["status"] = "approved"; c["approved_by"] = "preapproval:" + lane
+    return c
+
+def link_card(store, url=None, file=None, why="", watch=None, interval_h=24):
+    if not url and not file: raise ValueError("link or file")
+    u = clean_url(url) if url else None
+    key = "link:" + (u or hashlib.sha256(Path(file).read_bytes()).hexdigest())
+    c = _card(store, "link", key, why or (u or Path(file).name), url=u,
+        file=file, why=why, source=source_kind(u) if u else "file",
+        route="dissect_file" if file else
+              ("public_fetch_then_ask_file_if_walled"
+               if source_kind(u) in ("instagram","tiktok") else "fetch"),
+        watch=watch, interval_h=interval_h,
+        next_check=int(time.time()) + interval_h*3600 if watch else None,
+        last_value=None)
+    return store.add(c)
+
+def due(store, now=None):
+    now = now or int(time.time())
+    return [c for c in store.d["cards"]
+            if c.get("next_check") and c["next_check"] <= now
+            and c["status"] not in ("done","cancelled","unknown",
+                                    "awaiting_approval","awaiting_preapproval")]
+
+def record_check(store, c, value, now=None):
+    now = now or int(time.time())
+    changed = c.get("last_value") not in (None, value)
+    c["history"].append({"at": now, "value": value, "changed": changed})
+    c["last_value"] = value
+    c["next_check"] = now + c.get("interval_h", 24)*3600
+    c["status"] = "watching"; store.save(); return changed
+
+def refund_card(store, merchant, what_happened, evidence,
+                ask="refund or replacement", order_ref=""):
+    if not all([merchant, what_happened, evidence]):
+        raise ValueError("merchant, true facts, evidence required - nothing invented")
+    c = _card(store, "refund", f"refund:{merchant}:{order_ref or what_happened}",
+        f"{merchant} refund",
+        facts={"merchant": merchant, "what_happened": what_happened,
+               "evidence": evidence, "ask": ask, "order_ref": order_ref},
+        sends=0, max_sends=3, next_check=None)
+    c["draft"] = refund_draft(c)
+    if c["status"] == "approved":
+        c["next_check"] = int(time.time())  # preapproved: acts now
+    else:
+        c["status"] = "awaiting_approval"
+    return store.add(c)
+
+def refund_draft(c):
+    f = c["facts"]
+    return (f"Subject: Help with my order{f' {f['order_ref']}' if f['order_ref'] else ''}"
+            f" - {f['merchant']}\n\nHello, {f['what_happened']} "
+            f"Evidence attached: {f['evidence']}. Could you please make "
+            f"this right with a {f['ask']}? Thank you.")
+
+def approve(store, c, by="user"):
+    c["status"] = "approved"; c["approved_by"] = by
+    if c["lane"] == "refund" and not c.get("next_check"):
+        c["next_check"] = int(time.time())
+    store.save(); return c
+
+def mark_sent(store, c, receipt, now=None):
+    if c["status"] not in ("approved", "waiting_reply"):
+        raise PermissionError("no send without approval or preapproval")
+    if c["sends"] >= c["max_sends"]:
+        raise PermissionError("follow-up cap reached; human decides")
+    now = now or int(time.time()); c["sends"] += 1
+    c["status"] = "waiting_reply"
+    c["history"].append({"at": now, "sent": receipt})
+    c["next_check"] = now + 3*86400 if c["sends"] < c["max_sends"] else None
+    store.save(); return c
+
+def timed_card(store, service, action, at, verify_text, account_hint=""):
+    if action not in ("stop", "cancel", "pause"):
+        raise ValueError("stop/cancel/pause only; never buy/upgrade")
+    c = _card(store, "timed", f"timed:{service}:{action}:{at}",
+        f"{action} {service}",
+        facts={"service": service, "action": action,
+               "verify_text": verify_text, "account_hint": account_hint},
+        next_check=int(at), interval_h=0)
+    if c["status"] != "approved": c["status"] = "awaiting_preapproval"
+    return store.add(c)
+
+def finish(store, c, observed, now=None):
+    """Done only if the page itself shows verify_text; else unknown."""
+    ok = c["facts"].get("verify_text", "").lower() in observed.lower()
+    c["status"] = "done" if ok else "unknown"; c["next_check"] = None
+    c["history"].append({"at": now or int(time.time()),
+                         "observed": observed[:300], "verified": ok})
+    store.save(); return ok
+
+def run_due(store, adapters, now=None):
+    """ACT on every due approved errand through runner adapters.
+
+    adapters: {"link": fn(card)->value, "refund": fn(card)->receipt,
+               "timed": fn(card)->observed_text}
+    An adapter raising or returning nothing = unknown, never retried
+    blind; a missing adapter leaves the card due and named.
+    """
+    now = now or int(time.time()); results = []
+    for c in list(due(store, now)):
+        fn = adapters.get(c["lane"])
+        if fn is None:
+            results.append((c["id"], "no_adapter")); continue
+        try:
+            out = fn(c)
+        except Exception as e:  # outcome unknown: stop, do not resend
+            c["status"] = "unknown"; c["next_check"] = None
+            c["history"].append({"at": now, "error": str(e)[:300]})
+            store.save(); results.append((c["id"], "unknown")); continue
+        if c["lane"] == "link":
+            results.append((c["id"], "changed" if record_check(store, c, out, now) else "checked"))
+        elif c["lane"] == "refund":
+            if not out:
+                c["status"] = "unknown"; c["next_check"] = None; store.save()
+                results.append((c["id"], "unknown"))
+            else:
+                mark_sent(store, c, out, now); results.append((c["id"], "sent"))
+        else:
+            results.append((c["id"], "done" if finish(store, c, out or "", now) else "unknown"))
+    return results
