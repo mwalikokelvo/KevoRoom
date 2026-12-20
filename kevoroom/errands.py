@@ -7,7 +7,7 @@ done only when the service itself proves it. External sends/clicks are
 adapters the runner supplies (browser/email/cron) -- this core decides,
 records, and executes through them instead of only queueing digests.
 """
-import hashlib, json, time
+import hashlib, json, re, time
 from pathlib import Path
 from urllib.parse import urlparse, parse_qsl, urlencode, urlunparse
 
@@ -19,9 +19,13 @@ def clean_url(u):
     p = urlparse(u.strip())
     if p.scheme not in ("http", "https") or not p.netloc:
         raise ValueError("need http(s) link")
-    q = [(k, v) for k, v in parse_qsl(p.query) if k.lower() not in TRACKING]
-    return urlunparse((p.scheme, p.netloc.lower(),
-                       p.path.rstrip("/") or "/", "", urlencode(q), ""))
+    q = [(k, v) for k, v in parse_qsl(p.query, keep_blank_values=True)
+         if k.lower() not in TRACKING]
+    host = p.hostname or ""
+    if ":" in host: host = f"[{host}]"  # userinfo never stored
+    netloc = host + (f":{p.port}" if p.port else "")
+    return urlunparse((p.scheme, netloc, p.path.rstrip("/") or "/",
+                       p.params, urlencode(q), ""))
 
 def source_kind(u):
     h = urlparse(u).netloc.lower()
@@ -38,7 +42,8 @@ class Store:
         self.d.setdefault("cards", []); self.d.setdefault("preapprovals", {})
     def save(self):
         self.p.parent.mkdir(parents=True, exist_ok=True)
-        self.p.write_text(json.dumps(self.d, indent=2))
+        tmp = self.p.with_suffix(self.p.suffix + ".tmp")
+        tmp.write_text(json.dumps(self.d, indent=2)); tmp.replace(self.p)
     def add(self, card):
         for c in self.d["cards"]:
             if c["key"] == card["key"] and c["status"] not in ("done","cancelled"):
@@ -73,7 +78,7 @@ def link_card(store, url=None, file=None, why="", watch=None, interval_h=24):
               ("public_fetch_then_ask_file_if_walled"
                if source_kind(u) in ("instagram","tiktok") else "fetch"),
         watch=watch, interval_h=interval_h,
-        next_check=int(time.time()) + interval_h*3600 if watch else None,
+        next_check=int(time.time()),  # run once now; watches then recur
         last_value=None)
     return store.add(c)
 
@@ -81,7 +86,7 @@ def due(store, now=None):
     now = now or int(time.time())
     return [c for c in store.d["cards"]
             if c.get("next_check") and c["next_check"] <= now
-            and c["status"] not in ("done","cancelled","unknown",
+            and c["status"] not in ("done","cancelled","unknown","in_flight",
                                     "awaiting_approval","awaiting_preapproval")]
 
 def record_check(store, c, value, now=None):
@@ -89,8 +94,12 @@ def record_check(store, c, value, now=None):
     changed = c.get("last_value") not in (None, value)
     c["history"].append({"at": now, "value": value, "changed": changed})
     c["last_value"] = value
-    c["next_check"] = now + c.get("interval_h", 24)*3600
-    c["status"] = "watching"; store.save(); return changed
+    if c.get("watch"):
+        c["next_check"] = now + c.get("interval_h", 24)*3600
+        c["status"] = "watching"
+    else:
+        c["next_check"] = None; c["status"] = "done"
+    store.save(); return changed
 
 def refund_card(store, merchant, what_happened, evidence,
                 ask="refund or replacement", order_ref=""):
@@ -116,13 +125,15 @@ def refund_draft(c):
             f"this right with a {f['ask']}? Thank you.")
 
 def approve(store, c, by="user"):
+    if c["lane"] == "refund" and c.get("sends", 0) >= c.get("max_sends", 3):
+        raise PermissionError("follow-up cap reached; human decides")
     c["status"] = "approved"; c["approved_by"] = by
     if c["lane"] == "refund" and not c.get("next_check"):
         c["next_check"] = int(time.time())
     store.save(); return c
 
 def mark_sent(store, c, receipt, now=None):
-    if c["status"] not in ("approved", "waiting_reply"):
+    if c["status"] not in ("approved", "waiting_reply", "in_flight"):
         raise PermissionError("no send without approval or preapproval")
     if c["sends"] >= c["max_sends"]:
         raise PermissionError("follow-up cap reached; human decides")
@@ -135,7 +146,9 @@ def mark_sent(store, c, receipt, now=None):
 def timed_card(store, service, action, at, verify_text, account_hint=""):
     if action not in ("stop", "cancel", "pause"):
         raise ValueError("stop/cancel/pause only; never buy/upgrade")
-    c = _card(store, "timed", f"timed:{service}:{action}:{at}",
+    if not (verify_text or "").strip():
+        raise ValueError("verify_text required: the service's own proof")
+    c = _card(store, "timed", f"timed:{service}:{account_hint}:{action}:{at}",
         f"{action} {service}",
         facts={"service": service, "action": action,
                "verify_text": verify_text, "account_hint": account_hint},
@@ -144,8 +157,20 @@ def timed_card(store, service, action, at, verify_text, account_hint=""):
     return store.add(c)
 
 def finish(store, c, observed, now=None):
-    """Done only if the page itself shows verify_text; else unknown."""
-    ok = c["facts"].get("verify_text", "").lower() in observed.lower()
+    """Done only on the service's own unnegated, account-scoped proof.
+
+    Blank expected/observed text, a negated match ("not cancelled"),
+    or an observation not naming account_hint (when set) is unknown,
+    never done. Adapters must return text that names the account.
+    """
+    v = c["facts"].get("verify_text", "").strip().lower()
+    o = (observed or "").strip().lower()
+    hint = c["facts"].get("account_hint", "").strip().lower()
+    i = o.find(v) if v else -1
+    ok = bool(v and o and i >= 0 and (not hint or hint in o) and not re.search(
+        r"(\bnot\b|\bno\b|\bnever\b|\bunable\b|\bfailed\b|\bcannot\b|n't)[^.\n]*$",
+        o[max(0, i - 40):i]))
+    observed = observed or ""
     c["status"] = "done" if ok else "unknown"; c["next_check"] = None
     c["history"].append({"at": now or int(time.time()),
                          "observed": observed[:300], "verified": ok})
@@ -164,11 +189,26 @@ def run_due(store, adapters, now=None):
         fn = adapters.get(c["lane"])
         if fn is None:
             results.append((c["id"], "no_adapter")); continue
+        by = c.get("approved_by", "")
+        if by.startswith("preapproval:") and \
+                by.split(":", 1)[1] not in store.d["preapprovals"]:
+            c["status"] = "awaiting_approval"; store.save()
+            results.append((c["id"], "revoked")); continue
+        if c["lane"] == "refund" and c.get("sends", 0) >= c.get("max_sends", 3):
+            c["next_check"] = None; store.save()
+            results.append((c["id"], "capped")); continue
+        if c["lane"] in ("refund", "timed"):  # side effects: persist first
+            c["status"] = "in_flight"; c["next_check"] = None
+            c["history"].append({"at": now, "in_flight": True}); store.save()
         try:
             out = fn(c)
         except Exception as e:  # outcome unknown: stop, do not resend
-            c["status"] = "unknown"; c["next_check"] = None
             c["history"].append({"at": now, "error": str(e)[:300]})
+            if c["lane"] == "link" and c.get("watch"):  # read-only: blip, retry
+                c["status"] = "watching"
+                c["next_check"] = now + c.get("interval_h", 24)*3600
+                store.save(); results.append((c["id"], "check_failed")); continue
+            c["status"] = "unknown"; c["next_check"] = None
             store.save(); results.append((c["id"], "unknown")); continue
         if c["lane"] == "link":
             results.append((c["id"], "changed" if record_check(store, c, out, now) else "checked"))

@@ -1,7 +1,7 @@
 import tempfile, time, unittest
 from kevoroom.errands import (Store, link_card, refund_card, timed_card,
     approve, preapprove, revoke_preapproval, record_check, mark_sent,
-    finish, due, run_due)
+    finish, due, run_due, clean_url)
 
 class Errands(unittest.TestCase):
     def setUp(self): self.s = Store(tempfile.mktemp())
@@ -44,4 +44,55 @@ class Errands(unittest.TestCase):
         c["next_check"] = 1; self.s.save()
         self.assertEqual(run_due(self.s, {"link": lambda c: "$900k"}, now=10),
                          [(c["id"], "checked")])
+
+    def test_revocation_stops_pending_explicit_still_runs(self):
+        keep, _ = refund_card(self.s, "Keep", "Missing item.", "r.jpg")
+        approve(self.s, keep)  # explicit per-card yes
+        preapprove(self.s, "refund"); preapprove(self.s, "timed")
+        r, _ = refund_card(self.s, "Shop", "Broken.", "p.jpg")
+        t, _ = timed_card(self.s, "trial", "cancel", 1, "Cancelled")
+        revoke_preapproval(self.s, "refund"); revoke_preapproval(self.s, "timed")
+        calls = []
+        out = dict(run_due(self.s, {
+            "refund": lambda c: calls.append(c["id"]) or "receipt",
+            "timed": lambda c: calls.append(c["id"]) or "Cancelled"}))
+        self.assertEqual(calls, [keep["id"]])  # zero revoked calls
+        self.assertEqual((out[r["id"]], out[t["id"]]), ("revoked", "revoked"))
+    def test_verification_blank_negated_wrong_account_unknown(self):
+        with self.assertRaises(ValueError): timed_card(self.s, "x", "stop", 1, "  ")
+        preapprove(self.s, "timed")
+        for svc, seen, hint in [("a", "", ""), ("b", "Plan is not cancelled", ""),
+                                ("c", "other@example.com: Cancelled", "me@example.com")]:
+            c, _ = timed_card(self.s, svc, "cancel", 1, "Cancelled", hint)
+            self.assertFalse(finish(self.s, c, seen)); self.assertEqual(c["status"], "unknown")
+        c, _ = timed_card(self.s, "d", "cancel", 1, "Cancelled", "me@example.com")
+        self.assertTrue(finish(self.s, c, "me@example.com - Cancelled"))
+        a, _ = timed_card(self.s, "same", "cancel", 1, "Cancelled", "a@x")
+        b, new = timed_card(self.s, "same", "cancel", 1, "Cancelled", "b@x")
+        self.assertTrue(new); self.assertNotEqual(a["id"], b["id"])
+    def test_refund_cap_before_adapter_and_in_flight_never_resent(self):
+        r, _ = refund_card(self.s, "Shop", "Broken.", "p.jpg"); approve(self.s, r)
+        for i in range(3): mark_sent(self.s, r, f"id{i}")
+        with self.assertRaises(PermissionError): approve(self.s, r)
+        r["status"] = "approved"; r["next_check"] = 1; self.s.save()
+        calls = []
+        self.assertEqual(run_due(self.s, {"refund": lambda c: calls.append(1)}),
+                         [(r["id"], "capped")]); self.assertEqual(calls, [])
+        preapprove(self.s, "refund")
+        r2, _ = refund_card(self.s, "Two", "Wrong item.", "l.jpg")
+        def crash(c): calls.append(c["id"]); raise KeyboardInterrupt
+        with self.assertRaises(KeyboardInterrupt): run_due(self.s, {"refund": crash})
+        s2 = Store(self.s.p)  # process died mid-send; reload from disk
+        self.assertEqual(s2.get(r2["id"])["status"], "in_flight")
+        self.assertEqual(run_due(s2, {"refund": crash}), []); self.assertEqual(len(calls), 1)
+    def test_plain_link_runs_once_and_url_keeps_real_params(self):
+        self.assertEqual(clean_url("https://user:pw@example.com/item;version=2?preview=&q=room&utm_source=x"),
+                         "https://example.com/item;version=2?preview=&q=room")
+        c, _ = link_card(self.s, url="https://example.com/page")
+        calls = []
+        self.assertEqual(run_due(self.s, {"link": lambda c: calls.append(1) or "text"}),
+                         [(c["id"], "checked")])
+        self.assertEqual((c["status"], c["next_check"]), ("done", None))
+        self.assertEqual(run_due(self.s, {"link": lambda c: calls.append(1)}), [])
+        self.assertEqual(len(calls), 1)
 if __name__ == "__main__": unittest.main()
