@@ -42,9 +42,11 @@ def source_kind(u):
 class Store:
     def __init__(self, path):
         self.p = Path(path)
-        self.d = json.loads(self.p.read_text()) if self.p.exists() else {}
+        raw = self.p.read_bytes() if self.p.exists() else None
+        self.d = json.loads(raw) if raw else {}
         self.d.setdefault("cards", []); self.d.setdefault("preapprovals", {})
-        self._seen = self._disk(); self._depth = 0
+        self._seen = hashlib.sha256(raw).hexdigest() if raw else None
+        self._depth = 0
     def _disk(self):
         return hashlib.sha256(self.p.read_bytes()).hexdigest() if self.p.exists() else None
     def refresh(self):  # another runner wrote since we loaded: take its truth
@@ -97,8 +99,12 @@ def _serialized(fn):
     @wraps(fn)
     def w(store, *a, **k):
         with store.locked():
-            if a and isinstance(a[0], dict) and "id" in a[0]:
-                try: a = (store.get(a[0]["id"]),) + a[1:]  # fresh card, not stale
+            card = a[0] if a else k.get("c")
+            if isinstance(card, dict) and "id" in card:
+                try:
+                    fresh = store.get(card["id"])  # fresh card, not stale
+                    if a: a = (fresh,) + a[1:]
+                    else: k["c"] = fresh
                 except StopIteration: pass
             return fn(store, *a, **k)
     return w

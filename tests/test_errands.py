@@ -148,4 +148,10 @@ class Errands(unittest.TestCase):
         self.assertNotEqual(a["id"], b["id"])
         self.assertEqual({c["id"] for c in Store(self.s.p).d["cards"]},
                          {a["id"], b["id"]})
+
+    def test_keyword_card_rebound_after_other_writer(self):
+        r, _ = refund_card(self.s, "Shop", "Broken.", "p.jpg")
+        link_card(Store(self.s.p), url="https://example.com/other")
+        approve(self.s, c=r)
+        self.assertEqual(Store(self.s.p).get(r["id"])["status"], "approved")
 if __name__ == "__main__": unittest.main()
