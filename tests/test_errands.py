@@ -1,4 +1,4 @@
-import tempfile, time, unittest
+import tempfile, threading, time, unittest
 from kevoroom.errands import (Store, link_card, refund_card, timed_card,
     approve, preapprove, revoke_preapproval, record_check, mark_sent,
     finish, due, run_due, clean_url)
@@ -154,4 +154,15 @@ class Errands(unittest.TestCase):
         link_card(Store(self.s.p), url="https://example.com/other")
         approve(self.s, c=r)
         self.assertEqual(Store(self.s.p).get(r["id"])["status"], "approved")
+
+    def test_shared_store_second_thread_locked_out(self):
+        preapprove(self.s, "refund")
+        r, _ = refund_card(self.s, "Shop", "Broken.", "p.jpg")
+        started, release, calls = threading.Event(), threading.Event(), []
+        def send(c):
+            calls.append(c["id"]); started.set(); release.wait(5); return "receipt"
+        th = threading.Thread(target=lambda: run_due(self.s, {"refund": send}))
+        th.start(); self.assertTrue(started.wait(5))
+        self.assertEqual(run_due(self.s, {"refund": send}), [])
+        release.set(); th.join(5); self.assertEqual(calls, [r["id"]])
 if __name__ == "__main__": unittest.main()

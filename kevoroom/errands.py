@@ -7,7 +7,7 @@ done only when the service itself proves it. External sends/clicks are
 adapters the runner supplies (browser/email/cron) -- this core decides,
 records, and executes through them instead of only queueing digests.
 """
-import copy, hashlib, json, re, time
+import copy, hashlib, json, re, threading, time
 from contextlib import contextmanager
 from functools import wraps
 from pathlib import Path
@@ -46,7 +46,7 @@ class Store:
         self.d = json.loads(raw) if raw else {}
         self.d.setdefault("cards", []); self.d.setdefault("preapprovals", {})
         self._seen = hashlib.sha256(raw).hexdigest() if raw else None
-        self._depth = 0
+        self._depth = 0; self._rlock = threading.RLock()
     def _disk(self):
         return hashlib.sha256(self.p.read_bytes()).hexdigest() if self.p.exists() else None
     def refresh(self):  # another runner wrote since we loaded: take its truth
@@ -54,17 +54,19 @@ class Store:
             self.d = json.loads(self.p.read_text()); self._seen = self._disk()
     @contextmanager
     def locked(self, blocking=True):
-        """Interprocess lock + fresh read; reentrant per instance.
+        """Interprocess lock + fresh read; reentrant per thread.
 
         Every mutation and the runner go through here, so a stale
         instance can neither delete another writer's cards nor send
         a card another runner already claimed. The OS lock dies with
         its process: a crash leaves no stale lock.
         """
-        if self._depth:
+        if not self._rlock.acquire(blocking=blocking):  # another thread owns it
+            yield False; return
+        if self._depth:  # same thread, nested
             self._depth += 1
             try: yield True
-            finally: self._depth -= 1
+            finally: self._depth -= 1; self._rlock.release()
             return
         self.p.parent.mkdir(parents=True, exist_ok=True)
         f = open(self.p.with_suffix(self.p.suffix + ".lock"), "a+b")
@@ -76,10 +78,10 @@ class Store:
                 import msvcrt; f.seek(0)
                 msvcrt.locking(f.fileno(), msvcrt.LK_LOCK if blocking else msvcrt.LK_NBLCK, 1)
         except OSError:
-            f.close(); yield False; return
+            f.close(); self._rlock.release(); yield False; return
         self._depth = 1; self.refresh()
         try: yield True
-        finally: self._depth = 0; f.close()
+        finally: self._depth = 0; f.close(); self._rlock.release()
     def save(self):
         self.p.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.p.with_suffix(self.p.suffix + ".tmp")
