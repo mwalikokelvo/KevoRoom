@@ -419,6 +419,7 @@ fieldset input[type=checkbox]{min-height:auto;width:auto}
       body:not(.contrast) .ask input{background:transparent;border:0}
       body:not(.contrast) :is(input,textarea)::placeholder{color:var(--muted)}
       body:not(.contrast) :is(.work-graph,.graph-conv){background:var(--room-panel-solid);fill:var(--room-panel-solid)}
+      body:not(.contrast) :is(.graph-edge,.graph-partner,.graph-conv){stroke:var(--line)}
       body:not(.contrast) .state-working{color:#a8ead3}
       body:not(.contrast) .state-waiting{color:#f1d681}
       body:not(.contrast) .state-blocked{color:#fda4af}

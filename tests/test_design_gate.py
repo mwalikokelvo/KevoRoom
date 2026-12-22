@@ -112,7 +112,7 @@ class RoomGlass(unittest.TestCase):
         static = Path(__file__).resolve().parents[1] / "kevoroom" / "static"
         css = (static / "styles.css").read_text(encoding="utf-8")
         self.assertTrue("Always & Forever dark frost" in css, "dark-frost layer absent")
-        self.css = css.split("Always & Forever dark frost", 1)[1]
+        self.original_css, self.css = css.split("Always & Forever dark frost", 1)
         self.html = (static / "index.html").read_text(encoding="utf-8")
 
     def token(self, name):
@@ -138,6 +138,17 @@ class RoomGlass(unittest.TestCase):
         self.assertIn("backdrop-filter:blur(18px) saturate(1.25)", glass)
         self.assertNotRegex(self.css, r"\b(?:animation|transition)(?:-[a-z]+)?:")
         self.assertIn(scope + ":focus-visible{outline-color:var(--focus)}", solid)
+
+    def test_dark_graph_strokes_clear_the_minimum_for_nodes_and_edges(self):
+        selector = "body:not(.contrast) :is(.graph-edge,.graph-partner,.graph-conv)"
+        rule = re.search(re.escape(selector) + r"\{stroke:var\(--([\w-]+)\)\}", self.css)
+        self.assertIsNotNone(rule)
+        self.assertIn("background:var(--room-panel-solid);fill:var(--room-panel-solid)", self.css)
+        stroke = self.token(rule.group(1))
+        self.assertIn(".graph-partner{fill:var(--green);", self.original_css)
+        partner_fill = re.search(r"--green:(#[0-9a-f]{6});", self.original_css).group(1)
+        for bg in (self.token("room-panel-solid"), partner_fill):
+            self.assertGreaterEqual(contrast(stroke, bg), 3)
 
     def test_declared_composite_contrast_bounds(self):
         # The lightest declared wall behind nonoverlapping sections is the
