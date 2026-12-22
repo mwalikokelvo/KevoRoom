@@ -1688,3 +1688,75 @@ $("pill-talk").addEventListener("click", async () => {
     pillCall("pill_stop_listening");
   }
 });
+/* Auto-update popup: the server checks GitHub (cached 6h); this
+   device only asks the room. Silent offline / no release. Later
+   snoozes 24h, Skip hides that version only -- a newer one pops.
+   Update opens the asset/release page; nothing installs or
+   restarts itself. Reload is offered for after the server update. */
+const updateSkipKey = "kevoroom-update-skip";
+const updateSnoozeKey = "kevoroom-update-snooze";
+let updateShownFor = "";
+function updateSize(bytes) {
+  if (!bytes && bytes !== 0) return "";
+  if (bytes < 1024) return bytes + " B";
+  if (bytes < 1048576) return Math.round(bytes / 102.4) / 10 + " KB";
+  return Math.round(bytes / 104857.6) / 10 + " MB";
+}
+function showUpdate(info) {
+  if (updateShownFor === info.latest) return;
+  updateShownFor = info.latest;
+  const dlg = el("dialog", "", "update-dialog");
+  dlg.id = "update-dialog";
+  dlg.setAttribute("aria-labelledby", "update-title");
+  const title = el("h2", "Update available"); title.id = "update-title";
+  dlg.append(el("p", "Kevo Room update", "eyebrow"), title);
+  const when = info.published_at ? " \u00b7 " + info.published_at.slice(0, 10) : "";
+  dlg.append(el("p", "Version " + info.latest + when +
+    " (you have " + info.current + ")", "meta"));
+  if (info.name) dlg.append(el("p", info.name));
+  if (info.notes) dlg.append(el("p", info.notes, "update-notes"));
+  if (info.asset) dlg.append(el("p", info.asset.name +
+    (info.asset.size != null ? " \u00b7 " + updateSize(info.asset.size) : ""), "meta"));
+  const row = el("div", "", "row update-actions");
+  const now = el("button", "Update now"); now.type = "button";
+  const later = el("button", "Later", "secondary"); later.type = "button";
+  const skip = el("button", "Skip this version", "secondary"); skip.type = "button";
+  row.append(now, later, skip);
+  const after = el("div", "", "update-after"); after.hidden = true;
+  after.append(el("p", "Opened the download/release page. After the room " +
+    "server is updated, reload this app to pick up the new shell.", "meta"));
+  const reload = el("button", "Reload app", "secondary"); reload.type = "button";
+  reload.addEventListener("click", () => window.location.reload());
+  after.append(reload);
+  dlg.append(row, after);
+  now.addEventListener("click", () => {
+    window.open((info.asset && info.asset.url) || info.release_url,
+                "_blank", "noopener");
+    after.hidden = false; reload.focus();
+  });
+  later.addEventListener("click", () => {
+    localStorage.setItem(updateSnoozeKey, String(Date.now() + 86400000));
+    dlg.close();
+  });
+  skip.addEventListener("click", () => {
+    localStorage.setItem(updateSkipKey, info.latest);
+    dlg.close();
+  });
+  dlg.addEventListener("close", () => dlg.remove());
+  document.body.append(dlg);
+  if (dlg.showModal) dlg.showModal(); else dlg.setAttribute("open", "");
+  now.focus();
+}
+async function checkForUpdate() {
+  try {
+    const r = await fetch("/update-check", {cache: "no-store"});
+    if (!r.ok) return;
+    const info = await r.json();
+    if (!info || !info.available || !info.latest) return;
+    if (localStorage.getItem(updateSkipKey) === info.latest) return;
+    if (Number(localStorage.getItem(updateSnoozeKey) || 0) > Date.now()) return;
+    showUpdate(info);
+  } catch (e) { /* offline: silent, room unaffected */ }
+}
+checkForUpdate();
+setInterval(checkForUpdate, 21600000);  // every 6 hours

@@ -5,6 +5,7 @@ from pathlib import Path
 from .core import Room
 from .hardening import RateLimiter, WebPolicy, verify_github_signature
 from .imports import loads_bounded
+from .update_check import UpdateChecker
 
 STATIC = Path(__file__).parent / "static"
 STATIC_FILES = {
@@ -663,7 +664,8 @@ def _optimizer_overnight(room, owner, environ=None):
     with room.lock:
         return optimizer_tick(room, owner, sources, safe_keys=safe)
 
-def make_handler(room, limiter=None, policy=None):
+def make_handler(room, limiter=None, policy=None, update_checker=None):
+    update_checker = update_checker or UpdateChecker()
     limiter = limiter or RateLimiter()
     policy = policy or WebPolicy()  # bad allowlist config fails at startup
     class H(BaseHTTPRequestHandler):
@@ -755,6 +757,10 @@ def make_handler(room, limiter=None, policy=None):
             except PermissionError as e:
                 self._send(403, {"error": str(e)}); return
             if path == "/health": self._send(*health(room))
+            elif path == "/update-check":
+                # Cached server-side (6h); silent when no newer
+                # release. Never blocks or breaks the room.
+                self._send(200, update_checker.check())
             elif path in STATIC_FILES:
                 name, ctype = STATIC_FILES[path]
                 raw, gz, etag = _static(name)
