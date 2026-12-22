@@ -55,6 +55,17 @@ Serve it only on localhost or behind an HTTPS tunnel/proxy — never plain
 HTTP on a network: install/offline needs a secure context and the owner
 token must never cross in cleartext.
 
+Updates: the PWA pops a glass update dialog when a newer GitHub
+release exists (checked on load and every 6 hours; the server caches
+the GitHub lookup for 6 hours, so clients never hammer it). Later
+snoozes 24 hours, Skip hides that version only. Update now opens the
+release asset/page -- nothing installs or restarts itself; update the
+server, then reload the PWA. The repo is private, so set
+`KEVOROOM_GITHUB_TOKEN` (read-only, server environment only) to enable
+the check; without it, offline, or with no release, it stays silent.
+`KEVOROOM_UPDATE_CHECK=off` disables it. Current version is
+`kevoroom/__init__.py` `__version__`.
+
 ## E2EE private rooms
 
 Server-blind encrypted rooms: device X25519 keys, per-version room keys

@@ -380,6 +380,30 @@ body.contrast .factory .count-chip{background:#000;color:#ffff00;border-color:#f
 fieldset{border:1px solid var(--line);border-radius:var(--radius-s);display:grid;gap:.35rem;margin:.6rem 0;padding:.7rem}
 fieldset label{display:flex;gap:.5rem;align-items:center;font-weight:400}
 fieldset input[type=checkbox]{min-height:auto;width:auto}
+/* Auto-update popup: dark-tinted frosted glass over the room;
+   solid fallback where backdrop-filter / transparency is off. */
+.update-dialog{
+  width:min(30rem,calc(100vw - 2rem));max-height:calc(100dvh - 2rem);
+  overflow:auto;color:var(--ink);border:1px solid var(--line);
+  border-radius:1.35rem;padding:1.4rem;
+  background:linear-gradient(145deg,rgba(13,43,38,.82),rgba(8,28,25,.78));
+  box-shadow:var(--shadow);backdrop-filter:blur(20px) saturate(140%);
+}
+.update-dialog::backdrop{background:rgba(1,6,5,.55);backdrop-filter:blur(4px)}
+.update-notes{white-space:pre-wrap;overflow-wrap:anywhere;max-height:12rem;
+  overflow:auto;color:var(--muted)}
+.update-actions button{flex:1 1 8rem}
+.update-after{margin-top:.8rem}
+@supports not (backdrop-filter:blur(1px)){
+  .update-dialog{background:#0a2420}
+  .update-dialog::backdrop{background:rgba(1,6,5,.8)}
+}
+@media (prefers-reduced-transparency:reduce){
+  .update-dialog{background:#0a2420;backdrop-filter:none}
+  .update-dialog::backdrop{backdrop-filter:none}
+}
+body.contrast .update-dialog{background:#000;border-color:#fff;backdrop-filter:none}
+@media (max-width:640px){.update-actions button{flex:1 1 100%}}
 
 /* Always & Forever dark frost. Solid is the default; only a supported,
    transparency-permitted compositor gets the glass material. */
