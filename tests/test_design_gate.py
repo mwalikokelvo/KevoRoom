@@ -1,3 +1,5 @@
+from pathlib import Path
+import re
 import unittest
 from kevoroom.design_gate import check_brief, contrast, scan_css, ship_check
 
@@ -103,6 +105,58 @@ class T(unittest.TestCase):
         clean = ("a{font-family:Georgia,serif;display:flex;gap:1rem;"
                  "padding:8px}:focus{outline:2px solid}")
         self.assertTrue(ship_check(GOOD, clean)["pass"])
+
+
+class RoomGlass(unittest.TestCase):
+    def setUp(self):
+        static = Path(__file__).resolve().parents[1] / "kevoroom" / "static"
+        css = (static / "styles.css").read_text(encoding="utf-8")
+        self.assertTrue("Always & Forever dark frost" in css, "dark-frost layer absent")
+        self.css = css.split("Always & Forever dark frost", 1)[1]
+        self.html = (static / "index.html").read_text(encoding="utf-8")
+
+    def token(self, name):
+        return re.search(r"--" + name + r":([^;]+);", self.css).group(1)
+
+    def test_room_uses_guarded_static_material_and_solid_fallback(self):
+        self.assertIn('href="/styles.css"', self.html)
+        for marker in ('class="topbar"', 'class="rail"', 'id="pill"', 'id="drawer"'):
+            self.assertIn(marker, self.html)
+        scope = "body:not(.contrast) "
+        panel = scope + "main section"
+        floating = scope + ":is(.topbar,.rail,#pill,#drawer)"
+        solid, glass = self.css.split("@supports", 1)
+        for feature in ("(prefers-color-scheme: dark)", "not (prefers-contrast: more)",
+                        "not (forced-colors: active)"):
+            self.assertIn(feature, solid)
+        for selector, role in ((panel, "panel"), (floating, "float")):
+            self.assertRegex(solid, re.escape(selector) + r"\s*\{\s*background:var\(--room-" + role
+                             + r"-solid\);color:var\(--ink\);backdrop-filter:none;")
+            self.assertIn(selector, glass)
+            self.assertIn("rgba(var(--room-frost-rgb),var(--room-" + role + "-alpha))", glass)
+        self.assertIn("not (prefers-reduced-transparency: reduce)", glass)
+        self.assertIn("backdrop-filter:blur(18px) saturate(1.25)", glass)
+        self.assertNotRegex(self.css, r"\b(?:animation|transition)(?:-[a-z]+)?:")
+        self.assertIn(scope + ":focus-visible{outline-color:var(--focus)}", solid)
+
+    def test_declared_composite_contrast_bounds(self):
+        # The lightest declared wall behind nonoverlapping sections is the
+        # top of the room's gradient. Floating surfaces may cross any content,
+        # so bound their backdrop by pure white, not a pleasant dark example.
+        self.assertIn("linear-gradient(160deg,var(--room-backdrop-light),#050f0c)", self.css)
+        self.assertEqual(float(self.token("room-panel-alpha")), .58)
+        self.assertEqual(float(self.token("room-float-alpha")), .70)
+        tint = [int(n) for n in self.token("room-frost-rgb").split(",")]
+        self.assertEqual(tint, [6, 32, 26])
+        surfaces = [self.token("room-panel-solid"), self.token("room-float-solid")]
+        for alpha, backdrop in ((.58, self.token("room-backdrop-light")), (.70, "#ffffff")):
+            channels = [int(backdrop[i:i+2], 16) for i in (1, 3, 5)]
+            surfaces.append("#" + "".join(f"{int(t*alpha + b*(1-alpha) + .99999):02x}"
+                                          for t, b in zip(tint, channels)))
+        for bg in surfaces:
+            for token, minimum in (("ink", 6), ("muted", 4.5), ("focus", 3)):
+                with self.subTest(background=bg, token=token):
+                    self.assertGreaterEqual(contrast(self.token(token), bg), minimum)
 
 if __name__ == "__main__":
     unittest.main()
