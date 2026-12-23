@@ -49,13 +49,13 @@ def encode(kind, role, summary, evidence=None, ref=""):
     if ref:
         payload["ref"] = ref
     return json.dumps(validate(payload), sort_keys=True,
-                      separators=(",", ":"))
+                      ensure_ascii=False, separators=(",", ":"))
 
 
 def decode(body):
     """Parse and validate a typed message body; ValueError if malformed."""
-    if not isinstance(body, str) or len(body) > 8000:
-        raise ValueError("typed message body must be text, max 8000 chars")
+    if not isinstance(body, str) or len(body) > 16000:
+        raise ValueError("typed message body must be text, max 16000 chars")
     try:
         payload = json.loads(body)
     except ValueError:

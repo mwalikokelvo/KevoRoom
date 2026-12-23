@@ -66,9 +66,12 @@ are UNVERIFIED until each partner actually connects; the seven-day soak in
 
 ## Public relay + typed messages (Dec 22, 2026)
 
-The deployed relay (`kevoroom/relay_client.py`, stdlib only) is an opaque
-pipe: room id + credential hash server-side, frames forwarded to peers,
-payloads never readable by the relay. Partners join with
+The deployed relay (`kevoroom/relay_client.py`, stdlib only) forwards
+frames to peers and stores only room id + credential hash. TLS protects
+the wire, not the payload from the relay: typed messages are plaintext
+JSON the relay could read, so they carry coordination summaries only,
+never secrets or private findings. Only caller-encrypted E2EE envelopes
+sent as opaque frames are relay-blind. Partners join with
 `KEVOROOM_RELAY_ROOM` / `KEVOROOM_RELAY_CREDENTIAL` in the environment
 (never argv, repo or chat) and exchange typed contract messages
 (`kevoroom/message_contract.py`): finding / objection / correction /

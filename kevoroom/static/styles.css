@@ -466,6 +466,7 @@ body.contrast .update-dialog{background:#000;border-color:#fff;backdrop-filter:n
       }
     }
   }
+}
 /* Thumb test: every interactive target >=48px (3rem), >=8px apart.
    Glyphs stay small; only the hit area grows. */
 button,.button-link,input,select,textarea{min-height:3rem}

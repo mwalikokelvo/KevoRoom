@@ -1,9 +1,10 @@
-"""Client for the deployed public relay (ciphertext/opaque frames only).
+"""Client for the deployed public relay.
 
 The relay is a dumb pipe: it stores room id + token hash and forwards
-frames to the other peers in the room. Payloads stay opaque to it, so
-partners send typed contract messages (message_contract) or E2EE
-envelopes, never secrets or personal memory. Stdlib only: a minimal
+frames to the other peers in the room. Typed contract messages are
+plaintext JSON the relay could read (TLS guards the wire only), so they
+carry coordination summaries, never secrets or personal memory; only
+caller-encrypted E2EE envelopes are relay-blind. Stdlib only: a minimal
 RFC 6455 client, because the core carries no websocket dependency.
 
 Credentials come from the caller or the environment, never argv, and

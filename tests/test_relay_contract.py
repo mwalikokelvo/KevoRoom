@@ -56,6 +56,29 @@ class CoreTypedTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.room.post_message(self.partner, "ops", body, kind="done")
 
+    def test_unicode_summary_roundtrips(self):
+        body = encode("done", "build", "é" * 2000)
+        self.assertEqual(decode(body)["summary"], "é" * 2000)
+
+    def test_attention_respects_room_pause_and_ranks_before_limit(self):
+        self.room.post_message(
+            self.partner, "ops",
+            encode("blocked", "build", "old stop"), kind="blocked")
+        for n in range(20):
+            self.room.post_message(
+                self.partner, "ops",
+                encode("objection", "review", f"objection {n}"),
+                kind="objection")
+        attention = self.room.inbox(self.owner)["attention"]
+        self.assertEqual(attention[0]["kind"], "blocked")
+        self.room.post_message(
+            self.owner, "ops",
+            encode("blocked", "review", "owner stop"), kind="blocked")
+        self.assertTrue(self.room.inbox(self.partner)["attention"])
+        self.room.set_pause(self.owner, "room", "ops", True)
+        self.assertEqual(self.room.inbox(self.partner)["attention"], [])
+        self.assertTrue(self.room.inbox(self.owner)["attention"])
+
     def test_inbox_attention_blocked_first(self):
         self.room.post_message(
             self.partner, "ops",
@@ -114,7 +137,10 @@ class FakeRelay:
         try:
             while True:
                 while len(buf) < 2:
-                    buf += conn.recv(4096)
+                    chunk = conn.recv(4096)
+                    if not chunk:
+                        return
+                    buf += chunk
                 length = buf[1] & 0x7F
                 offset = 2
                 if length == 126:
@@ -123,7 +149,10 @@ class FakeRelay:
                 mask = buf[offset:offset + 4]
                 offset += 4
                 while len(buf) < offset + length:
-                    buf += conn.recv(4096)
+                    chunk = conn.recv(4096)
+                    if not chunk:
+                        return
+                    buf += chunk
                 payload = bytes(b ^ mask[i % 4] for i, b in
                                 enumerate(buf[offset:offset + length]))
                 buf = buf[offset + length:]
@@ -141,6 +170,13 @@ class FakeRelay:
 
     def close(self):
         self.sock.close()
+        with self.lock:
+            peers, self.peers = self.peers, []
+        for peer in peers:
+            try:
+                peer.close()
+            except OSError:
+                pass
 
 
 class RelayClientTest(unittest.TestCase):
@@ -179,6 +215,9 @@ class ThumbTest(unittest.TestCase):
         self.assertIn("min-height:3rem", layer)
         self.assertIn("min-width:3rem", layer)
         self.assertIn("gap:.5rem", layer)
+        before = css[:css.index("Thumb test")]
+        self.assertEqual(before.count("{") - before.count("}"), 0,
+                         "thumb layer must sit outside any media query")
 
 
 if __name__ == "__main__":

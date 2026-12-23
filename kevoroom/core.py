@@ -575,7 +575,11 @@ class Room:
             "WHERE m.kind IN ('blocked','blocker','objection') "
             "AND m.agent_id!=? AND rm.visibility NOT LIKE 'public%' "
             "AND COALESCE(m.moderation_status,'visible')='visible' "
-            "ORDER BY m.created DESC LIMIT 20", (actor["id"], actor["id"]))]
+            "AND (rm.paused=0 OR ?) "
+            "ORDER BY CASE WHEN m.kind IN ('blocked','blocker') "
+            "THEN 0 ELSE 1 END, m.created DESC LIMIT 20",
+            (actor["id"], actor["id"],
+             1 if actor["role"] == "owner" else 0))]
         rank = {"blocked": 0, "blocker": 0, "objection": 1}
         attention.sort(key=lambda d: (rank.get(d["kind"], 2),
                                       -d["created"]))
