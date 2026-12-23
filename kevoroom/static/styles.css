@@ -466,4 +466,13 @@ body.contrast .update-dialog{background:#000;border-color:#fff;backdrop-filter:n
       }
     }
   }
+/* Thumb test: every interactive target >=48px (3rem), >=8px apart.
+   Glyphs stay small; only the hit area grows. */
+button,.button-link,input,select,textarea{min-height:3rem}
+button.ghost,.rail button,.view-chip,.view-delete{min-height:3rem;min-width:3rem}
+.seat{min-height:3rem;min-width:3rem}
+.ask input{min-height:3rem}
+.top-actions,.rail,.views,.row{gap:.5rem}
+@media (max-width:640px){
+  .top-actions button{min-height:3rem;padding:.5rem .65rem}
 }

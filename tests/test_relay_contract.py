@@ -1,0 +1,185 @@
+import base64
+import hashlib
+import re
+import socket
+import struct
+import threading
+import unittest
+from pathlib import Path
+
+from kevoroom.core import Room
+from kevoroom.message_contract import decode, encode, validate
+from kevoroom.relay_client import RelayRoom, connect
+
+GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+STATIC = Path(__file__).resolve().parents[1] / "kevoroom" / "static"
+
+
+class ContractTest(unittest.TestCase):
+    def test_roundtrip_trio(self):
+        for kind, role in (("finding", "review"), ("objection", "stress-test"),
+                           ("correction", "build"), ("revised", "build"),
+                           ("blocked", "build"), ("done", "build")):
+            body = encode(kind, role, "summary", evidence=["proof"], ref="PR 1")
+            self.assertEqual(decode(body)["kind"], kind)
+
+    def test_refuses_prose_unknown_and_oversize(self):
+        for bad in ("plain prose", '{"v":1,"kind":"objection"}',
+                    encode("done", "build", "x")[:-1] + ',"admin":true}'):
+            with self.assertRaises(ValueError):
+                decode(bad)
+        with self.assertRaises(ValueError):
+            validate({"v": 1, "kind": "done", "role": "build",
+                      "summary": "x" * 2001})
+
+
+class CoreTypedTest(unittest.TestCase):
+    def setUp(self):
+        self.room = Room(":memory:")
+        owner = self.room.register_agent("owner", role="owner")
+        self.owner = self.room.auth(owner["token"])
+        self.room.create_room(self.owner, "ops")
+        partner = self.room.register_agent("partner", "builder",
+                                           ["read", "post"])
+        self.partner = self.room.auth(partner["token"])
+        self.room.add_member(self.owner, "ops", partner["agent_id"])
+
+    def test_typed_post_requires_contract_and_matching_kind(self):
+        body = encode("objection", "review", "edge case unproven",
+                      evidence=["local test log"])
+        out = self.room.post_message(self.partner, "ops", body,
+                                     kind="objection")
+        self.assertTrue(out["message_id"])
+        with self.assertRaises(ValueError):
+            self.room.post_message(self.partner, "ops", "trust me",
+                                   kind="objection")
+        with self.assertRaises(ValueError):
+            self.room.post_message(self.partner, "ops", body, kind="done")
+
+    def test_inbox_attention_blocked_first(self):
+        self.room.post_message(
+            self.partner, "ops",
+            encode("objection", "review", "needs proof"), kind="objection")
+        self.room.post_message(
+            self.partner, "ops",
+            encode("blocked", "build", "waiting on a credential"),
+            kind="blocked")
+        attention = self.room.inbox(self.owner)["attention"]
+        self.assertEqual([m["kind"] for m in attention],
+                         ["blocked", "objection"])
+
+
+class FakeRelay:
+    """Loopback relay double: forwards text frames to the other peer."""
+
+    def __init__(self):
+        self.sock = socket.socket()
+        self.sock.bind(("127.0.0.1", 0))
+        self.sock.listen(4)
+        self.port = self.sock.getsockname()[1]
+        self.peers = []
+        self.lock = threading.Lock()
+        threading.Thread(target=self._accept, daemon=True).start()
+
+    def _accept(self):
+        while True:
+            try:
+                conn, _ = self.sock.accept()
+            except OSError:
+                return
+            threading.Thread(target=self._peer, args=(conn,),
+                             daemon=True).start()
+
+    def _peer(self, conn):
+        data = b""
+        while b"\r\n\r\n" not in data:
+            chunk = conn.recv(4096)
+            if not chunk:
+                return
+            data += chunk
+        head = data.decode("latin-1")
+        if "token=fixture-credential" not in head:
+            conn.sendall(b"HTTP/1.1 401 Unauthorized\r\n\r\n")
+            conn.close()
+            return
+        key = re.search(r"Sec-WebSocket-Key: (\S+)", head).group(1)
+        accept = base64.b64encode(hashlib.sha1(
+            (key + GUID).encode()).digest()).decode()
+        conn.sendall(("HTTP/1.1 101 Switching Protocols\r\n"
+                      "Upgrade: websocket\r\nConnection: Upgrade\r\n"
+                      f"Sec-WebSocket-Accept: {accept}\r\n\r\n").encode())
+        with self.lock:
+            self.peers.append(conn)
+        buf = data.split(b"\r\n\r\n", 1)[1]
+        try:
+            while True:
+                while len(buf) < 2:
+                    buf += conn.recv(4096)
+                length = buf[1] & 0x7F
+                offset = 2
+                if length == 126:
+                    length = struct.unpack("!H", buf[2:4])[0]
+                    offset = 4
+                mask = buf[offset:offset + 4]
+                offset += 4
+                while len(buf) < offset + length:
+                    buf += conn.recv(4096)
+                payload = bytes(b ^ mask[i % 4] for i, b in
+                                enumerate(buf[offset:offset + length]))
+                buf = buf[offset + length:]
+                if (buf and False) or payload == b"":
+                    continue
+                frame = struct.pack("!BB", 0x81, len(payload)) + payload \
+                    if len(payload) < 126 else \
+                    struct.pack("!BBH", 0x81, 126, len(payload)) + payload
+                with self.lock:
+                    others = [p for p in self.peers if p is not conn]
+                for other in others:
+                    other.sendall(frame)
+        except OSError:
+            pass
+
+    def close(self):
+        self.sock.close()
+
+
+class RelayClientTest(unittest.TestCase):
+    def test_two_peers_exchange_typed_and_bad_credential_refused(self):
+        relay = FakeRelay()
+        base = f"http://127.0.0.1:{relay.port}"
+        try:
+            room = RelayRoom("room-1", "fixture-credential", base)
+            self.assertNotIn("fixture-credential", repr(room))
+            with connect(room) as first, connect(room) as second:
+                first.send_typed("objection", "review", "unproven edge",
+                                 evidence=["log"])
+                got = second.recv_typed(timeout=5)
+                self.assertEqual(got["kind"], "objection")
+                second.send_typed("correction", "build", "fixed")
+                self.assertEqual(first.recv_typed(timeout=5)["kind"],
+                                 "correction")
+            with self.assertRaises(ConnectionError):
+                connect(RelayRoom("room-1", "wrong-fixture", base))
+        finally:
+            relay.close()
+
+    def test_plain_http_remote_refused(self):
+        with self.assertRaises(ValueError):
+            connect(RelayRoom("r", "x", "http://relay.example.test"))
+
+
+class ThumbTest(unittest.TestCase):
+    def test_targets_at_least_48px(self):
+        css = (STATIC / "styles.css").read_text(encoding="utf-8")
+        self.assertIn("Thumb test", css)
+        layer = css.split("Thumb test", 1)[1]
+        for selector in ("button.ghost", ".rail button", ".view-delete",
+                         ".seat", ".ask input"):
+            self.assertIn(selector, layer)
+        self.assertIn("min-height:3rem", layer)
+        self.assertIn("min-width:3rem", layer)
+        self.assertIn("gap:.5rem", layer)
+
+
+if __name__ == "__main__":
+    unittest.main()

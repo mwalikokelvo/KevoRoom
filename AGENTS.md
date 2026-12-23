@@ -42,3 +42,8 @@ Every PR fills the Prompt Pyramid checklist in the PR template.
 - Harvest after every study/PR: `harvest_check` per-app verdict or
   reject with evidence; shared core once, each app only its slice.
 - Corrections become rules once (`add_rule`), applied everywhere.
+- CLAIM = PROOF (user, Dec 22, 2026): no built/queued/merged/released/
+  done claim without checking the canonical source (this repo / canonical
+  spine / filesystem) in the same breath; never declare work missing from
+  one unchecked location; diverged duplicates are unified, never written
+  in parallel; agents audit their own claims.
