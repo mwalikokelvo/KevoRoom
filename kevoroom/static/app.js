@@ -83,7 +83,7 @@ function fill(id, items, empty, total) {
 function clearDashboard() {
   generation += 1;
   $("update-dialog")?.remove();
-  ["needs", "flight", "blocked", "done", "presence", "recipes", "catalogue", "moderation", "activity", "partner-table", "counts", "work-view", "routines", "notifications", "git-repos", "lanes", "board", "seats", "integrations", "gate", "assists", "optimizer"].forEach((id) => $(id).replaceChildren());
+  ["needs", "flight", "blocked", "done", "presence", "recipes", "catalogue", "moderation", "activity", "partner-table", "counts", "work-view", "routines", "notifications", "git-repos", "lanes", "board", "seats", "integrations", "gate", "assists", "optimizer", "replay-lanes", "replay-latest", "replay-notes"].forEach((id) => $(id).replaceChildren());
   $("summary").textContent = "Sign in to see what needs you.";
   $("live-state").textContent = "Live updates off until sign-in.";
   $("digest").textContent = "No digest loaded yet.";
@@ -382,6 +382,7 @@ async function load(quiet = false) {
     await loadOptimizer(gen);
     await loadDesk(gen);
     await loadPill(gen);
+    await loadReplay(gen);
     await loadCatalogue(gen);
     if (!quiet) setStatus("Loaded " + new Date(d.generated_at * 1000).toLocaleTimeString() + ".");
     $("live-state").textContent = "Live \u00b7 updated " +
@@ -522,6 +523,110 @@ function recipeCard(r) {
   row.append(dry, toggleBtn); c.append(row);
   return c;
 }
+let replayId = null, replayView = null;
+function renderReplay(v) {
+  replayView = v;
+  const meta = $("replay-meta");
+  meta.textContent = v.title + " · " + v.events.length + " events shown · " +
+    (v.sealed ? "sealed" : "recording") + " · local-only, never exported";
+  const cursor = $("replay-cursor");
+  const bounds = v.bounds[v.timeline] || [];
+  if (bounds.length) {
+    cursor.min = bounds[0]; cursor.max = bounds[1];
+    cursor.step = v.timeline === "wall" ? Math.max(1, Math.floor((bounds[1]-bounds[0])/100) || 1) : 1;
+    if (v.latest_at.cursor == null) cursor.value = bounds[1];
+  }
+  $("replay-cursor-label").textContent = v.timeline === "wall"
+    ? new Date(Number(cursor.value)).toLocaleTimeString()
+    : "seq " + cursor.value;
+  const cards = v.lanes.map((lane) => {
+    const section = el("article", "", "lane");
+    const head = el("div", "", "lane-head");
+    head.append(el("h3", lane.entity_path),
+      el("span", "now: " + lane.current_state, "meta"));
+    section.append(head);
+    const row = el("div", "", "row");
+    lane.segments.forEach((seg) => {
+      const chip = el("span", seg.state + " · #" + seg.from_seq +
+        (seg.to_seq ? "–" + seg.to_seq : "–") +
+        (seg.label ? " · " + seg.label : ""),
+        "state-chip state-" + seg.state);
+      row.append(chip);
+    });
+    section.append(row);
+    return section;
+  });
+  fill("replay-lanes", cards, "No recording yet. Capture a room snapshot to replay it.");
+  const latest = Object.entries(v.latest_at.entities).map(([path, e]) => {
+    const c = el("article", "", "card");
+    c.append(el("h3", path + " — " + e.state),
+      el("p", "latest at cursor · seq " + e.seq + " · " +
+        new Date(e.wall_ms).toLocaleTimeString() +
+        (e.label ? " · " + e.label : ""), "meta"));
+    return c;
+  });
+  fill("replay-latest", latest, "");
+  const notes = v.notes.map((n) => {
+    const c = el("article", "", "card");
+    c.append(el("h3", "Reviewer " + n.verdict + " · seq " + n.seq),
+      el("p", n.author + ": " + n.text, "meta"));
+    return c;
+  });
+  fill("replay-notes", notes, "No reviewer notes yet.");
+}
+async function loadReplay(gen, at, incident) {
+  try {
+    if (!replayId) {
+      const list = await api("replay_list", {});
+      if (!list.length) { fill("replay-lanes", [], "No recording yet. Capture a room snapshot to replay it."); return; }
+      replayId = list[0].recording_id;
+    }
+    // Polls must not wipe the scrub position: keep the cursor as `at`.
+    if (at == null && replayView && !incident)
+      at = Number($("replay-cursor").value);
+    const v = incident
+      ? (await api("replay_incident", {recording_id: replayId})).view
+      : await api("replay_view", {recording_id: replayId,
+          timeline: $("replay-timeline").value,
+          at: at == null ? null : Number(at)});
+    if (gen != null && gen !== generation) return;
+    renderReplay(v);
+  } catch (e) { if (gen == null) setStatus(e.message); }
+}
+$("replay-capture").addEventListener("click", async () => {
+  try {
+    const out = await api("replay_capture", {title: "Room snapshot"});
+    replayId = out.recording_id; replayView = null;
+    setStatus("Captured local-only recording: " + out.events + " events.");
+    await loadReplay(null);
+  } catch (e) { setStatus(e.message); }
+});
+$("replay-incident").addEventListener("click", () => loadReplay(null, null, true));
+$("replay-timeline").addEventListener("change", () => { replayView = null; loadReplay(null); });
+$("replay-cursor").addEventListener("change", (e) => loadReplay(null, e.target.value));
+$("replay-note-add").addEventListener("click", async () => {
+  const text = $("replay-note-text").value.trim();
+  if (!replayId || !text) { setStatus("Write a reviewer note first."); return; }
+  try {
+    const seq = replayView && replayView.timeline === "seq"
+      ? Number($("replay-cursor").value)
+      : Math.max(0, ...Object.values(replayView ? replayView.latest_at.entities : {}).map((e) => e.seq));
+    await api("replay_note", {recording_id: replayId, seq,
+      verdict: $("replay-note-verdict").value, text});
+    $("replay-note-text").value = "";
+    await loadReplay(null);
+  } catch (e) { setStatus(e.message); }
+});
+$("replay-blueprint").addEventListener("click", async () => {
+  try {
+    const bp = await api("replay_blueprint", {recording_id: replayId,
+      timeline: $("replay-timeline").value});
+    const out = $("replay-blueprint-out");
+    out.hidden = false;
+    out.textContent = "Shareable blueprint (layout only, no ids or labels):\n" +
+      JSON.stringify(bp, null, 2);
+  } catch (e) { setStatus(e.message); }
+});
 async function loadRecipes(gen) {
   const recipes = await api("automation_list");
   if (gen !== undefined && gen !== generation) return;
@@ -1473,7 +1578,7 @@ $("tb-check").addEventListener("click", async () => {
 
 // UI shell: one calm group at a time (Dec 13 overhaul). DOM/API unchanged.
 (function uiShell(){
-  const groups={overview:["hero-h","views-h","signin-h","activity-h","needs-h","flight-h","blocked-h","done-h"],
+  const groups={overview:["hero-h","views-h","signin-h","activity-h","replay-h","needs-h","flight-h","blocked-h","done-h"],
     work:["work-h","board-h","routines-h","notifications-h"],
     partners:["presence-h","seats-h","integrations-h","digest-h"],
     code:["lanes-h","gate-h"],

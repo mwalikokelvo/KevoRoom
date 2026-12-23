@@ -119,7 +119,10 @@ TOOLS = ["whoami", "inbox", "post", "claim_task", "heartbeat_claim", "release_cl
          "bots_rollback", "bots_diff", "bots_export", "bots_import",
          "bots_memory_propose", "bots_memory_promote", "bots_memory",
          "bots_trust_check", "bots_trust_confirm", "bots_missed_call", "bots_optout",
-         "bots_preapprove"]
+         "bots_preapprove",
+         "replay_start", "replay_record", "replay_seal", "replay_list",
+         "replay_view", "replay_note", "replay_blueprint",
+         "replay_apply_blueprint", "replay_incident", "replay_capture"]
 
 E2EE_READ_METHODS = {"messages", "inbox", "list_devices", "room_key_wraps",
                      "e2ee_status", "export", "presence"}
@@ -228,6 +231,16 @@ def _dispatch(room, token, method, args):
         "digest": lambda: room.digest(actor),
         "dashboard": lambda: room.dashboard(actor, args.get("day_start")),
         "ask": lambda: room.ask(actor, args.get("query", "")),
+        "replay_start": lambda: __import__("kevoroom.replay", fromlist=["x"]).start_recording(room, actor, args["title"]),
+        "replay_record": lambda: __import__("kevoroom.replay", fromlist=["x"]).record_event(room, actor, args["recording_id"], args["entity_path"], args["state"], args.get("label", ""), args.get("detail", ""), args.get("wall_ms")),
+        "replay_seal": lambda: __import__("kevoroom.replay", fromlist=["x"]).seal_recording(room, actor, args["recording_id"]),
+        "replay_list": lambda: __import__("kevoroom.replay", fromlist=["x"]).list_recordings(room, actor),
+        "replay_view": lambda: __import__("kevoroom.replay", fromlist=["x"]).view(room, actor, args["recording_id"], args.get("timeline", "seq"), args.get("start"), args.get("end"), args.get("at"), args.get("prefix"), args.get("kinds")),
+        "replay_note": lambda: __import__("kevoroom.replay", fromlist=["x"]).add_note(room, actor, args["recording_id"], args["seq"], args["verdict"], args["text"]),
+        "replay_blueprint": lambda: __import__("kevoroom.replay", fromlist=["x"]).blueprint(room, actor, args.get("recording_id"), args.get("timeline", "seq"), args.get("preset")),
+        "replay_apply_blueprint": lambda: __import__("kevoroom.replay", fromlist=["x"]).apply_blueprint(room, actor, args["recording_id"], args["blueprint"]),
+        "replay_incident": lambda: __import__("kevoroom.replay", fromlist=["x"]).incident_view(room, actor, args["recording_id"]),
+        "replay_capture": lambda: __import__("kevoroom.replay", fromlist=["x"]).capture(room, actor, args.get("title", "Room snapshot")),
         "list_views": lambda: room.list_views(actor),
         "save_view": lambda: room.save_view(actor, args["name"], args.get("query", "")),
         "delete_view": lambda: room.delete_view(actor, args["view_id"]),

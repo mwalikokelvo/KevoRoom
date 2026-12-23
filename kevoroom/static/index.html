@@ -137,6 +137,39 @@
     <div id="activity" class="repo-lanes"></div>
   </section>
 
+  <section aria-labelledby="replay-h" class="activity-panel">
+    <div class="section-head">
+      <div>
+        <p class="eyebrow">local-only recording &#183; shareable blueprint</p>
+        <h2 id="replay-h">Run replay</h2>
+      </div>
+      <p id="replay-meta" class="live-state" aria-live="polite">Sign in to replay a run.</p>
+    </div>
+    <div class="row">
+      <button id="replay-capture" type="button" class="secondary">Capture room snapshot</button>
+      <button id="replay-incident" type="button" class="secondary">Incident preset</button>
+      <label for="replay-timeline">Timeline</label>
+      <select id="replay-timeline">
+        <option value="seq">Event sequence</option>
+        <option value="wall">Wall clock</option>
+      </select>
+    </div>
+    <label for="replay-cursor">Replay cursor <span id="replay-cursor-label" class="meta"></span></label>
+    <input id="replay-cursor" type="range" min="0" max="0" value="0" step="1">
+    <div id="replay-lanes" class="repo-lanes"></div>
+    <div id="replay-latest"></div>
+    <div id="replay-notes"></div>
+    <div class="row">
+      <input id="replay-note-text" type="text" autocomplete="off" placeholder="Reviewer note at cursor">
+      <select id="replay-note-verdict" aria-label="Reviewer verdict">
+        <option value="note">note</option><option value="pass">pass</option><option value="flag">flag</option>
+      </select>
+      <button id="replay-note-add" type="button" class="secondary">Add reviewer note</button>
+      <button id="replay-blueprint" type="button" class="secondary">Shareable blueprint</button>
+    </div>
+    <pre id="replay-blueprint-out" class="meta" hidden></pre>
+  </section>
+
   <div class="panel-grid">
     <section aria-labelledby="needs-h"><h2 id="needs-h">Asks waiting on you</h2><div id="needs"></div></section>
     <section aria-labelledby="flight-h"><h2 id="flight-h">In flight</h2><div id="flight"></div></section>
