@@ -199,6 +199,36 @@ class RelayClientTest(unittest.TestCase):
         finally:
             relay.close()
 
+    def test_recv_timeout_mid_frame_keeps_stream_in_sync(self):
+        import socket as _socket
+        from kevoroom.relay_client import RelayConnection
+        left, right = _socket.socketpair()
+        conn = RelayConnection.__new__(RelayConnection)
+        conn._sock, conn._buf = left, b""
+        try:
+            right.sendall(b"\x81\x05h")
+            with self.assertRaises(TimeoutError):
+                conn.recv_text(timeout=0.2)
+            right.sendall(b"ello")
+            self.assertEqual(conn.recv_text(timeout=2), "hello")
+        finally:
+            left.close(); right.close()
+
+    def test_no_proxy_wildcard_bypasses_proxy(self):
+        import os
+        from unittest import mock
+        from kevoroom.relay_client import RelayConnection
+        import urllib.parse
+        url = urllib.parse.urlsplit("https://relay.example.test")
+        with mock.patch.dict(os.environ,
+                             {"https_proxy": "http://127.0.0.1:9",
+                              "no_proxy": "*"}, clear=False), \
+                mock.patch("kevoroom.relay_client.socket."
+                           "create_connection") as dial:
+            RelayConnection._dial(url, 443, 5)
+            dial.assert_called_once_with(("relay.example.test", 443),
+                                         timeout=5)
+
     def test_plain_http_remote_refused(self):
         with self.assertRaises(ValueError):
             connect(RelayRoom("r", "x", "http://relay.example.test"))

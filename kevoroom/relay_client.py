@@ -107,7 +107,8 @@ class RelayConnection:
             os.environ.get("HTTPS_PROXY") or ""
         no_proxy = os.environ.get("no_proxy") or \
             os.environ.get("NO_PROXY") or ""
-        bypass = any(url.hostname == part.strip().lstrip(".") or
+        bypass = no_proxy.strip() == "*" or any(
+                     url.hostname == part.strip().lstrip(".") or
                      url.hostname.endswith("." + part.strip().lstrip("."))
                      for part in no_proxy.split(",") if part.strip())
         if url.scheme != "https" or not proxy or bypass:
@@ -175,25 +176,57 @@ class RelayConnection:
     def send_typed(self, kind, role, summary, evidence=None, ref=""):
         self.send_text(_encode_typed(kind, role, summary, evidence, ref))
 
+    def _next_frame(self):
+        """One complete frame, or None if more bytes must arrive.
+        Nothing is consumed until the whole frame is buffered, so a
+        receive timeout mid-frame never desynchronizes the stream."""
+        buf = self._buf
+        if len(buf) < 2:
+            return None
+        fin, opcode = buf[0] & 0x80, buf[0] & 0x0F
+        length, offset = buf[1] & 0x7F, 2
+        if length == 126:
+            if len(buf) < offset + 2:
+                return None
+            length = struct.unpack("!H", buf[offset:offset + 2])[0]
+            offset += 2
+        elif length == 127:
+            if len(buf) < offset + 8:
+                return None
+            length = struct.unpack("!Q", buf[offset:offset + 8])[0]
+            offset += 8
+        if length > MAX_FRAME:
+            raise ConnectionError("relay frame too large")
+        mask = None
+        if buf[1] & 0x80:
+            if len(buf) < offset + 4:
+                return None
+            mask = buf[offset:offset + 4]
+            offset += 4
+        if len(buf) < offset + length:
+            return None
+        payload = buf[offset:offset + length]
+        self._buf = buf[offset + length:]
+        if mask:
+            payload = bytes(b ^ mask[i % 4]
+                            for i, b in enumerate(payload))
+        return fin, opcode, payload
+
     def recv_text(self, timeout=None):
         if timeout is not None:
             self._sock.settimeout(timeout)
-        parts = []
+        parts = getattr(self, "_parts", None)
+        if parts is None:
+            parts = self._parts = []
         while True:
-            first, second = self._read_exact(2)
-            fin, opcode = first & 0x80, first & 0x0F
-            length = second & 0x7F
-            if length == 126:
-                length = struct.unpack("!H", self._read_exact(2))[0]
-            elif length == 127:
-                length = struct.unpack("!Q", self._read_exact(8))[0]
-            if length > MAX_FRAME:
-                raise ConnectionError("relay frame too large")
-            mask = self._read_exact(4) if second & 0x80 else None
-            payload = self._read_exact(length)
-            if mask:
-                payload = bytes(b ^ mask[i % 4]
-                                for i, b in enumerate(payload))
+            frame = self._next_frame()
+            if frame is None:
+                chunk = self._sock.recv(4096)
+                if not chunk:
+                    raise ConnectionError("relay closed the connection")
+                self._buf += chunk
+                continue
+            fin, opcode, payload = frame
             if opcode == 0x9:  # ping -> pong, keep waiting
                 self._send_frame(0xA, payload)
                 continue
@@ -202,6 +235,7 @@ class RelayConnection:
             if opcode in (0x1, 0x2, 0x0):
                 parts.append(payload)
                 if fin:
+                    self._parts = []
                     return b"".join(parts).decode()
 
     def recv_typed(self, timeout=None):
