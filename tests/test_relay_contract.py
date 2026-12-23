@@ -128,11 +128,11 @@ class FakeRelay:
         key = re.search(r"Sec-WebSocket-Key: (\S+)", head).group(1)
         accept = base64.b64encode(hashlib.sha1(
             (key + GUID).encode()).digest()).decode()
+        with self.lock:
+            self.peers.append(conn)
         conn.sendall(("HTTP/1.1 101 Switching Protocols\r\n"
                       "Upgrade: websocket\r\nConnection: Upgrade\r\n"
                       f"Sec-WebSocket-Accept: {accept}\r\n\r\n").encode())
-        with self.lock:
-            self.peers.append(conn)
         buf = data.split(b"\r\n\r\n", 1)[1]
         try:
             while True:
@@ -156,7 +156,7 @@ class FakeRelay:
                 payload = bytes(b ^ mask[i % 4] for i, b in
                                 enumerate(buf[offset:offset + length]))
                 buf = buf[offset + length:]
-                if (buf and False) or payload == b"":
+                if payload == b"":
                     continue
                 frame = struct.pack("!BB", 0x81, len(payload)) + payload \
                     if len(payload) < 126 else \
