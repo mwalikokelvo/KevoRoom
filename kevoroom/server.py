@@ -45,7 +45,8 @@ def _static(name):
     _STATIC_CACHE[name] = ((st.st_mtime_ns, st.st_size), out)
     return out
 
-TOOLS = ["whoami", "inbox", "needs_you", "post", "claim_task", "heartbeat_claim", "release_claim",
+TOOLS = ["whoami", "inbox", "needs_you", "request_review", "ack_review",
+         "close_review", "list_reviews", "send_steer", "list_steer", "ack_steer", "post", "claim_task", "heartbeat_claim", "release_claim",
          "complete_task", "verify_task", "request_decision", "decide", "presence",
          "adapter_templates", "register_adapter", "checkin", "stale_agents", "digest", "dashboard",
          "ask", "list_views", "save_view", "delete_view", "set_view_flags",
@@ -121,7 +122,8 @@ TOOLS = ["whoami", "inbox", "needs_you", "post", "claim_task", "heartbeat_claim"
          "bots_trust_check", "bots_trust_confirm", "bots_missed_call", "bots_optout",
          "bots_preapprove"]
 
-E2EE_READ_METHODS = {"messages", "inbox", "needs_you", "list_devices", "room_key_wraps",
+E2EE_READ_METHODS = {"messages", "inbox", "needs_you", "list_reviews",
+                     "list_steer", "list_devices", "room_key_wraps",
                      "e2ee_status", "export", "presence"}
 
 def dispatch(room, token, method, args, limiter=None, client_key="local"):
@@ -170,6 +172,13 @@ def _dispatch(room, token, method, args):
         "messages": lambda: room.list_messages(actor, args["room"], args.get("limit", 50)),
         "inbox": lambda: room.inbox(actor),
         "needs_you": lambda: __import__("kevoroom.attention", fromlist=["needs_you"]).needs_you(room, actor),
+        "request_review": lambda: __import__("kevoroom.review_steer", fromlist=["request_review"]).request_review(room, actor, args["room"], args["reviewer"], args["subject_ref"], args.get("title", ""), args.get("ack_timeout_seconds", 3600)),
+        "ack_review": lambda: __import__("kevoroom.review_steer", fromlist=["ack_review"]).ack_review(room, actor, args["review_id"]),
+        "close_review": lambda: __import__("kevoroom.review_steer", fromlist=["close_review"]).close_review(room, actor, args["review_id"], args["outcome"], args.get("note", "")),
+        "list_reviews": lambda: __import__("kevoroom.review_steer", fromlist=["list_reviews"]).list_reviews(room, actor, args.get("pending_only", True)),
+        "send_steer": lambda: __import__("kevoroom.review_steer", fromlist=["send_steer"]).send_steer(room, actor, args["room"], args["target"], args["session_ref"], args["mode"], args.get("body", "")),
+        "list_steer": lambda: __import__("kevoroom.review_steer", fromlist=["list_steer"]).list_steer(room, actor, args.get("pending_only", True)),
+        "ack_steer": lambda: __import__("kevoroom.review_steer", fromlist=["ack_steer"]).ack_steer(room, actor, args["steer_id"]),
         "create_task": lambda: room.create_task(actor, args["room"], args["title"], args.get("repo", ""), args.get("status", "Queued"), args.get("gate")),
         "attach_prompt_gate": lambda: room.attach_prompt_gate(actor, args["task_id"], args.get("gate")),
         "validate_prompt_gate": lambda: room.validate_prompt_gate(actor, args.get("gate")),
