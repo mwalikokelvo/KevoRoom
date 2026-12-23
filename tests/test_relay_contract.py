@@ -9,7 +9,8 @@ from pathlib import Path
 
 from kevoroom.core import Room
 from kevoroom.message_contract import decode, encode, validate
-from kevoroom.relay_client import RelayRoom, connect
+from kevoroom.relay_client import (RelayRoom, connect, generate_identity,
+                                   open_typed, seal_typed)
 
 GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 STATIC = Path(__file__).resolve().parents[1] / "kevoroom" / "static"
@@ -121,7 +122,8 @@ class FakeRelay:
                 return
             data += chunk
         head = data.decode("latin-1")
-        if "token=fixture-credential" not in head:
+        self.last_head = head
+        if "Authorization: Bearer fixture-credential" not in head:
             conn.sendall(b"HTTP/1.1 401 Unauthorized\r\n\r\n")
             conn.close()
             return
@@ -186,11 +188,18 @@ class RelayClientTest(unittest.TestCase):
         try:
             room = RelayRoom("room-1", "fixture-credential", base)
             self.assertNotIn("fixture-credential", repr(room))
-            with connect(room) as first, connect(room) as second:
+            alice = generate_identity("alice")
+            bob = generate_identity("bob")
+            with connect(room, identity=alice,
+                         trusted={"bob": bob.public_key}) as first, \
+                    connect(room, identity=bob,
+                            trusted={"alice": alice.public_key}) as second:
+                self.assertNotIn("token=", relay.last_head.split("\r\n")[0])
                 first.send_typed("objection", "review", "unproven edge",
                                  evidence=["log"])
                 got = second.recv_typed(timeout=5)
                 self.assertEqual(got["kind"], "objection")
+                self.assertEqual(got["sender"], "alice")
                 second.send_typed("correction", "build", "fixed")
                 self.assertEqual(first.recv_typed(timeout=5)["kind"],
                                  "correction")
@@ -234,7 +243,76 @@ class RelayClientTest(unittest.TestCase):
             connect(RelayRoom("r", "x", "http://relay.example.test"))
 
 
+class SealedTypedTest(unittest.TestCase):
+    def setUp(self):
+        self.room = RelayRoom("room-1", "fixture-credential")
+        self.alice = generate_identity("alice")
+        self.mallory = generate_identity("alice")  # same name, wrong key
+
+    def test_ciphertext_hides_summary_and_forgery_refused(self):
+        frame = seal_typed(self.room, self.alice, "objection", "review",
+                           "secret summary text")
+        self.assertNotIn("secret summary", frame)
+        self.assertNotIn("objection", frame)
+        got = open_typed(self.room, {"alice": self.alice.public_key},
+                         frame, {})
+        self.assertEqual(got["summary"], "secret summary text")
+        forged = seal_typed(self.room, self.mallory, "done", "build",
+                            "trust me")
+        with self.assertRaises(ValueError):
+            open_typed(self.room, {"alice": self.alice.public_key},
+                       forged, {})
+        with self.assertRaises(ValueError):  # plaintext refused
+            open_typed(self.room, {"alice": self.alice.public_key},
+                       encode("done", "build", "plain"), {})
+
+    def test_replay_refused(self):
+        frame = seal_typed(self.room, self.alice, "done", "build", "x")
+        cache = {}
+        open_typed(self.room, {"alice": self.alice.public_key}, frame, cache)
+        with self.assertRaises(ValueError):
+            open_typed(self.room, {"alice": self.alice.public_key},
+                       frame, cache)
+
+    def test_role_pin_and_alg_tamper_refused(self):
+        frame = seal_typed(self.room, self.alice, "done", "build", "x")
+        with self.assertRaises(ValueError):
+            open_typed(self.room,
+                       {"alice": {"key": self.alice.public_key,
+                                  "roles": ["review"]}}, frame, {})
+        import json as _json
+        env = _json.loads(frame); env["alg"] = "none"
+        with self.assertRaises(ValueError):
+            open_typed(self.room, {"alice": self.alice.public_key},
+                       _json.dumps(env), {})
+
+    def test_fragment_flood_capped(self):
+        import socket as _socket
+        from kevoroom.relay_client import RelayConnection
+        left, right = _socket.socketpair()
+        conn = RelayConnection.__new__(RelayConnection)
+        conn._sock, conn._buf, conn._parts = left, b"", []
+        try:
+            payload = b"x" * 60000
+            frame = b"\x01\xfe" + struct.pack("!H", len(payload)) + payload
+            right.sendall(frame + frame)  # two fragments, never FIN
+            with self.assertRaises(ConnectionError):
+                conn.recv_text(timeout=2)
+        finally:
+            left.close(); right.close()
+
+
 class ThumbTest(unittest.TestCase):
+    def test_dom_audit_script_measures_real_rects(self):
+        script = (Path(__file__).resolve().parents[1] / "tools"
+                  / "dom_audit.mjs").read_text(encoding="utf-8")
+        self.assertIn("getBoundingClientRect", script)
+        self.assertIn("backdropFilter", script)
+        css = (STATIC / "styles.css").read_text(encoding="utf-8")
+        glass = css.split("@supports", 1)[1]
+        self.assertNotIn(":is(main section,.topbar", glass,
+                         "panel sections must not carry backdrop blur")
+
     def test_targets_at_least_48px(self):
         css = (STATIC / "styles.css").read_text(encoding="utf-8")
         self.assertIn("Thumb test", css)

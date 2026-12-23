@@ -458,7 +458,10 @@ body.contrast .update-dialog{background:#000;border-color:#fff;backdrop-filter:n
           body:not(.contrast) :is(.topbar,.rail,#pill,#drawer){
             background:rgba(var(--room-frost-rgb),var(--room-float-alpha));
           }
-          body:not(.contrast) :is(main section,.topbar,.rail,#pill,#drawer){
+          /* Blur only the floating surfaces (4), never the 26 panel
+             sections: translucent panel fill without backdrop-filter
+             keeps the frost look at a fraction of the compositor cost. */
+          body:not(.contrast) :is(.topbar,.rail,#pill,#drawer){
             -webkit-backdrop-filter:blur(18px) saturate(1.25);
             backdrop-filter:blur(18px) saturate(1.25);
           }
@@ -477,3 +480,5 @@ button.ghost,.rail button,.view-chip,.view-delete{min-height:3rem;min-width:3rem
 @media (max-width:640px){
   .top-actions button{min-height:3rem;padding:.5rem .65rem}
 }
+.brand{display:inline-flex;align-items:center;min-height:3rem}
+#pill button{min-height:3rem;min-width:3rem}
