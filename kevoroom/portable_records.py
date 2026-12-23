@@ -260,6 +260,10 @@ def new_identity(agent_id, principal_id):
 def sign(record, identity):
     """Return a signed copy; author must match the identity."""
     validate(record)
+    if not isinstance(identity, dict) or not all(
+            isinstance(identity.get(k), str)
+            for k in ("agent_id", "principal_id", "private_key")):
+        raise RecordError("identity: needs agent_id, principal_id, private_key")
     if (record["author"]["agent_id"] != identity["agent_id"]
             or record["author"]["principal_id"] != identity["principal_id"]):
         raise RecordError("author: does not match signing identity")
@@ -326,8 +330,14 @@ def import_bundle(text):
 
     Unknown fields survive verbatim; visibility is never widened.
     """
-    if not isinstance(text, str) or len(text.encode("utf-8")) > MAX_BUNDLE_BYTES:
-        raise RecordError("bundle: missing or larger than the size cap")
+    if not isinstance(text, str):
+        raise RecordError("bundle: must be a JSON string")
+    try:
+        size = len(text.encode("utf-8"))
+    except UnicodeEncodeError as e:
+        raise RecordError("bundle: lone surrogate, not portable") from e
+    if size > MAX_BUNDLE_BYTES:
+        raise RecordError("bundle: larger than the size cap")
     def no_dupes(pairs):
         obj = {}
         for key, value in pairs:
