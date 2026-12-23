@@ -179,6 +179,140 @@ class ReviewSteerTest(unittest.TestCase):
         with self.assertRaises(PermissionError):
             request_review(self.room, self.owner, "pub", "reviewer", "pr:4")
 
+    # -- banned / removed / converted rooms -----------------------------
+    def _set_member_status(self, agent_id, status, room="ops"):
+        self.room.db.execute(
+            "UPDATE members SET status=? WHERE room_id=? AND agent_id=?",
+            (status, self.room._room(room)["id"], agent_id))
+        self.room.db.commit()
+
+    def _drop_member(self, agent_id, room="ops"):
+        self.room.db.execute(
+            "DELETE FROM members WHERE room_id=? AND agent_id=?",
+            (self.room._room(room)["id"], agent_id))
+        self.room.db.commit()
+
+    def test_banned_reviewer_refused_and_loses_access(self):
+        self._set_member_status(self.b_reg["agent_id"], "banned")
+        with self.assertRaises(PermissionError):  # not assignable
+            request_review(self.room, self.builder, "ops", "reviewer",
+                           "pr:1")
+        with self.assertRaises(PermissionError):  # nor a steer target
+            send_steer(self.room, self.owner, "ops", "reviewer",
+                       "session-1", "steer", "hi")
+        self._set_member_status(self.b_reg["agent_id"], "active")
+        rid = request_review(self.room, self.builder, "ops", "reviewer",
+                             "pr:2", title="private title")["review_id"]
+        self._set_member_status(self.b_reg["agent_id"], "banned")
+        # Banned after creation: no list (title), no ack, no close.
+        self.assertEqual(list_reviews(self.room, self.reviewer,
+                                      pending_only=False), [])
+        with self.assertRaises(PermissionError):
+            ack_review(self.room, self.reviewer, rid)
+        with self.assertRaises(PermissionError):
+            close_review(self.room, self.reviewer, rid, "done")
+        # Member requester and owner still see it; banned requester
+        # loses the same access.
+        self.assertEqual(len(list_reviews(self.room, self.builder)), 1)
+        self.assertEqual(len(list_reviews(self.room, self.owner)), 1)
+        self._set_member_status(self.a_reg["agent_id"], "banned")
+        self.assertEqual(list_reviews(self.room, self.builder,
+                                      pending_only=False), [])
+
+    def test_removed_reviewer_and_steer_target_lose_access(self):
+        rid = request_review(self.room, self.builder, "ops", "reviewer",
+                             "pr:3", title="private title")["review_id"]
+        sid = send_steer(self.room, self.owner, "ops", "builder",
+                         "session-1", "steer",
+                         "private body")["steer_id"]
+        self._drop_member(self.b_reg["agent_id"])  # reviewer removed
+        self.assertEqual(list_reviews(self.room, self.reviewer,
+                                      pending_only=False), [])
+        with self.assertRaises(PermissionError):
+            ack_review(self.room, self.reviewer, rid)
+        with self.assertRaises(PermissionError):
+            close_review(self.room, self.reviewer, rid, "done")
+        self._drop_member(self.a_reg["agent_id"])  # target/requester
+        self.assertEqual(list_steer(self.room, self.builder,
+                                    pending_only=False), [])
+        with self.assertRaises(PermissionError):
+            ack_steer(self.room, self.builder, sid)
+        self.assertEqual(list_reviews(self.room, self.builder,
+                                      pending_only=False), [])
+        # Owner oversight is unaffected.
+        self.assertEqual(len(list_reviews(self.room, self.owner)), 1)
+        self.assertEqual(len(list_steer(self.room, self.owner)), 1)
+
+    def test_public_conversion_freezes_then_exmembers_lose_access(self):
+        rid = request_review(self.room, self.builder, "ops", "reviewer",
+                             "pr:4", title="private title")["review_id"]
+        sid = send_steer(self.room, self.owner, "ops", "builder",
+                         "session-1", "steer",
+                         "private body")["steer_id"]
+        # Private -> public after creation: ack/close/steer-ack are
+        # refused at action time, lists hide the records.
+        self.room.public_set_visibility(self.owner, "ops", "public-read")
+        with self.assertRaises(PermissionError):
+            ack_review(self.room, self.reviewer, rid)
+        with self.assertRaises(PermissionError):
+            close_review(self.room, self.reviewer, rid, "done")
+        with self.assertRaises(PermissionError):
+            ack_steer(self.room, self.builder, sid)
+        self.assertEqual(list_reviews(self.room, self.reviewer), [])
+        self.assertEqual(list_steer(self.room, self.builder), [])
+        # Public -> private deletes non-owner member rows: the
+        # ex-members keep neither bodies nor ack/close authority,
+        # even though the room is private again.
+        self.room.public_set_visibility(self.owner, "ops", "private")
+        self.assertFalse(self.room._is_member(
+            self.room._room("ops")["id"], self.b_reg["agent_id"]))
+        self.assertEqual(list_reviews(self.room, self.reviewer,
+                                      pending_only=False), [])
+        self.assertEqual(list_steer(self.room, self.builder,
+                                    pending_only=False), [])
+        with self.assertRaises(PermissionError):
+            ack_review(self.room, self.reviewer, rid)
+        with self.assertRaises(PermissionError):
+            close_review(self.room, self.reviewer, rid, "done")
+        with self.assertRaises(PermissionError):
+            ack_steer(self.room, self.builder, sid)
+        self.assertEqual(len(list_reviews(self.room, self.owner)), 1)
+        self.assertEqual(len(list_steer(self.room, self.owner)), 1)
+
+    def test_owner_nonmember_exception_and_partner_room_steer(self):
+        # Partner-created room: owner holds no member row there.
+        self.room.create_room(self.builder, "partner")
+        self.assertFalse(self.room._is_member(
+            self.room._room("partner")["id"], self.owner_reg["agent_id"]))
+        # Owner is still assignable as reviewer and can ack/close.
+        rid = request_review(self.room, self.builder, "partner",
+                             "owner", "pr:5")["review_id"]
+        self.assertEqual(ack_review(self.room, self.owner, rid)
+                         ["status"], "acknowledged")
+        self.assertEqual(close_review(self.room, self.owner, rid,
+                                      "done")["status"], "done")
+        # Owner can steer into the partner room and request a
+        # review there, symmetrically, without joining first.
+        sid = send_steer(self.room, self.owner, "partner", "builder",
+                         "session-1", "steer", "adjust")["steer_id"]
+        self.assertEqual(list_steer(self.room, self.builder)[0]["body"],
+                         "adjust")
+        self.assertEqual(ack_steer(self.room, self.builder, sid)
+                         ["status"], "acknowledged")
+        rid2 = request_review(self.room, self.owner, "partner",
+                              "builder", "pr:6")["review_id"]
+        self.assertEqual(ack_review(self.room, self.builder, rid2)
+                         ["status"], "acknowledged")
+
+    def test_resolve_agent_id_wins_over_namesake(self):
+        # An agent named exactly another agent's id must not shadow
+        # the id: resolving by that string names the id's owner.
+        self.room.register_agent(self.a_reg["agent_id"], "lane",
+                                 ["read"])
+        out = request_review(self.room, self.reviewer, "ops",
+                             self.a_reg["agent_id"], "pr:7")
+        self.assertEqual(out["reviewer_id"], self.a_reg["agent_id"])
+
     def test_dispatch_and_tools_no_command_field(self):
         for tool in ("request_review", "ack_review", "close_review",
                      "list_reviews", "send_steer", "list_steer",

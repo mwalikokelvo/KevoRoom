@@ -20,7 +20,22 @@ to a running session stays UNVERIFIED.
 
 E2EE rooms are body-blind: free-text title/note/body is refused
 there, only metadata (subject/session ref, mode, who) is stored.
-Public rooms grant neither. Stdlib only.
+That metadata is a plaintext channel: subject_ref/session_ref are
+stored server-side in clear even in E2EE rooms, so a ref must be
+an opaque id (task/PR/branch/session), never content or a secret.
+Public rooms grant neither, checked again at ack/close time, so
+converting a room public freezes its pending reviews/steers.
+
+Membership is rechecked fresh on every list/ack/close, not only
+at creation: a banned member, or one whose member row is gone
+(removed, including by public->private conversion), immediately
+loses title/body access and ack/close authority. Deliberate
+exception: the owner role needs no member row -- the owner may
+be named reviewer/steer target, request a review, and send steer
+into any private room (the owner already lists every private
+review/steer and can self-add, so a row adds no authority).
+Every non-owner must hold a member row that is not banned.
+Stdlib only.
 """
 from .core import _id, _now, _scan
 
@@ -75,15 +90,24 @@ def _room_checked(room, actor, room_ref):
     rm = room._room(room_ref)
     room._require_active(actor, rm)
     room._require_not_public(rm, "review/steering")
-    room._require_member(actor, rm, write=True)
+    # Owner exception (see module docstring): no member row needed.
+    # Non-owners go through core's check, which refuses banned rows.
+    fresh = room._agent(actor["id"])
+    if fresh["role"] != "owner":
+        room._require_member(fresh, rm, write=True)
     return rm
 
 
 def _resolve_agent(room, ref, field):
-    """Agent by id or exact name; must exist and not be revoked."""
+    """Agent by id or exact name; must exist and not be revoked.
+
+    Id wins explicitly: a name that happens to equal another
+    agent's id must not shadow the agent that id names.
+    """
     ref = _text(ref, field, 80, required=True)
     row = room.db.execute(
-        "SELECT * FROM agents WHERE id=? OR name=?", (ref, ref)).fetchone()
+        "SELECT * FROM agents WHERE id=? OR name=? "
+        "ORDER BY (id=?) DESC LIMIT 1", (ref, ref, ref)).fetchone()
     if not row:
         raise ValueError(f"unknown {field}")
     agent = dict(row)
@@ -92,9 +116,22 @@ def _resolve_agent(room, ref, field):
     return agent
 
 
-def _member_or_owner(room, rm, agent):
-    if agent["role"] != "owner" and not room._is_member(rm["id"], agent["id"]):
-        raise PermissionError("named agent is not a member of this room")
+def _member_or_owner(room, rm, agent, what="named agent"):
+    """Active membership (row present, not banned), or owner role.
+
+    Checked fresh against the members table every call, so a ban
+    or a deleted row (removal / public->private conversion) takes
+    effect immediately, including for already-created records.
+    """
+    if agent["role"] == "owner":
+        return
+    row = room.db.execute(
+        "SELECT status FROM members WHERE room_id=? AND agent_id=?",
+        (rm["id"], agent["id"])).fetchone()
+    if not row:
+        raise PermissionError(f"{what} is not a member of this room")
+    if row[0] == "banned":
+        raise PermissionError(f"{what} is banned from this room")
 
 
 # -- review requests ---------------------------------------------------
@@ -152,6 +189,13 @@ def _reviewer_only(room, actor, rev):
     room._require_active(actor, rm)
     if actor["id"] != rev["reviewer_id"]:
         raise PermissionError("only the named reviewer can do this")
+    # Re-checked at ack/close time, not only at creation: a room
+    # converted public since freezes the request, and a reviewer
+    # banned/removed since loses ack/close authority (owner
+    # reviewer needs no member row, per the module docstring).
+    room._require_not_public(rm, "review/steering")
+    _member_or_owner(room, rm, room._agent(actor["id"]),
+                     what="reviewer")
     return rm
 
 
@@ -206,8 +250,14 @@ def list_reviews(room, actor, pending_only=True):
         where = "WHERE rv.status IN ('requested','acknowledged')" \
             if pending_only else "WHERE 1=1"
         if fresh["role"] != "owner":
-            where += " AND (rv.reviewer_id=? OR rv.requester_id=?)"
-            params = (actor["id"], actor["id"])
+            # Fresh active-membership gate per room: banned/removed
+            # requesters and reviewers lose title/note access at
+            # once. The owner lists every private room (docstring).
+            where += (" AND (rv.reviewer_id=? OR rv.requester_id=?)"
+                      " AND EXISTS (SELECT 1 FROM members mb"
+                      " WHERE mb.room_id=rv.room_id AND mb.agent_id=?"
+                      " AND mb.status!='banned')")
+            params = (actor["id"], actor["id"], actor["id"])
         else:
             params = ()
         rows = room.db.execute(
@@ -274,8 +324,13 @@ def list_steer(room, actor, pending_only=True):
             return []
         where = "WHERE st.status='pending'" if pending_only else "WHERE 1=1"
         if fresh["role"] != "owner":
-            where += " AND st.target_id=?"
-            params = (actor["id"],)
+            # Same fresh active-membership gate as list_reviews: a
+            # banned/removed target no longer sees steer bodies.
+            where += (" AND st.target_id=?"
+                      " AND EXISTS (SELECT 1 FROM members mb"
+                      " WHERE mb.room_id=st.room_id AND mb.agent_id=?"
+                      " AND mb.status!='banned')")
+            params = (actor["id"], actor["id"])
         else:
             params = ()
         rows = room.db.execute(
@@ -306,6 +361,12 @@ def ack_steer(room, actor, steer_id, now=None):
         room._require_active(actor, rm)
         if actor["id"] != st["target_id"]:
             raise PermissionError("only the named target can acknowledge")
+        # Same ack-time rechecks as reviews: public conversion
+        # freezes the steer; banned/removed targets cannot ack
+        # (owner target needs no member row, per the docstring).
+        room._require_not_public(rm, "review/steering")
+        _member_or_owner(room, rm, room._agent(actor["id"]),
+                         what="steer target")
         if st["status"] != "pending":
             raise ValueError(f"steer already {st['status']}")
         now = int(now or _now())
