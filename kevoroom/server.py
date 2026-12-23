@@ -758,8 +758,20 @@ def make_handler(room, limiter=None, policy=None, update_checker=None):
                 self._send(403, {"error": str(e)}); return
             if path == "/health": self._send(*health(room))
             elif path == "/update-check":
-                # Cached server-side (6h); silent when no newer
-                # release. Never blocks or breaks the room.
+                # The notice belongs to the owner-only room dashboard,
+                # not to public room visitors or unauthenticated clients.
+                headers = self.headers.get_all("Authorization") or []
+                token = headers[0][7:].strip() if len(headers) == 1 and \
+                    headers[0].startswith("Bearer ") else ""
+                try:
+                    if not token:
+                        raise PermissionError("owner only")
+                    with room.lock:
+                        room._require_owner(room.auth(token))
+                except PermissionError:
+                    self._send(403, {"error": "not authorized"}); return
+                # Release metadata is cached for 6h, but access is checked
+                # on every request before reaching the checker.
                 self._send(200, update_checker.check())
             elif path in STATIC_FILES:
                 name, ctype = STATIC_FILES[path]

@@ -1,5 +1,6 @@
-import json, threading, unittest, urllib.request
+import json, threading, unittest, urllib.error, urllib.request
 from http.server import ThreadingHTTPServer
+from unittest.mock import Mock
 
 from kevoroom import __version__
 from kevoroom.core import Room
@@ -138,25 +139,66 @@ class PromptRuleTest(unittest.TestCase):
 class HttpAndUiTest(unittest.TestCase):
     def test_update_check_route_and_popup_wiring(self):
         room = Room(":memory:")
-        checker = UpdateChecker(
-            fetcher=lambda u, h: (200, json.dumps(payload()).encode()),
-            environ={}, current="0.1.0")
+        owner = room.register_agent("fixture owner", role="owner")
+        partner = room.register_agent("fixture partner")
+        revoked = room.token_issue(room.auth(owner["token"]), owner["agent_id"])
+        room.token_revoke(room.auth(owner["token"]), revoked["token_id"])
+        upstream_calls = []
+        def fake_fetch(url, headers):
+            upstream_calls.append(url)
+            return 200, json.dumps(payload(name="Synthetic private update\x01")).encode()
+        checker = UpdateChecker(fetcher=fake_fetch, environ={}, current="0.1.0")
+        checker.check = Mock(wraps=checker.check)
         srv = ThreadingHTTPServer(
             ("127.0.0.1", 0), make_handler(room, update_checker=checker))
-        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        worker = threading.Thread(target=srv.serve_forever, daemon=True)
+        worker.start()
         try:
             base = f"http://127.0.0.1:{srv.server_address[1]}"
-            with urllib.request.urlopen(base + "/update-check") as r:
-                data = json.load(r)
+            def request(token=None, **headers):
+                if token is not None:
+                    headers["Authorization"] = "Bearer " + token
+                return urllib.request.urlopen(
+                    urllib.request.Request(base + "/update-check", headers=headers),
+                    timeout=5)
+            def deny(token=None, **headers):
+                with self.assertRaises(urllib.error.HTTPError) as ex:
+                    request(token, **headers)
+                with ex.exception as response:
+                    self.assertEqual(response.code, 403)
+                    self.assertEqual(response.headers.get("Cache-Control"), "no-store")
+                    self.assertEqual(set(json.load(response)), {"error"})
+            for token in (None, "invalid fixture", partner["token"], revoked["token"]):
+                with self.subTest(denied=token is None):
+                    deny(token)
+            deny(owner["token"], Origin="https://untrusted.example")
+            self.assertEqual(upstream_calls, [])
+            checker.check.assert_not_called()
+            with request(owner["token"], Origin=base) as response:
+                self.assertEqual(response.headers.get("Cache-Control"), "no-store")
+                data = json.load(response)
             self.assertTrue(data["available"])
             self.assertEqual(data["latest"], "0.2.0")
+            self.assertEqual(data["name"], "Synthetic private update")
+            self.assertNotIn("\x01", data["name"])
+            self.assertEqual(len(upstream_calls), 1)
+            # No private details can be read back from the populated cache.
+            deny()
+            self.assertEqual(len(upstream_calls), 1)
+            checker.check.assert_called_once_with()
         finally:
             srv.shutdown()
+            srv.server_close()
+            worker.join()
+            room.db.close()
         app = (STATIC / "app.js").read_text(encoding="utf-8")
         for text in ("/update-check", "kevoroom-update-skip",
                      "kevoroom-update-snooze", "21600000",
                      "Update now", "Skip this version", "update-dialog"):
             self.assertIn(text, app)
+        self.assertIn('mode: "same-origin"', app)
+        self.assertIn('if (!token || !lastDashboard) return;', app)
+        self.assertIn('headers: {"Authorization": "Bearer " + token}', app)
         self.assertNotIn("innerHTML", app)
         css = (STATIC / "styles.css").read_text(encoding="utf-8")
         self.assertIn(".update-dialog", css)

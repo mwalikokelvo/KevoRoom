@@ -5,6 +5,7 @@ let paused = null;
 let publicPaused = null;
 let generation = 0;
 let lastDashboard = null;
+let checkedUpdateGeneration = -1;
 let activeView = "all";
 let askQuery = "";
 let loading = false;
@@ -81,6 +82,7 @@ function fill(id, items, empty, total) {
 }
 function clearDashboard() {
   generation += 1;
+  $("update-dialog")?.remove();
   ["needs", "flight", "blocked", "done", "presence", "recipes", "catalogue", "moderation", "activity", "partner-table", "counts", "work-view", "routines", "notifications", "git-repos", "lanes", "board", "seats", "integrations", "gate", "assists", "optimizer"].forEach((id) => $(id).replaceChildren());
   $("summary").textContent = "Sign in to see what needs you.";
   $("live-state").textContent = "Live updates off until sign-in.";
@@ -346,6 +348,10 @@ async function load(quiet = false) {
     const focusKey = focused && focused.id ? "#" + focused.id
       : focused && focused.dataset && focused.dataset.view ? "view:" + focused.dataset.view : "";
     lastDashboard = d;
+    if (checkedUpdateGeneration !== gen) {
+      checkedUpdateGeneration = gen;
+      void checkForUpdate();
+    }
     $("summary").textContent = d.summary;
     renderCounts(d); renderTableSeats(d.presence); renderViews(d); renderActivity(d.activity || []);
     renderWork(d); renderRoutines(d.routines || []); renderNotifications(d.notifications || []);
@@ -1749,14 +1755,20 @@ function showUpdate(info) {
 }
 async function checkForUpdate() {
   try {
-    const r = await fetch("/update-check", {cache: "no-store"});
+    const token = localStorage.getItem(tokenKey);
+    if (!token || !lastDashboard) return;
+    const gen = generation;
+    const r = await fetch("/update-check", {
+      cache: "no-store", mode: "same-origin",
+      headers: {"Authorization": "Bearer " + token}
+    });
     if (!r.ok) return;
     const info = await r.json();
+    if (gen !== generation || token !== localStorage.getItem(tokenKey)) return;
     if (!info || !info.available || !info.latest) return;
     if (localStorage.getItem(updateSkipKey) === info.latest) return;
     if (Number(localStorage.getItem(updateSnoozeKey) || 0) > Date.now()) return;
     showUpdate(info);
   } catch (e) { /* offline: silent, room unaffected */ }
 }
-checkForUpdate();
 setInterval(checkForUpdate, 21600000);  // every 6 hours
