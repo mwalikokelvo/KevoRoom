@@ -97,6 +97,34 @@ class PortableRecordsTest(unittest.TestCase):
         changed["body"]["body"] = "different"
         self.assertNotEqual(pr.content_hash(record), pr.content_hash(changed))
 
+    def test_review_counterexamples_rejected(self):
+        record = sample_records()[0]
+        # duplicate JSON keys cannot widen visibility
+        text = pr.export_bundle([record]).replace(
+            '"visibility": "private"',
+            '"visibility": "private", "visibility": "public"')
+        with self.assertRaises(pr.RecordError):
+            pr.import_bundle(text)
+        for mutate in (
+                lambda r: r.pop("visibility"),
+                lambda r: r.update(id="abc\n"),
+                lambda r: r.update(created_at="not-a-date"),
+                lambda r: r["body"].update(extra=(1, 2)),
+                lambda r: r["body"].update(extra=float("nan")),
+                lambda r: r["author"].update(private_key="leak"),
+                lambda r: r["author"].update(public_key="AAAA"),
+        ):
+            bad = copy.deepcopy(record)
+            mutate(bad)
+            with self.assertRaises(pr.RecordError):
+                pr.validate(bad)
+        proj = sample_records()[2]
+        proj["body"]["assignee_agent_id"] = "../../etc/passwd"
+        with self.assertRaises(pr.RecordError):
+            pr.validate(proj)
+        with self.assertRaises(pr.RecordError):
+            pr.export_bundle([record, record])
+
     def test_sign_and_verify(self):
         try:
             identity = pr.new_identity(AGENT, PRINCIPAL)
@@ -110,6 +138,14 @@ class PortableRecordsTest(unittest.TestCase):
         tampered["body"]["body"] = "tampered"
         self.assertFalse(pr.verify(tampered))
         self.assertFalse(pr.verify(sample_records()[1]))  # unsigned
+        # self-asserted identity: pinned-key check is the trust step
+        impostor = pr.new_identity(AGENT, PRINCIPAL)
+        forged = pr.sign(sample_records()[1], impostor)
+        self.assertTrue(pr.verify(forged))
+        self.assertFalse(pr.verify(
+            forged, expected_public_key=identity["public_key"]))
+        self.assertTrue(pr.verify(
+            signed, expected_public_key=identity["public_key"]))
         other = pr.new_identity("agent-beta", PRINCIPAL)
         with self.assertRaises(pr.RecordError):
             pr.sign(sample_records()[1], other)
