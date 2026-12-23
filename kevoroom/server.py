@@ -119,7 +119,9 @@ TOOLS = ["whoami", "inbox", "post", "claim_task", "heartbeat_claim", "release_cl
          "bots_rollback", "bots_diff", "bots_export", "bots_import",
          "bots_memory_propose", "bots_memory_promote", "bots_memory",
          "bots_trust_check", "bots_trust_confirm", "bots_missed_call", "bots_optout",
-         "bots_preapprove"]
+         "bots_preapprove", "decision_ask", "decision_answer",
+         "decision_withdraw", "decision_asks", "review_record",
+         "review_status", "review_resolve_escalation"]
 
 E2EE_READ_METHODS = {"messages", "inbox", "list_devices", "room_key_wraps",
                      "e2ee_status", "export", "presence"}
@@ -183,6 +185,13 @@ def _dispatch(room, token, method, args):
         "verify_task": lambda: room.verify_task(actor, args["task_id"], args.get("approve", True)),
         "request_decision": lambda: room.request_decision(actor, args["room"], args["question"], args.get("recommendation", ""), args.get("options"), args.get("approver_id")),
         "decide": lambda: room.decide(actor, args["decision_id"], args["outcome"]),
+        "decision_ask": lambda: __import__("kevoroom.human_gate", fromlist=["ask"]).ask(room, actor, args["room"], args["workstream"], args["question"], args.get("recommendation", ""), args.get("options")),
+        "decision_answer": lambda: __import__("kevoroom.human_gate", fromlist=["answer"]).answer(room, actor, args["ask_id"], args["answer"]),
+        "decision_withdraw": lambda: __import__("kevoroom.human_gate", fromlist=["withdraw"]).withdraw(room, actor, args["ask_id"]),
+        "decision_asks": lambda: __import__("kevoroom.human_gate", fromlist=["list_asks"]).list_asks(room, actor, args["room"], args.get("state")),
+        "review_record": lambda: __import__("kevoroom.human_gate", fromlist=["record_review"]).record_review(room, actor, args["room"], args["workstream"], args["head_sha"], args["verdict"]),
+        "review_status": lambda: __import__("kevoroom.human_gate", fromlist=["review_status"]).review_status(room, actor, args["room"], args["workstream"], args["current_head_sha"]),
+        "review_resolve_escalation": lambda: __import__("kevoroom.human_gate", fromlist=["resolve_escalation"]).resolve_escalation(room, actor, args["room"], args["workstream"], args.get("note", "")),
         "factory_start": lambda: room.factory_start(actor, args["task_id"], args.get("surfaces"), args.get("assumptions"), args.get("acceptance_criteria"), args.get("risk", "normal"), args.get("harness"), args.get("identity"), args.get("sensitivity", "private")),
         "factory_submit": lambda: room.factory_submit(actor, args["task_id"], args.get("head_sha"), args.get("checks"), args.get("pr_ref"), args.get("not_tested")),
         "factory_verdict": lambda: room.factory_verdict(actor, args["task_id"], args.get("lens"), args.get("verdict"), args.get("head_sha"), args.get("findings"), args.get("criteria_met"), args.get("criteria_unmet"), args.get("evidence", ""), args.get("identity")),
