@@ -101,6 +101,35 @@ async function decide(id, outcome) {
     await load();
   } catch (e) { setStatus(e.message); }
 }
+
+function attentionCard(i) {
+  const c = el("article", "", "card attention-" + i.tier);
+  c.dataset.room = i.room || "";
+  c.dataset.search = [i.title, i.kind, i.action, i.room, i.detail].filter(Boolean).join(" ").toLowerCase();
+  const age = i.age_seconds >= 86400 ? Math.floor(i.age_seconds / 86400) + "d"
+    : i.age_seconds >= 3600 ? Math.floor(i.age_seconds / 3600) + "h"
+    : Math.max(1, Math.floor(i.age_seconds / 60)) + "m";
+  c.append(el("h3", i.title));
+  c.append(el("p", i.action + " \u00b7 " + i.kind.replaceAll("_", " ") + " \u00b7 waiting " + age +
+    " (" + i.tier + ") \u00b7 " + i.room + (i.detail ? " \u00b7 " + i.detail : ""), "meta"));
+  const row = el("div", "", "row");
+  if (i.kind === "decision" && i.actionable) {
+    const yes = el("button", "Approve"); yes.type = "button";
+    yes.addEventListener("click", () => decide(i.ref, "Approved"));
+    const no = el("button", "Reject", "secondary"); no.type = "button";
+    no.addEventListener("click", () => decide(i.ref, "Rejected"));
+    row.append(yes, no);
+  } else if (i.kind === "in_review" && i.actionable) {
+    const yes = el("button", "Verify"); yes.type = "button";
+    yes.addEventListener("click", async () => {
+      try { await api("verify_task", {task_id: i.ref, approve: true}); await load(); }
+      catch (e) { setStatus(e.message); }
+    });
+    row.append(yes);
+  }
+  if (row.children.length) c.append(row);
+  return c;
+}
 function decisionCard(d) {
   const c = el("article", "", "card");
   c.dataset.room = d.room || "";
@@ -360,8 +389,15 @@ async function load(quiet = false) {
     renderGate(d.gate); renderAssists(d.assists || []);
     maybeNotify(d);
     $("digest").textContent = d.summary;
-    fill("needs", [...d.decisions.map(decisionCard), ...d.needs_tasks.map(taskCard)],
-         "Nothing needs you.", d.counts.decisions + d.counts.needs_tasks);
+    try {
+      const att = await api("needs_you");
+      if (gen !== generation) return;
+      fill("needs", (att.items || []).map(attentionCard),
+           "Nothing needs you.", att.total);
+    } catch (e) {
+      fill("needs", [...d.decisions.map(decisionCard), ...d.needs_tasks.map(taskCard)],
+           "Nothing needs you.", d.counts.decisions + d.counts.needs_tasks);
+    }
     fill("flight", d.in_flight.map(taskCard), "Nothing in flight.", d.counts.in_flight);
     fill("blocked", d.blocked.map(taskCard), "Nothing blocked.", d.counts.blocked);
     fill("done", d.done_today.map(taskCard), "Nothing done today yet.", d.counts.done_today);
