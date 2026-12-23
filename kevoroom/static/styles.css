@@ -404,3 +404,66 @@ fieldset input[type=checkbox]{min-height:auto;width:auto}
 }
 body.contrast .update-dialog{background:#000;border-color:#fff;backdrop-filter:none}
 @media (max-width:640px){.update-actions button{flex:1 1 100%}}
+
+/* Always & Forever dark frost. Solid is the default; only a supported,
+   transparency-permitted compositor gets the glass material. */
+@media (prefers-color-scheme: dark){
+  @media not (prefers-contrast: more){
+    @media not (forced-colors: active){
+      body:not(.contrast){
+        color-scheme:dark;
+        --room-frost-rgb:6,32,26;
+        --room-panel-alpha:.58;
+        --room-float-alpha:.70;
+        --room-panel-solid:#0b2a21;
+        --room-float-solid:#0a2420;
+        --room-backdrop-light:#12382d;
+        --ink:#fffdf7;--muted:#dbe5dc;--cream:var(--ink);
+        --accent:#f1d681;--focus:#f2b705;
+        --line:#bba26c;--line2:#58796b;
+        --surface-2:rgba(247,241,227,.055);
+        background:linear-gradient(160deg,var(--room-backdrop-light),#050f0c);
+      }
+      body:not(.contrast) main section{
+        background:var(--room-panel-solid);color:var(--ink);backdrop-filter:none;
+      }
+      body:not(.contrast) :is(.topbar,.rail,#pill,#drawer){
+        background:var(--room-float-solid);color:var(--ink);backdrop-filter:none;
+      }
+      body:not(.contrast) :is(h1,h2){color:var(--ink)}
+      body:not(.contrast) :is(.eyebrow,#status,.live-state,.lane-dot-on){color:var(--accent)}
+      body:not(.contrast) :is(.summary,.pill-note){color:var(--muted)}
+      body:not(.contrast) :is(main,#drawer) a:not(.button-link),
+      body:not(.contrast) :is(button.secondary,.button-link.secondary-link,.view-chip){color:var(--ink)}
+      body:not(.contrast) :is(button,.button-link){border-color:var(--line)}
+      body:not(.contrast) :is(input,select,textarea){
+        background:#0b251e;color:var(--ink);border-color:var(--line);
+      }
+      body:not(.contrast) #pill input{background:#0b251e;color:var(--ink)}
+      body:not(.contrast) .ask input{background:transparent;border:0}
+      body:not(.contrast) :is(input,textarea)::placeholder{color:var(--muted)}
+      body:not(.contrast) :is(.work-graph,.graph-conv){background:var(--room-panel-solid);fill:var(--room-panel-solid)}
+      body:not(.contrast) :is(.graph-edge,.graph-partner,.graph-conv){stroke:var(--line)}
+      body:not(.contrast) .state-working{color:#a8ead3}
+      body:not(.contrast) .state-waiting{color:#f1d681}
+      body:not(.contrast) .state-blocked{color:#fda4af}
+      body:not(.contrast) .state-done{color:#bce8ca}
+      body:not(.contrast) #pill button.secondary{background:#0b251e;color:var(--ink)}
+      body:not(.contrast) :focus-visible{outline-color:var(--focus)}
+      @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+        @media not (prefers-reduced-transparency: reduce){
+          body:not(.contrast) main section{
+            background:rgba(var(--room-frost-rgb),var(--room-panel-alpha));
+          }
+          body:not(.contrast) :is(.topbar,.rail,#pill,#drawer){
+            background:rgba(var(--room-frost-rgb),var(--room-float-alpha));
+          }
+          body:not(.contrast) :is(main section,.topbar,.rail,#pill,#drawer){
+            -webkit-backdrop-filter:blur(18px) saturate(1.25);
+            backdrop-filter:blur(18px) saturate(1.25);
+          }
+        }
+      }
+    }
+  }
+}
