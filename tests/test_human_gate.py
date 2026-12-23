@@ -94,6 +94,9 @@ class HumanGateTest(unittest.TestCase):
         # Escalation surfaced as the one pending ask.
         pending = list_asks(self.room, self.owner, "ops", "pending")
         self.assertEqual([p["id"] for p in pending], [r3["ask_id"]])
+        # The escalation ask cannot be hidden by an agent withdraw.
+        with self.assertRaisesRegex(PermissionError, "cannot hide"):
+            withdraw(self.room, self.reviewer, r3["ask_id"])
         # No fourth review round while escalated.
         with self.assertRaisesRegex(ValueError, "escalated"):
             record_review(self.room, self.reviewer, "ops", "books",

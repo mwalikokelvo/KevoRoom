@@ -195,6 +195,13 @@ def withdraw(room, actor, ask_id):
         if row["state"] != "pending":
             raise ValueError(f"ask is {row['state']}; only pending "
                              "asks withdraw")
+        _ensure(room)
+        if not human and room.db.execute(
+                "SELECT 1 FROM review_streams WHERE ask_id=? AND "
+                "state='escalated'", (ask_id,)).fetchone():
+            raise PermissionError(
+                "escalation ask stays until a human answers it or "
+                "clears the escalation; agents cannot hide it")
         cur = room.db.execute(
             "UPDATE decision_asks SET state='withdrawn',updated=? "
             "WHERE id=? AND state='pending'", (_now(), ask_id))
@@ -242,6 +249,7 @@ def record_review(room, actor, room_id, workstream, head_sha, verdict):
     with room.lock:
         _ensure(room)
         rm, _, _ = _context(room, actor, room_id, write=True)
+        room._require_capability(actor, "verify")
         ws = _workstream(workstream)
         sha = str(head_sha or "").strip().lower()
         if not _SHA.match(sha):
