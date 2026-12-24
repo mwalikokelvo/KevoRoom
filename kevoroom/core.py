@@ -272,37 +272,120 @@ class Room:
         with self.lock:
             return self._presence(actor)
     def _presence(self, actor=None):
+        now = _now()
+        stopped_runners = set()
+        if self.db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='runners'").fetchone():
+            stopped_runners = {r[0] for r in self.db.execute(
+                "SELECT agent_id FROM runners WHERE paused=1 OR revoked=1")}
         if actor is not None:
             fresh = self._agent(actor["id"])
             if fresh["revoked"]:
                 raise PermissionError("agent revoked")
-            if fresh["role"] != "owner" and self._paused(fresh):
+            if fresh["role"] != "owner" and (self._paused(fresh) or fresh["id"] in stopped_runners):
                 return [{"id": fresh["id"], "name": fresh["name"],
                          "role": fresh["role"], "kind": fresh.get("kind"),
-                         "paused": fresh["paused"], "revoked": fresh["revoked"],
+                         "paused": True, "revoked": fresh["revoked"],
                          "last_heartbeat": fresh["last_heartbeat"],
-                         "online": 0 <= _now() - fresh["last_heartbeat"] < 300,
-                         "current_claim": None}]
+                         "online": 0 <= now - fresh["last_heartbeat"] < 300,
+                         "current_claim": None, "activity": None}]
             actor = fresh
-        # One claims query for all agents (was 1-2 queries per agent,
-        # and presence runs on every 15s dashboard poll).
+
+        # Filter authorization before selecting a claim: a newer hidden
+        # claim must not shadow an older visible one. No self bypass for
+        # removed/banned members; the owner retains their private-room view.
         claims = {}
-        for t in self.db.execute(
-                "SELECT t.owner_id,t.title,t.room_id FROM tasks t "
-                "JOIN rooms rm ON rm.id=t.room_id "
-                "WHERE t.status IN ('Claimed','In flight') "
-                "AND rm.visibility NOT LIKE 'public%'"):
-            claims.setdefault(t[0], (t[1], t[2]))
-        mine = ({r[0] for r in self.db.execute(
-                    "SELECT room_id FROM members WHERE agent_id=?",
-                    (actor["id"],))}
-                if actor and actor["role"] != "owner" else set())
+        if actor:
+            owner = actor["role"] == "owner"
+            visible = (" AND rm.paused=0 AND EXISTS (SELECT 1 FROM members mb "
+                       "WHERE mb.room_id=rm.id AND mb.agent_id=? AND mb.status!='banned')"
+                       if not owner else "")
+            for t in self.db.execute(
+                    "SELECT t.owner_id,t.title FROM tasks t "
+                    "JOIN rooms rm ON rm.id=t.room_id JOIN agents a ON a.id=t.owner_id "
+                    "WHERE t.status IN ('Claimed','In flight') "
+                    "AND rm.visibility NOT LIKE 'public%' AND a.revoked=0 "
+                    "AND (a.role='owner' OR EXISTS (SELECT 1 FROM members m "
+                    "WHERE m.room_id=rm.id AND m.agent_id=a.id AND m.status!='banned'))" + visible +
+                    " ORDER BY t.updated DESC,t.created DESC,t.id",
+                    () if owner else (actor["id"],)):
+                claims.setdefault(t[0], t[1])
+
+        # A fresh heartbeat alone proves connectivity, not work. Run/decision
+        # evidence must belong to a currently visible private conversation.
+        # Do not create work tables on a presence read in a fresh install.
+        activity = {}
+        if actor and self.db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='runs'").fetchone():
+            owner = actor["role"] == "owner"
+            visible = (" AND EXISTS (SELECT 1 FROM members mb WHERE mb.room_id=rm.id "
+                       "AND mb.agent_id=? AND mb.status!='banned') "
+                       "AND EXISTS (SELECT 1 FROM conv_participants cp "
+                       "WHERE cp.conv_id=c.id AND cp.agent_id=?)" if not owner else "")
+            priority = {"attending": 1, "waiting": 2, "blocked": 3}
+            for r in self.db.execute(
+                    "SELECT r.agent_id,r.status,r.started,r.heartbeat,r.finished,"
+                    " t.status AS task_status,t.owner_id AS task_owner,c.created_by,"
+                    " d.id AS decision_id,d.outcome "
+                    "FROM conversations c JOIN rooms rm ON rm.id=c.room_id "
+                    "JOIN runs r ON r.conv_id=c.id AND r.rowid=(SELECT rr.rowid FROM runs rr "
+                    "WHERE rr.conv_id=c.id AND rr.agent_id=r.agent_id "
+                    "ORDER BY rr.started DESC,rr.rowid DESC LIMIT 1) "
+                    "JOIN agents a ON a.id=r.agent_id "
+                    "LEFT JOIN tasks t ON t.id=c.task_id AND t.room_id=c.room_id "
+                    "LEFT JOIN decisions d ON d.id=c.decision_id AND d.room_id=c.room_id "
+                    "WHERE rm.visibility NOT LIKE 'public%' AND rm.paused=0 AND c.archived=0 "
+                    "AND (a.role='owner' OR (EXISTS (SELECT 1 FROM members m "
+                    "WHERE m.room_id=rm.id AND m.agent_id=a.id AND m.status!='banned') "
+                    "AND EXISTS (SELECT 1 FROM conv_participants cp "
+                    "WHERE cp.conv_id=c.id AND cp.agent_id=a.id)))" + visible,
+                    () if owner else (actor["id"], actor["id"])):
+                if not (0 <= now - r["heartbeat"] < 300 and
+                        0 < r["started"] <= r["heartbeat"] and
+                        r["status"] in ("working", "waiting", "blocked", "failed", "done")):
+                    continue
+                pending = r["decision_id"] is not None and r["outcome"] is None
+                owns_task = r["task_owner"] == r["agent_id"]
+                task_waiting = owns_task and r["task_status"] in ("Needs User", "In review")
+                if r["status"] == "done":
+                    # A completed run clears its old work state, but an
+                    # explicit unresolved gate attached to this partner's
+                    # own conversation/task still needs their attention.
+                    if not (task_waiting or (pending and
+                            (r["created_by"] == r["agent_id"] or owns_task))):
+                        continue
+                    state = "waiting"
+                elif r["status"] in ("blocked", "failed") or (owns_task and r["task_status"] == "Blocked"):
+                    state = "blocked"
+                elif r["status"] == "waiting" or task_waiting or pending:
+                    state = "waiting"
+                elif r["status"] == "working" and not r["finished"]:
+                    state = "attending"
+                else:
+                    continue
+                aid = r["agent_id"]
+                if priority[state] > priority.get(activity.get(aid), 0):
+                    activity[aid] = state
+
         out = []
+        globally_paused = self.db.execute(
+            "SELECT value FROM settings WHERE key='global_paused'").fetchone()
         for r in self.db.execute("SELECT id,name,role,kind,paused,revoked,last_heartbeat FROM agents"):
-            d = dict(r); d["online"] = 0 <= _now() - d["last_heartbeat"] < 300  # future heartbeat is skew, not presence
-            t = claims.get(d["id"])
-            visible = t and actor and (actor["role"] == "owner" or actor["id"] == d["id"] or t[1] in mine)
-            d["current_claim"] = t[0] if visible else None; out.append(d)
+            d = dict(r)
+            d["online"] = 0 <= now - d["last_heartbeat"] < 300  # future heartbeat is skew, not presence
+            d["current_claim"] = claims.get(d["id"])
+            d["activity"] = None
+            if (actor and d["online"] and not d["revoked"] and not d["paused"]
+                    and not (globally_paused and globally_paused[0] == "1")):
+                # Other viewers cannot infer a partner is globally idle from
+                # conversations they are not authorized to see.
+                can_judge_idle = owner or actor["id"] == d["id"]
+                if d["id"] in stopped_runners:
+                    d["activity"] = None if can_judge_idle else "no_visible_activity"
+                else:
+                    d["activity"] = activity.get(d["id"], "idle" if can_judge_idle
+                                                 else "no_visible_activity")
+            out.append(d)
         return out
     def revoke_agent(self, actor, agent_id):
         with self.lock:
