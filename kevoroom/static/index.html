@@ -237,6 +237,41 @@
   <section aria-labelledby="digest-h"><h2 id="digest-h">Digest</h2><p id="digest">No digest loaded yet.</p></section>
   <section aria-labelledby="presence-h"><h2 id="presence-h">Partners</h2><div id="presence" class="partner-grid"></div></section>
 
+  <section aria-labelledby="offline-h">
+    <h2 id="offline-h">Offline relay — store &amp; forward</h2>
+    <p>A message for an offline partner is held, not failed. Attempts
+    never claim delivery: only the partner collecting it marks it
+    delivered, and only their acknowledgement closes it. Presence is
+    last-heard, honestly — never "online" past the fresh window.</p>
+    <div id="offline-presence" class="row" aria-label="Last-heard presence"></div>
+    <div id="offline-queue"></div>
+    <h3>Queue a message</h3>
+    <label for="offline-recipient">Partner name</label>
+    <input id="offline-recipient" type="text" autocomplete="off">
+    <label for="offline-body">Message</label>
+    <textarea id="offline-body" rows="3"></textarea>
+    <label for="offline-priority">Priority</label>
+    <select id="offline-priority">
+      <option value="normal">Normal</option>
+      <option value="urgent">Urgent — goes first</option>
+    </select>
+    <div class="row">
+      <button id="offline-send" type="button">Queue message</button>
+      <button id="offline-flush" type="button" class="secondary">Collect mine &amp; retry waiting</button>
+    </div>
+    <h3>Key backup</h3>
+    <p>Write the fingerprint groups on paper, store the paper away from
+    this device, then prove it by reading the first and last groups
+    back. Only the public fingerprint and checklist live here — the
+    key itself is never stored.</p>
+    <div id="key-backup"></div>
+    <label for="backup-label">Card label</label>
+    <input id="backup-label" type="text" autocomplete="off">
+    <label for="backup-fingerprint">Public fingerprint</label>
+    <input id="backup-fingerprint" type="text" autocomplete="off" spellcheck="false">
+    <div class="row"><button id="backup-create" type="button" class="secondary">New backup card</button></div>
+  </section>
+
   <section aria-labelledby="teachback-h">
     <h2 id="teachback-h">Teach-back</h2>
     <p>Recognition is not production. You teach, I am the student: paste
