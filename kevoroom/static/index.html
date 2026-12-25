@@ -439,6 +439,20 @@
     <p id="pause-state">Pause state unknown until loaded.</p>
     <button id="stop" class="danger" type="button">Pause all agents</button>
   </section>
+  <section aria-labelledby="reel-h" class="reel-panel">
+    <div class="section-head">
+      <div><p class="eyebrow">Video pipeline</p><h2 id="reel-h">Reel Studio — render receipt</h2></div>
+    </div>
+    <p class="meta">Folder contract: <strong>raw/</strong> · <strong>style-reference/</strong> · <strong>export/</strong>.
+    An original <strong>style.md</strong> always-on rule (cuts · motion · sound) applies to every render; preview is approved before rendering.</p>
+    <ul class="meta">
+      <li>Long video first — Shorts are cut from the long, never standalone.</li>
+      <li>Sound always: dialogue scenes talk; other scenes ambient/foley, mouth closed, no invented narration. Silent = reject.</li>
+      <li>EN + ES tracks · neither the owner's face nor voice · nothing uploads without the owner's tap.</li>
+      <li>Local lane only: Piper voice, Whisper captions, FFmpeg cuts. Edge-TTS refused (cloud, rights unclear); HyperFrames only local with telemetry off.</li>
+    </ul>
+    <p class="meta">Receipt gate: <code>render_receipt()</code> in <code>kevoroom/reel_studio.py</code> — plan only, nothing executes or uploads here. Device/render UNVERIFIED.</p>
+  </section>
 </main>
 <div id="pill" data-state="idle" role="region" aria-label="Kevo listening pill">
   <span id="pill-dot" aria-hidden="true"></span>
