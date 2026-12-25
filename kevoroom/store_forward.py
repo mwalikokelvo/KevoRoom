@@ -17,7 +17,7 @@ Honesty rules baked in:
 - A key-backup card stores a public fingerprint and checklist state
   only. The key itself is never accepted, stored, or shown.
 """
-import hashlib, re
+import functools, hashlib, re
 
 from .core import _id, _now, _scan
 
@@ -59,6 +59,31 @@ def ensure(room):
         created INTEGER, updated INTEGER);
     """)
     room.db.commit()
+
+
+def _locked(fn):
+    """Serialize every relay read/transition with the room lock (the
+    same RLock core pause/revoke/message paths hold), so a sender
+    flush can never overwrite a collection/acknowledgement that
+    landed between its read and its write on the threaded server."""
+    @functools.wraps(fn)
+    def wrapper(room, *args, **kwargs):
+        with room.lock:
+            return fn(room, *args, **kwargs)
+    return wrapper
+
+
+def _require_not_paused(room, actor):
+    """Emergency-stop parity with core message reads/inbox: a paused
+    non-owner (agent pause or global stop) gets no offline bodies,
+    collection, acknowledgement, or receipts. The owner keeps the
+    same read access core grants while stopped."""
+    fresh = room._agent(actor["id"])
+    if fresh["revoked"]:
+        raise PermissionError("agent revoked")
+    if fresh["role"] != "owner" and room._paused(fresh):
+        raise PermissionError("paused by emergency stop")
+    return fresh
 
 
 # -- presence tiers ----------------------------------------------------
@@ -150,6 +175,7 @@ def _sweep_expired(room, now):
     return len(rows)
 
 
+@_locked
 def enqueue(room, actor, recipient, body, client_id="", priority="normal",
             ttl_hours=72, hop_limit=3, now=None):
     """Hold a message for a partner instead of failing when they are
@@ -211,21 +237,36 @@ def enqueue(room, actor, recipient, body, client_id="", priority="normal",
     return out
 
 
-def queue(room, actor, now=None):
+@_locked
+def queue(room, actor, now=None, limit=100, offset=0):
     """The actor's outgoing entries, entries waiting for the actor,
-    and every partner's last-heard tier. Urgent first, then oldest."""
+    and every partner's last-heard tier. Urgent first, then oldest.
+    Paginated (limit/offset) so >100 entries stay reachable; counts
+    are true totals, not page sizes."""
     ensure(room)
+    _require_not_paused(room, actor)
     now = _now() if now is None else now
+    try:
+        limit = max(1, min(int(limit), 500))
+        offset = max(0, int(offset))
+    except (TypeError, ValueError):
+        raise ValueError("limit/offset must be integers")
     _sweep_expired(room, now)
     order = ("ORDER BY CASE state WHEN 'held' THEN 0 WHEN 'ready' THEN 0 "
              "WHEN 'delivered' THEN 1 ELSE 2 END, "
              "CASE priority WHEN 'urgent' THEN 0 ELSE 1 END, created ASC")
     outgoing = [_entry_view(room, r, now) for r in room.db.execute(
-        f"SELECT * FROM offline_outbox WHERE sender_id=? {order} LIMIT 100",
-        (actor["id"],))]
+        f"SELECT * FROM offline_outbox WHERE sender_id=? {order} "
+        "LIMIT ? OFFSET ?", (actor["id"], limit, offset))]
     incoming = [_entry_view(room, r, now) for r in room.db.execute(
-        f"SELECT * FROM offline_outbox WHERE recipient_id=? {order} LIMIT 100",
-        (actor["id"],))]
+        f"SELECT * FROM offline_outbox WHERE recipient_id=? {order} "
+        "LIMIT ? OFFSET ?", (actor["id"], limit, offset))]
+    def _count(where, *params):
+        return room.db.execute(
+            f"SELECT COUNT(*) FROM offline_outbox WHERE {where}",
+            params).fetchone()[0]
+    outgoing_total = _count("sender_id=?", actor["id"])
+    incoming_total = _count("recipient_id=?", actor["id"])
     presence = []
     for p in room.presence(actor):
         tier, label = presence_tier(p["last_heartbeat"], now)
@@ -233,17 +274,26 @@ def queue(room, actor, now=None):
                          "tier": tier, "label": label,
                          "paused": bool(p["paused"]),
                          "revoked": bool(p["revoked"])})
-    waiting = sum(1 for e in outgoing if e["state"] in ("held", "ready"))
     return {"outgoing": outgoing, "incoming": incoming,
             "presence": presence,
-            "counts": {"waiting": waiting,
-                       "for_you": sum(1 for e in incoming
-                                      if e["state"] in ("held", "ready")),
-                       "acknowledged": sum(
-                           1 for e in outgoing
-                           if e["state"] == "acknowledged")}}
+            "pagination": {"limit": limit, "offset": offset,
+                           "outgoing_total": outgoing_total,
+                           "incoming_total": incoming_total,
+                           "has_more": (offset + limit < outgoing_total
+                                        or offset + limit < incoming_total)},
+            "counts": {
+                "waiting": _count(
+                    "sender_id=? AND state IN ('held','ready')",
+                    actor["id"]),
+                "for_you": _count(
+                    "recipient_id=? AND state IN ('held','ready')",
+                    actor["id"]),
+                "acknowledged": _count(
+                    "sender_id=? AND state='acknowledged'",
+                    actor["id"])}}
 
 
+@_locked
 def flush(room, actor, now=None):
     """Two honest halves in one call:
     1. Collect: entries addressed to the actor are delivered now --
@@ -253,6 +303,7 @@ def flush(room, actor, now=None):
        delivery. Running out of attempts drops the entry, with a
        receipt saying so."""
     ensure(room)
+    _require_not_paused(room, actor)
     now = _now() if now is None else now
     _sweep_expired(room, now)
     collected = []
@@ -260,9 +311,11 @@ def flush(room, actor, now=None):
             "SELECT * FROM offline_outbox WHERE recipient_id=? "
             "AND state IN ('held','ready') ORDER BY created",
             (actor["id"],)).fetchall():
-        room.db.execute(
+        cur = room.db.execute(
             "UPDATE offline_outbox SET state='delivered', delivered=? "
-            "WHERE id=?", (now, r["id"]))
+            "WHERE id=? AND state IN ('held','ready')", (now, r["id"]))
+        if not cur.rowcount:
+            continue
         _receipt(room, r["id"], "delivered", actor["id"],
                  "collected by the recipient", now)
         collected.append(r["id"])
@@ -278,7 +331,7 @@ def flush(room, actor, now=None):
             tier, label = presence_tier(target["last_heartbeat"], now)
             attempts = r["attempts"] + 1
             hops_left = r["hops_left"] - 1
-            if hops_left <= 0 and tier != "fresh":
+            if hops_left <= 0:
                 room.db.execute(
                     "UPDATE offline_outbox SET state='dropped', "
                     "attempts=?, hops_left=0 WHERE id=?",
@@ -311,10 +364,12 @@ def flush(room, actor, now=None):
                     "and acknowledgement do"}
 
 
+@_locked
 def ack(room, actor, entry_id, now=None):
     """Only the recipient can acknowledge, only after delivery.
     Acknowledging twice is a no-op, not an error."""
     ensure(room)
+    _require_not_paused(room, actor)
     now = _now() if now is None else now
     row = room.db.execute(
         "SELECT * FROM offline_outbox WHERE id=?", (entry_id,)).fetchone()
@@ -327,17 +382,22 @@ def ack(room, actor, entry_id, now=None):
     if row["state"] != "delivered":
         raise ValueError("only a delivered entry can be acknowledged "
                          f"(this one is {row['state']})")
-    room.db.execute(
+    cur = room.db.execute(
         "UPDATE offline_outbox SET state='acknowledged', "
-        "acknowledged=? WHERE id=?", (now, entry_id))
+        "acknowledged=? WHERE id=? AND state='delivered'",
+        (now, entry_id))
+    if not cur.rowcount:
+        raise ValueError("only a delivered entry can be acknowledged")
     _receipt(room, entry_id, "acknowledged", actor["id"],
              "recipient confirmed receipt", now)
     room.db.commit()
     return {"ok": True, "state": "acknowledged", "already": False}
 
 
+@_locked
 def receipts(room, actor, entry_id):
     ensure(room)
+    _require_not_paused(room, actor)
     row = room.db.execute(
         "SELECT * FROM offline_outbox WHERE id=?", (entry_id,)).fetchone()
     if not row:
@@ -386,6 +446,7 @@ def _card_view(row):
     return d
 
 
+@_locked
 def backup_create(room, actor, label, fingerprint, now=None):
     ensure(room)
     room._require_active(actor)
@@ -405,8 +466,10 @@ def backup_create(room, actor, label, fingerprint, now=None):
         "SELECT * FROM key_backup_cards WHERE id=?", (card_id,)).fetchone())
 
 
+@_locked
 def backup_list(room, actor):
     ensure(room)
+    _require_not_paused(room, actor)
     return {"cards": [_card_view(r) for r in room.db.execute(
         "SELECT * FROM key_backup_cards WHERE owner_id=? ORDER BY created",
         (actor["id"],))],
@@ -414,6 +477,7 @@ def backup_list(room, actor):
                 "only; the key itself is never stored here"}
 
 
+@_locked
 def backup_update(room, actor, card_id, step, done=True,
                   check_groups=None, now=None):
     """Steps in order: written down, stored separately, then verified
@@ -421,6 +485,7 @@ def backup_update(room, actor, card_id, step, done=True,
     paper copy. Verification is one-way; earlier steps lock once
     verified, so a finished card cannot quietly un-finish."""
     ensure(room)
+    _require_not_paused(room, actor)
     now = _now() if now is None else now
     if step not in BACKUP_STEPS:
         raise ValueError(f"step must be one of {', '.join(BACKUP_STEPS)}")

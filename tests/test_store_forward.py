@@ -1,4 +1,4 @@
-import unittest
+import threading, unittest
 
 from kevoroom import Room
 from kevoroom.server import dispatch
@@ -187,6 +187,118 @@ class StoreForwardTest(unittest.TestCase):
         self.assertEqual(card["status"], "not-started")
         cards = dispatch(self.r, self.owner_token, "key_backup_list", {})
         self.assertEqual(len(cards["cards"]), 1)
+
+    def test_paused_recipient_cannot_read_collect_or_ack(self):
+        e = sf.enqueue(self.r, self.owner, "codex", "private body",
+                       now=NOW)
+        self.r.set_pause(self.owner, "agent", self.codex["id"], True)
+        for call in (lambda: sf.queue(self.r, self.codex, now=NOW),
+                     lambda: sf.flush(self.r, self.codex, now=NOW),
+                     lambda: sf.ack(self.r, self.codex, e["id"], now=NOW),
+                     lambda: sf.receipts(self.r, self.codex, e["id"]),
+                     lambda: dispatch(self.r, self.codex_token,
+                                      "offline_queue", {}),
+                     lambda: dispatch(self.r, self.codex_token,
+                                      "offline_flush", {})):
+            with self.assertRaises(PermissionError):
+                call()
+        # Nothing moved while paused; owner still sees it held.
+        q = sf.queue(self.r, self.owner, now=NOW)
+        self.assertEqual(q["outgoing"][0]["state"], "held")
+        # Unpaused, collection + ack work again.
+        self.r.set_pause(self.owner, "agent", self.codex["id"], False)
+        self.assertEqual(sf.flush(self.r, self.codex, now=NOW + 1)
+                         ["collected"], [e["id"]])
+        self.assertEqual(sf.ack(self.r, self.codex, e["id"], now=NOW + 2)
+                         ["state"], "acknowledged")
+
+    def test_global_stop_blocks_non_owner_but_not_owner_reads(self):
+        e = sf.enqueue(self.r, self.owner, "codex", "held body", now=NOW)
+        self.r.set_pause(self.owner, "global", None, True)
+        with self.assertRaises(PermissionError):
+            sf.queue(self.r, self.codex, now=NOW)
+        with self.assertRaises(PermissionError):
+            sf.flush(self.r, self.codex, now=NOW)
+        q = sf.queue(self.r, self.owner, now=NOW)  # owner parity w/ core
+        self.assertEqual(q["outgoing"][0]["id"], e["id"])
+        self.r.set_pause(self.owner, "global", None, False)
+        self.assertEqual(sf.flush(self.r, self.codex, now=NOW + 1)
+                         ["collected"], [e["id"]])
+
+    def test_sender_flush_never_overwrites_acknowledged(self):
+        # Concurrent sender attempts vs recipient collect+ack: the
+        # acknowledged terminal state must always win, collection
+        # must happen exactly once, receipts stay a valid chain.
+        for round_no in range(25):
+            e = sf.enqueue(self.r, self.owner, "codex",
+                           f"race {round_no}", hop_limit=7, now=NOW)
+            barrier = threading.Barrier(2)
+            errors = []
+            def sender():
+                try:
+                    barrier.wait(timeout=5)
+                    # Same instant: one attempt is due, the rest are
+                    # backoff-blocked, so the budget cannot drop the
+                    # entry out from under the recipient mid-race.
+                    for _ in range(20):
+                        sf.flush(self.r, self.owner, now=NOW + 10)
+                except Exception as exc:  # noqa: BLE001 - asserted below
+                    errors.append(exc)
+            def recipient():
+                try:
+                    barrier.wait(timeout=5)
+                    sf.flush(self.r, self.codex, now=NOW + 5)
+                    sf.ack(self.r, self.codex, e["id"], now=NOW + 6)
+                except Exception as exc:  # noqa: BLE001
+                    errors.append(exc)
+            threads = [threading.Thread(target=sender),
+                       threading.Thread(target=recipient)]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join(timeout=10)
+            self.assertEqual(errors, [])
+            row = self.r.db.execute(
+                "SELECT state,delivered,acknowledged FROM offline_outbox "
+                "WHERE id=?", (e["id"],)).fetchone()
+            self.assertEqual(row["state"], "acknowledged")
+            self.assertTrue(row["delivered"] and row["acknowledged"])
+            rec = sf.receipts(self.r, self.owner, e["id"])
+            self.assertTrue(rec["chain_valid"])
+            events = [x["event"] for x in rec["receipts"]]
+            self.assertEqual(events.count("delivered"), 1)
+            self.assertEqual(events.count("acknowledged"), 1)
+            self.assertEqual(events[-1], "acknowledged")
+            # No repeat collection after acknowledgement.
+            out = sf.flush(self.r, self.codex, now=NOW + 99999)
+            self.assertNotIn(e["id"], out["collected"])
+
+    def test_attempt_budget_applies_to_fresh_recipient(self):
+        self.heard(self.codex, NOW - 60)  # fresh, never collects
+        e = sf.enqueue(self.r, self.owner, "codex", "one try only",
+                       hop_limit=1, now=NOW)
+        out = sf.flush(self.r, self.owner, now=NOW + 10)
+        self.assertEqual(out["dropped"], [e["id"]])
+        out = sf.flush(self.r, self.owner, now=NOW + 3600)
+        self.assertEqual(out["attempted"], [])
+
+    def test_queue_pagination_reaches_past_100(self):
+        for i in range(105):
+            sf.enqueue(self.r, self.owner, "codex", f"msg {i}",
+                       now=NOW + i)
+        page1 = sf.queue(self.r, self.codex, now=NOW + 200)
+        self.assertEqual(len(page1["incoming"]), 100)
+        self.assertEqual(page1["counts"]["for_you"], 105)
+        self.assertEqual(page1["pagination"]["incoming_total"], 105)
+        self.assertTrue(page1["pagination"]["has_more"])
+        page2 = sf.queue(self.r, self.codex, now=NOW + 200,
+                         limit=100, offset=100)
+        self.assertEqual([e["body"] for e in page2["incoming"]],
+                         [f"msg {i}" for i in range(100, 105)])
+        self.assertFalse(page2["pagination"]["has_more"])
+        via_api = dispatch(self.r, self.codex_token, "offline_queue",
+                           {"limit": 5, "offset": 100})
+        self.assertEqual(len(via_api["incoming"]), 5)
 
 
 if __name__ == "__main__":
