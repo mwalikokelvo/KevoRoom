@@ -75,10 +75,18 @@ class FolderShapesTest(unittest.TestCase):
             self.assertIn(needle, card)
 
     def test_render_html_escapes(self):
-        root = tree({"AGENTS.md": "# map\n", "clients/<b>.md": "x"})
+        base = tempfile.mkdtemp()
+        root = os.path.join(base, "<b>shape")
+        os.makedirs(os.path.join(root, "clients"))
+        with open(os.path.join(root, "AGENTS.md"), "w") as fh:
+            fh.write("# map\n")
         page = render_html(classify(root))
-        self.assertIn("Folder shape audit", page)
-        self.assertNotIn("<b>.md", page)
+        self.assertIn("&lt;b&gt;shape", page)
+        self.assertNotIn("<b>shape", page)
+
+    def test_missing_path_raises(self):
+        with self.assertRaises(ValueError):
+            classify("/nonexistent-folder-shapes-path")
 
 
 if __name__ == "__main__":

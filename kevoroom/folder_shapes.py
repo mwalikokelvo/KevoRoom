@@ -77,6 +77,8 @@ def _walk(root, max_depth=3):
 
 def classify(root):
     root = os.path.abspath(root)
+    if not os.path.isdir(root):
+        raise ValueError(f"not a directory: {root}")
     dirs, files = _walk(root)
     base_dirs = [os.path.basename(d).lower() for d in dirs]
     top_dirs = [d.lower() for d in dirs if os.sep not in d]
@@ -139,10 +141,16 @@ def classify(root):
         gaps.append("no catalog file (MAP.md/AGENTS.md) — a cold agent "
                     "cannot answer 'where am I, where do I go'")
     for c in catalogs:
+        path = os.path.join(root, c)
         try:
-            with open(os.path.join(root, c), encoding="utf-8",
-                      errors="ignore") as fh:
-                lines = sum(1 for _ in fh)
+            if not os.path.isfile(path) or os.path.islink(path):
+                continue
+            lines = 0
+            with open(path, encoding="utf-8", errors="ignore") as fh:
+                for _ in fh:
+                    lines += 1
+                    if lines > 80:
+                        break
         except OSError:
             continue
         if lines > 80:
@@ -221,7 +229,11 @@ def main(argv=None):
     ap.add_argument("--html", metavar="OUT")
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args(argv)
-    report = classify(args.path)
+    try:
+        report = classify(args.path)
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
     if args.html:
         with open(args.html, "w", encoding="utf-8") as fh:
             fh.write(render_html(report))
