@@ -120,6 +120,36 @@
     <div class="row"><button id="routine-create" type="button">Create routine</button></div>
   </section>
 
+  <section aria-labelledby="ack-tracker-h">
+    <h2 id="ack-tracker-h">Brief ACKs &amp; routine proof</h2>
+    <p>Who acknowledged their role brief, and when each cron routine next
+    fires in its own time zone. Proof ledger only: nothing here sends or
+    runs work. Empty until you add rows or load the synthetic seed.</p>
+    <p id="ack-counts" class="meta">Sign in to load the tracker.</p>
+    <h3>Bot briefs</h3>
+    <div id="ack-briefs" class="ack-scroll"></div>
+    <h3>Routines (cron + zone &rarr; next run)</h3>
+    <div id="ack-routines" class="ack-scroll"></div>
+    <div class="row">
+      <button id="ack-seed" type="button" class="secondary">Load synthetic seed (13 bots)</button>
+      <button id="ack-clear-seed" type="button" class="secondary">Clear synthetic seed</button>
+      <button id="ack-receipt" type="button">Export proof receipt (JSON)</button>
+    </div>
+    <p id="ack-receipt-meta" class="meta"></p>
+    <h3>Track a brief</h3>
+    <label for="ack-bot">Bot</label><input id="ack-bot" type="text" autocomplete="off">
+    <label for="ack-title">Brief title</label><input id="ack-title" type="text" autocomplete="off">
+    <label for="ack-version">Version</label><input id="ack-version" type="text" value="v1" autocomplete="off">
+    <div class="row"><button id="ack-brief-add" type="button">Track brief</button></div>
+    <h3>Track a routine</h3>
+    <label for="ack-routine-name">Name</label><input id="ack-routine-name" type="text" autocomplete="off">
+    <label for="ack-routine-cron">Cron (minute hour day month weekday)</label>
+    <input id="ack-routine-cron" type="text" value="6 8 * * *" autocomplete="off">
+    <label for="ack-routine-tz">Time zone</label>
+    <input id="ack-routine-tz" type="text" value="America/Chicago" autocomplete="off">
+    <div class="row"><button id="ack-routine-add" type="button">Track routine</button></div>
+  </section>
+
   <section aria-labelledby="notifications-h">
     <h2 id="notifications-h">Notifications</h2>
     <div id="notifications"></div>

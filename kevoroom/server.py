@@ -53,7 +53,12 @@ TOOLS = ["whoami", "inbox", "post", "claim_task", "heartbeat_claim", "release_cl
          "post_conversation", "mark_conversation_read", "archive_conversation",
          "start_run", "update_run", "create_routine", "list_routines",
          "set_routine_enabled", "delete_routine", "run_routine",
-         "routines_tick", "list_notifications", "mark_notification_read",
+         "routines_tick",
+         "tracker_snapshot", "brief_add", "brief_ack", "brief_resend",
+         "brief_delete", "ack_routine_add", "ack_routine_set_enabled",
+         "ack_routine_delete", "tracker_seed_synthetic",
+         "tracker_clear_synthetic", "tracker_receipt",
+         "list_notifications", "mark_notification_read",
          "ask_command", "git_register_repo", "git_list_repos", "git_overview",
          "git_commit", "git_diff_between", "git_file_history", "git_blame",
          "git_pr_issue_lanes", "board", "board_mark", "seats",
@@ -270,6 +275,24 @@ def _dispatch(room, token, method, args):
         "delete_routine": lambda: room.delete_routine(actor, args["routine_id"]),
         "run_routine": lambda: room.run_routine(actor, args["routine_id"]),
         "routines_tick": lambda: room.routines_tick(actor),
+        "tracker_snapshot": lambda: room.tracker_snapshot(actor),
+        "brief_add": lambda: room.brief_add(
+            actor, args["bot"], args["title"], args.get("version", "v1"),
+            args.get("stale_after_hours", 48)),
+        "brief_ack": lambda: room.brief_ack(
+            actor, args["brief_id"], args.get("note", "")),
+        "brief_resend": lambda: room.brief_resend(actor, args["brief_id"]),
+        "brief_delete": lambda: room.brief_delete(actor, args["brief_id"]),
+        "ack_routine_add": lambda: room.ack_routine_add(
+            actor, args["name"], args["cron"],
+            args.get("tz", "America/Chicago")),
+        "ack_routine_set_enabled": lambda: room.ack_routine_set_enabled(
+            actor, args["routine_id"], args.get("enabled", True)),
+        "ack_routine_delete": lambda: room.ack_routine_delete(
+            actor, args["routine_id"]),
+        "tracker_seed_synthetic": lambda: room.tracker_seed_synthetic(actor),
+        "tracker_clear_synthetic": lambda: room.tracker_clear_synthetic(actor),
+        "tracker_receipt": lambda: room.tracker_receipt(actor),
         "list_notifications": lambda: room.list_notifications(
             actor, args.get("unread_only", False)),
         "mark_notification_read": lambda: room.mark_notification_read(

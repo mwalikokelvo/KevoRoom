@@ -104,6 +104,18 @@ release, or spend. Dry-run, idempotency, per-recipe rate limits, emergency
 stop, version/rollback, and a PWA visual builder (list/create/dry-run/
 enable-disable/run-now). See `AUTOMATION.md`; scheduler wiring UNVERIFIED.
 
+## Brief ACK tracker + routine nextRun proof
+
+Owner-only ledger for a partner-bot fleet: one row per bot brief with
+derived ACK state (`pending` / `acked` / `stale`), and routine proof
+rows (5-field cron + IANA zone) with DST-correct computed `next_run`
+(local + UTC; spring-forward gap shifts and flags, fall-back fires
+once). Proof only — nothing here sends or executes. Empty by default;
+a marked synthetic seed (13 bots) loads only on explicit owner
+action. `tracker_receipt` exports a digested JSON proof. See
+`ACK_TRACKER.md`; live fleet ACKs UNVERIFIED until recorded from real
+evidence.
+
 ## Private marketplace catalogue
 
 Owner-only signed/versioned skills, bot roles, room templates, adapters

@@ -83,7 +83,7 @@ function fill(id, items, empty, total) {
 function clearDashboard() {
   generation += 1;
   $("update-dialog")?.remove();
-  ["needs", "flight", "blocked", "done", "presence", "recipes", "catalogue", "moderation", "activity", "partner-table", "counts", "work-view", "routines", "notifications", "git-repos", "lanes", "board", "seats", "integrations", "gate", "assists", "optimizer", "offline-presence", "offline-queue", "key-backup"].forEach((id) => $(id).replaceChildren());
+  ["needs", "flight", "blocked", "done", "presence", "recipes", "catalogue", "moderation", "activity", "partner-table", "counts", "work-view", "routines", "ack-briefs", "ack-routines", "notifications", "git-repos", "lanes", "board", "seats", "integrations", "gate", "assists", "optimizer", "offline-presence", "offline-queue", "key-backup"].forEach((id) => $(id).replaceChildren());
   $("summary").textContent = "Sign in to see what needs you.";
   $("live-state").textContent = "Live updates off until sign-in.";
   $("digest").textContent = "No digest loaded yet.";
@@ -484,6 +484,7 @@ async function load(quiet = false) {
     await loadBots(gen);
     await loadOptimizer(gen);
     await loadDesk(gen);
+    await loadTracker(gen);
     await loadPill(gen);
     await loadCatalogue(gen);
     if (!quiet) setStatus("Loaded " + new Date(d.generated_at * 1000).toLocaleTimeString() + ".");
@@ -1173,6 +1174,119 @@ $("routine-create").addEventListener("click", async () => {
     await load();
   } catch (e) { setStatus(e.message); }
 });
+function ackTable(headers, rows, empty) {
+  if (!rows.length) return el("p", empty, "empty");
+  const table = el("table", "", "ack-table");
+  const head = el("tr");
+  headers.forEach((h) => head.append(el("th", h)));
+  table.append(head);
+  rows.forEach((cells) => {
+    const tr = el("tr");
+    cells.forEach((c) => tr.append(c instanceof Node ? c : el("td", String(c))));
+    table.append(tr);
+  });
+  return table;
+}
+function ackButton(label, fn) {
+  const b = el("button", label, "secondary"); b.type = "button";
+  b.addEventListener("click", async () => {
+    try { await fn(); await load(); } catch (e) { setStatus(e.message); }
+  });
+  const td = el("td"); td.append(b); return td;
+}
+function renderTracker(d) {
+  const c = d.counts;
+  $("ack-counts").textContent =
+    c.briefs + " briefs: " + c.acked + " acked \u00b7 " + c.pending +
+    " pending \u00b7 " + c.stale + " stale \u00b7 " + c.routines +
+    " routines (" + c.routines_enabled + " enabled)";
+  const briefRows = d.briefs.map((b) => {
+    const state = el("td", b.state, "ack-state ack-state-" + b.state);
+    return [b.bot + (b.synthetic ? " (synthetic)" : ""),
+      b.title + " " + b.version, state,
+      new Date(b.sent_at * 1000).toLocaleString(),
+      b.acked_at ? new Date(b.acked_at * 1000).toLocaleString() : "\u2014",
+      b.age_hours + "h / " + b.stale_after_hours + "h",
+      b.state === "acked"
+        ? ackButton("Re-send", () => api("brief_resend", {brief_id: b.id}))
+        : ackButton("Mark acked", () => api("brief_ack", {brief_id: b.id}))];
+  });
+  $("ack-briefs").replaceChildren(ackTable(
+    ["Bot", "Brief", "ACK state", "Sent", "Acked", "Age / stale after", ""],
+    briefRows, "No briefs tracked yet."));
+  const routineRows = d.routines.map((r) => [
+    r.name + (r.synthetic ? " (synthetic)" : ""), r.cron, r.tz,
+    r.enabled ? "on" : "off",
+    r.next_run ? r.next_run.local +
+      (r.next_run.shifted_gap ? " (DST gap shift)" : "")
+      : "no next run: " + (r.next_run_error || "unknown"),
+    r.next_run ? r.next_run.utc : "\u2014",
+    ackButton(r.enabled ? "Disable" : "Enable",
+      () => api("ack_routine_set_enabled",
+        {routine_id: r.id, enabled: !r.enabled}))]);
+  $("ack-routines").replaceChildren(ackTable(
+    ["Routine", "Cron", "Zone", "Enabled", "Next run (local)", "Next run (UTC)", ""],
+    routineRows, "No routines tracked yet."));
+}
+async function loadTracker(gen) {
+  try {
+    const out = await api("tracker_snapshot");
+    if (gen !== generation) return;
+    renderTracker(out);
+  } catch (e) {
+    if (localStorage.getItem(tokenKey))
+      $("ack-counts").textContent = "Tracker failed to load: " + e.message;
+  }
+}
+$("ack-seed").addEventListener("click", async () => {
+  try {
+    const out = await api("tracker_seed_synthetic");
+    setStatus(out.added ? "Synthetic seed loaded." : "Synthetic seed already loaded.");
+    await load();
+  } catch (e) { setStatus(e.message); }
+});
+$("ack-clear-seed").addEventListener("click", async () => {
+  try {
+    await api("tracker_clear_synthetic");
+    setStatus("Synthetic seed cleared.");
+    await load();
+  } catch (e) { setStatus(e.message); }
+});
+$("ack-receipt").addEventListener("click", async () => {
+  try {
+    const receipt = await api("tracker_receipt");
+    const blob = new Blob([JSON.stringify(receipt, null, 2)],
+      {type: "application/json"});
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "kevoroom-ack-routine-proof.json";
+    a.click();
+    URL.revokeObjectURL(a.href);
+    $("ack-receipt-meta").textContent =
+      "Receipt digest sha256:" + receipt.digest_sha256.slice(0, 16) +
+      "\u2026 \u00b7 " + receipt.counts.acked + "/" + receipt.counts.briefs +
+      " briefs acked \u00b7 " + receipt.counts.stale + " stale";
+    setStatus("Proof receipt exported.");
+  } catch (e) { setStatus(e.message); }
+});
+$("ack-brief-add").addEventListener("click", async () => {
+  try {
+    await api("brief_add", {bot: $("ack-bot").value.trim(),
+      title: $("ack-title").value.trim(),
+      version: $("ack-version").value.trim() || "v1"});
+    setStatus("Brief tracked.");
+    await load();
+  } catch (e) { setStatus(e.message); }
+});
+$("ack-routine-add").addEventListener("click", async () => {
+  try {
+    await api("ack_routine_add", {name: $("ack-routine-name").value.trim(),
+      cron: $("ack-routine-cron").value.trim(),
+      tz: $("ack-routine-tz").value.trim() || "America/Chicago"});
+    setStatus("Routine tracked.");
+    await load();
+  } catch (e) { setStatus(e.message); }
+});
 function renderNotifications(notes) {
   const cards = notes.map((n) => {
     const c = el("article", "", "card");
@@ -1613,7 +1727,7 @@ $("tb-check").addEventListener("click", async () => {
 // UI shell: one calm group at a time (Dec 13 overhaul). DOM/API unchanged.
 (function uiShell(){
   const groups={overview:["hero-h","views-h","signin-h","activity-h","needs-h","flight-h","blocked-h","done-h"],
-    work:["work-h","board-h","routines-h","notifications-h"],
+    work:["work-h","board-h","routines-h","ack-tracker-h","notifications-h"],
     partners:["presence-h","offline-h","seats-h","integrations-h","digest-h"],
     code:["lanes-h","gate-h"],
     more:["teachback-h","automation-h","bots-h","catalogue-h","moderation-h","optimizer-h","desk-h","stop-h"]};

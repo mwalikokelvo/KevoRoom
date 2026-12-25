@@ -472,3 +472,22 @@ body.contrast .update-dialog{background:#000;border-color:#fff;backdrop-filter:n
     }
   }
 }
+
+/* Brief ACK tracker + routine proof tables */
+.ack-scroll{overflow-x:auto}
+.ack-table{border-collapse:collapse;width:100%;font-size:var(--text-s,.92em)}
+.ack-table th,.ack-table td{border-top:1px solid var(--line2,#ccc);
+  padding:.45rem .6rem;text-align:left;vertical-align:top;white-space:nowrap}
+.ack-table th{font-weight:700}
+.ack-state{font-weight:700}
+.ack-state-acked{color:#2e7d4f}
+.ack-state-pending{color:#9a6a00}
+.ack-state-stale{color:#b3261e}
+body.contrast .ack-state-acked,body.contrast .ack-state-pending,
+body.contrast .ack-state-stale{color:#fff}
+@media (max-width:640px){
+  .ack-table,.ack-table tbody,.ack-table tr,.ack-table td{display:block}
+  .ack-table tr{border-top:1px solid var(--line2,#ccc);padding:.5rem 0}
+  .ack-table th{display:none}
+  .ack-table td{border-top:0;white-space:normal;padding:.15rem 0}
+}

@@ -1337,6 +1337,49 @@ class Room:
     def routines_tick(self, actor):
         from .work import routines_tick
         with self.lock: return routines_tick(self, actor)
+
+    # -- brief ACK tracker + routine nextRun proof (ack_tracker.py) --------
+    def tracker_snapshot(self, actor, now=None):
+        from .ack_tracker import tracker_snapshot
+        with self.lock: return tracker_snapshot(self, actor, now=now)
+    def brief_add(self, actor, bot, title, version="v1",
+                  stale_after_hours=48, now=None):
+        from .ack_tracker import brief_add
+        with self.lock:
+            return brief_add(self, actor, bot, title, version,
+                             stale_after_hours, now=now)
+    def brief_ack(self, actor, brief_id, note="", now=None):
+        from .ack_tracker import brief_ack
+        with self.lock: return brief_ack(self, actor, brief_id, note, now=now)
+    def brief_resend(self, actor, brief_id, now=None):
+        from .ack_tracker import brief_resend
+        with self.lock: return brief_resend(self, actor, brief_id, now=now)
+    def brief_delete(self, actor, brief_id):
+        from .ack_tracker import brief_delete
+        with self.lock: return brief_delete(self, actor, brief_id)
+    def ack_routine_add(self, actor, name, cron, tz="America/Chicago",
+                        now=None):
+        from .ack_tracker import routine_add
+        with self.lock:
+            return routine_add(self, actor, name, cron, tz, now=now)
+    def ack_routine_set_enabled(self, actor, routine_id, enabled=True,
+                                now=None):
+        from .ack_tracker import routine_set_enabled
+        with self.lock:
+            return routine_set_enabled(self, actor, routine_id, enabled,
+                                       now=now)
+    def ack_routine_delete(self, actor, routine_id):
+        from .ack_tracker import routine_delete
+        with self.lock: return routine_delete(self, actor, routine_id)
+    def tracker_seed_synthetic(self, actor, now=None):
+        from .ack_tracker import tracker_seed_synthetic
+        with self.lock: return tracker_seed_synthetic(self, actor, now=now)
+    def tracker_clear_synthetic(self, actor, now=None):
+        from .ack_tracker import tracker_clear_synthetic
+        with self.lock: return tracker_clear_synthetic(self, actor, now=now)
+    def tracker_receipt(self, actor, now=None):
+        from .ack_tracker import tracker_receipt
+        with self.lock: return tracker_receipt(self, actor, now=now)
     def list_notifications(self, actor, unread_only=False):
         from .work import list_notifications
         with self.lock: return list_notifications(self, actor, unread_only)
@@ -1622,6 +1665,7 @@ class Room:
         from .gitread import _ensure as _ensure_git; _ensure_git(self)
         from .gate import _ensure as _ensure_gate; _ensure_gate(self)
         from .registry import _ensure as _ensure_registry; _ensure_registry(self)
+        from .ack_tracker import _ensure as _ensure_ack; _ensure_ack(self)
         out = {}
         for table in ("rooms", "members", "messages", "tasks", "decisions", "audit", "adapters",
                       "devices", "room_key_wraps",
@@ -1633,6 +1677,7 @@ class Room:
                       "runners", "runner_runs", "runner_file_locks", "saved_views",
                       "conversations", "conv_participants", "conv_messages",
                       "conv_reads", "runs", "routines", "notifications",
+                      "brief_acks", "ack_routines",
                       "git_repos", "board_marks", "git_proposals", "assist_requests",
                       "capabilities", "correction_rules"):
             out[table] = [dict(r) for r in self.db.execute(f"SELECT * FROM {table}")]
