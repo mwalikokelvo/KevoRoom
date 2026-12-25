@@ -323,6 +323,73 @@ class ApprovalInboxTests(unittest.TestCase):
                 self.assertEqual(
                     parse_signal("voice_transcript", transcript), verdict)
 
+    def test_voice_strong_phrase_only_leading_or_first_person(self):
+        cases = {
+            # Leading / first-person framing approves.
+            "send it": "approve",
+            "go ahead": "approve",
+            "go ahead and send it": "approve",
+            "I want you to send it": "approve",
+            "I need you to send it": "approve",
+            "I would like you to send it": "approve",
+            "I'd like you to send it": "approve",
+            "I'm asking you to send it": "approve",
+            "I'm requesting you to send it": "approve",
+            "I insist you send it": "approve",
+            "please send it": "approve",
+            "yes send it": "approve",
+            "yes, please send it": "approve",
+            "no problem send it": "approve",
+            "no problem at all, send it": "approve",
+            "no worries, send it": "approve",
+            "I approve": "approve",
+            "I'm approving, send it": "approve",
+            "send it please": "approve",
+            "looks good, send it": "approve",
+            "sure, send it": "approve",
+            # Reported / third-person framing never approves, in any
+            # verb form: base, past, present, gerund, contracted or
+            # auxiliary subject, and synonyms (urging / begging /
+            # requesting / insisting / messaging / needs / would like).
+            "she is urging me to send it": "unknown",
+            "he urges me send it": "unknown",
+            "she urged me, send it": "unknown",
+            "urge me to send it, she said": "unknown",
+            "she begged me send it": "unknown",
+            "he's begging me to send it": "unknown",
+            "they beg me to send it": "unknown",
+            "she requests send it": "unknown",
+            "they are requesting me to send it": "unknown",
+            "he requested, send it": "unknown",
+            "he insists send it": "unknown",
+            "she insists that I send it": "unknown",
+            "they insisted, send it": "unknown",
+            "she needs me to send it": "unknown",
+            "he needed me to send it": "unknown",
+            "they need me to send it": "unknown",
+            "she would like me to send it": "unknown",
+            "they would like us to send it": "unknown",
+            "she'd like me to send it": "unknown",
+            "she messages me send it": "unknown",
+            "he messaged send it": "unknown",
+            "she will message me, send it": "unknown",
+            "they are messaging me send it": "unknown",
+            # Structural: no reporting verb at all still cannot match
+            # an anchored leading/first-person pattern.
+            "my boss, send it": "unknown",
+            "from Sarah, send it": "unknown",
+            "after lunch, send it": "unknown",
+            "I read the draft, send it": "unknown",
+            "the note says send it": "unknown",
+            "send the invoice": "unknown",
+            "please send the invoice": "unknown",
+            "fine": "unknown",
+        }
+        for transcript, verdict in cases.items():
+            with self.subTest(transcript=transcript):
+                self.assertEqual(
+                    parse_signal("voice_transcript", transcript), verdict)
+
     def test_idempotency_key_includes_action_hash(self):
         # Same text, different recipient: different action, so the key
         # must differ and carry the action hash -- B can never dedupe
