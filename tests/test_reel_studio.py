@@ -1,7 +1,8 @@
 import unittest
 from kevoroom.reel_studio import (captions, export_metadata, render_plan,
-                                  validate_storyboard, validate_style_sheet,
-                                  validate_workspace)
+                                  render_receipt, style_rule_pack, validate_storyboard,
+                                  validate_style_sheet, validate_workspace,
+                                  validate_workspace_contract)
 
 SHEET = {"name": "Always&Forever original", "palette": {"bg": "#123456"},
          "type": {"font": "sans"}, "transitions": ["cut"],
@@ -55,3 +56,80 @@ class ReelStudioFixes(unittest.TestCase):
             [{"visual": "x", "duration_s": True}]))
         self.assertNotIn("-", captions(
             [{"word": "x", "start": -1, "end": 0}]).split("-->")[0][-3:])
+
+
+class StyleRulePackAndReceipt(unittest.TestCase):
+    SHEET2 = dict(SHEET, cuts="hard cut on the beat",
+                  motion="ease-out rise, no bounce clone",
+                  sound="dialogue or ambient/foley hit")
+    PROJECT = {
+        "folders": ["raw", "style-reference", "export"],
+        "style_sheet": SHEET2, "format": "long",
+        "scenes": [
+            {"visual": "presenter talks", "duration_s": 30,
+             "sound": "dialogue", "tts": "piper"},
+            {"visual": "workshop", "duration_s": 20, "sound": "foley",
+             "mouth_closed": True}],
+        "tracks": {"en": True, "es": True},
+        "tools": ["piper", "whisper", "ffmpeg"],
+        "owner_face": False, "owner_voice": False, "owner_tap": False,
+        "flow_credits_today": 10,
+    }
+
+    def test_workspace_contract(self):
+        self.assertEqual(validate_workspace_contract(
+            ["raw/", "style", "export"]), [])
+        self.assertTrue(validate_workspace_contract(["raw", "export"]))
+
+    def test_style_md_pack_and_clone_refused(self):
+        md, problems = style_rule_pack(self.SHEET2)
+        self.assertEqual(problems, [])
+        self.assertIn("always-on rule", md)
+        self.assertIn("silent = reject", md)
+        md2, bad = style_rule_pack(dict(self.SHEET2,
+                                        provenance="clone that creator"))
+        self.assertEqual(md2, "")
+        self.assertTrue(bad)
+
+    def test_receipt_happy_and_upload_needs_tap(self):
+        r = render_receipt(self.PROJECT)
+        self.assertEqual(r["problems"], [])
+        self.assertTrue(r["ready_to_render"])
+        self.assertFalse(r["upload_ready"])  # no owner tap yet
+        r2 = render_receipt(dict(self.PROJECT, owner_tap=True))
+        self.assertTrue(r2["upload_ready"])
+        self.assertFalse(r2["execute"])
+
+    def test_receipt_gates(self):
+        silent = dict(self.PROJECT, scenes=[
+            {"visual": "x", "duration_s": 5, "sound": "silent"}])
+        self.assertTrue(any("sound-always" in p
+                            for p in render_receipt(silent)["problems"]))
+        narr = dict(self.PROJECT, scenes=[
+            {"visual": "x", "duration_s": 5, "sound": "ambient",
+             "mouth_closed": True, "narration": "invented"}])
+        self.assertTrue(any("invented narration" in p
+                            for p in render_receipt(narr)["problems"]))
+        short = dict(self.PROJECT, format="short")
+        self.assertTrue(any("long-first" in p
+                            for p in render_receipt(short)["problems"]))
+        ok_short = dict(self.PROJECT, format="short", long_id="long-1",
+                        long_duration_s=600, source_range=[10, 55])
+        self.assertEqual(render_receipt(ok_short)["problems"], [])
+        no_es = dict(self.PROJECT, tracks={"en": True})
+        self.assertTrue(any("ES" in p
+                            for p in render_receipt(no_es)["problems"]))
+        edge = dict(self.PROJECT, tools=["edge-tts"])
+        self.assertTrue(any("Edge-TTS refused" in p
+                            for p in render_receipt(edge)["problems"]))
+        hf = dict(self.PROJECT, tools=["hyperframes"])
+        self.assertTrue(any("telemetry" in p
+                            for p in render_receipt(hf)["problems"]))
+        hf_ok = dict(self.PROJECT, tools=["hyperframes", "ffmpeg"],
+                     telemetry_disabled=True)
+        self.assertEqual(render_receipt(hf_ok)["problems"], [])
+        face = dict(self.PROJECT, owner_face=True)
+        self.assertTrue(render_receipt(face)["problems"])
+        flow = dict(self.PROJECT, flow_credits_today=51)
+        self.assertTrue(any("50 credits" in p
+                            for p in render_receipt(flow)["problems"]))
