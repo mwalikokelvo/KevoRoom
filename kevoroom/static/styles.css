@@ -491,3 +491,4 @@ body.contrast .ack-state-stale{color:#fff}
   .ack-table th{display:none}
   .ack-table td{border-top:0;white-space:normal;padding:.15rem 0}
 }
+.ack-table td.ack-state{white-space:normal}

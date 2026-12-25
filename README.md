@@ -112,7 +112,15 @@ rows (5-field cron + IANA zone) with DST-correct computed `next_run`
 (local + UTC; spring-forward gap shifts and flags, fall-back fires
 once). Proof only — nothing here sends or executes. Empty by default;
 a marked synthetic seed (13 bots) loads only on explicit owner
-action. `tracker_receipt` exports a digested JSON proof. See
+action. The same receipt carries a lesson-quality gate: a bot lesson
+is `verified` only with an RAE/Cervantes source check + retrieval
+drill + yesterday recall, else `needs-source-verification` with the
+gaps named. Fleet-health flags ride the same receipt: routine models
+must verify per routine as `auto:mausbot` (generic chain flagged),
+and completion claims are receipt-or-fail — promise-only
+("I'll execute"), evidence-free, unchecked-unnamed, or over the
+tool-call speed budget means `failed-receipt`.
+`tracker_receipt` exports a digested JSON proof. See
 `ACK_TRACKER.md`; live fleet ACKs UNVERIFIED until recorded from real
 evidence.
 

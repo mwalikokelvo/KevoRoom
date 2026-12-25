@@ -83,7 +83,7 @@ function fill(id, items, empty, total) {
 function clearDashboard() {
   generation += 1;
   $("update-dialog")?.remove();
-  ["needs", "flight", "blocked", "done", "presence", "recipes", "catalogue", "moderation", "activity", "partner-table", "counts", "work-view", "routines", "ack-briefs", "ack-routines", "notifications", "git-repos", "lanes", "board", "seats", "integrations", "gate", "assists", "optimizer", "offline-presence", "offline-queue", "key-backup"].forEach((id) => $(id).replaceChildren());
+  ["needs", "flight", "blocked", "done", "presence", "recipes", "catalogue", "moderation", "activity", "partner-table", "counts", "work-view", "routines", "ack-briefs", "ack-routines", "ack-lessons", "ack-completions", "notifications", "git-repos", "lanes", "board", "seats", "integrations", "gate", "assists", "optimizer", "offline-presence", "offline-queue", "key-backup"].forEach((id) => $(id).replaceChildren());
   $("summary").textContent = "Sign in to see what needs you.";
   $("live-state").textContent = "Live updates off until sign-in.";
   $("digest").textContent = "No digest loaded yet.";
@@ -1199,7 +1199,15 @@ function renderTracker(d) {
   $("ack-counts").textContent =
     c.briefs + " briefs: " + c.acked + " acked \u00b7 " + c.pending +
     " pending \u00b7 " + c.stale + " stale \u00b7 " + c.routines +
-    " routines (" + c.routines_enabled + " enabled)";
+    " routines (" + c.routines_enabled + " enabled, " +
+    c.routines_model_verified + " model-verified, " +
+    c.routines_model_flagged + " needs-auto:mausbot) \u00b7 " +
+    c.lessons_checked + " lessons checked: " + c.lessons_verified +
+    " verified \u00b7 " + c.lessons_needs_source_verification +
+    " needs-source-verification \u00b7 " +
+    c.completions_checked + " completions: " +
+    c.completions_receipted + " receipted \u00b7 " +
+    c.completions_failed_receipt + " failed-receipt";
   const briefRows = d.briefs.map((b) => {
     const state = el("td", b.state, "ack-state ack-state-" + b.state);
     return [b.bot + (b.synthetic ? " (synthetic)" : ""),
@@ -1216,6 +1224,9 @@ function renderTracker(d) {
     briefRows, "No briefs tracked yet."));
   const routineRows = d.routines.map((r) => [
     r.name + (r.synthetic ? " (synthetic)" : ""), r.cron, r.tz,
+    el("td", (r.model || "(unset)") + " \u2014 " + r.model_verdict,
+      "ack-state " + (r.model_verdict === "verified"
+        ? "ack-state-acked" : "ack-state-stale")),
     r.enabled ? "on" : "off",
     r.next_run ? r.next_run.local +
       (r.next_run.shifted_gap ? " (DST gap shift)" : "")
@@ -1225,8 +1236,34 @@ function renderTracker(d) {
       () => api("ack_routine_set_enabled",
         {routine_id: r.id, enabled: !r.enabled}))]);
   $("ack-routines").replaceChildren(ackTable(
-    ["Routine", "Cron", "Zone", "Enabled", "Next run (local)", "Next run (UTC)", ""],
+    ["Routine", "Cron", "Zone", "Model", "Enabled", "Next run (local)", "Next run (UTC)", ""],
     routineRows, "No routines tracked yet."));
+  const lessonRows = (d.lesson_checks || []).map((l) => {
+    const verdict = el("td",
+      l.verdict + (l.missing.length ? " \u2014 missing: " +
+        l.missing.join(", ") : ""),
+      "ack-state " + (l.verdict === "verified"
+        ? "ack-state-acked" : "ack-state-stale"));
+    return [l.bot + (l.synthetic ? " (synthetic)" : ""), l.lesson,
+      l.source, l.retrieval_drill ? "yes" : "no",
+      l.yesterday_recall ? "yes" : "no", verdict, l.note || "\u2014"];
+  });
+  $("ack-lessons").replaceChildren(ackTable(
+    ["Bot", "Lesson", "Source", "Drill", "Recall", "Verdict", "Note"],
+    lessonRows, "No lessons checked yet."));
+  const compRows = (d.completion_checks || []).map((x) => {
+    const verdict = el("td",
+      x.verdict + (x.reasons.length ? " \u2014 " + x.reasons.join(", ") : ""),
+      "ack-state " + (x.verdict === "receipted"
+        ? "ack-state-acked" : "ack-state-stale"));
+    return [x.bot + (x.synthetic ? " (synthetic)" : ""), x.task, x.claim,
+      x.evidence || "\u2014",
+      x.tool_calls + " / " + x.max_tool_calls,
+      x.unchecked || "(not named)", verdict];
+  });
+  $("ack-completions").replaceChildren(ackTable(
+    ["Bot", "Task", "Claim", "Evidence", "Tool calls / max", "Unchecked", "Verdict"],
+    compRows, "No completions checked yet."));
 }
 async function loadTracker(gen) {
   try {
@@ -1282,8 +1319,38 @@ $("ack-routine-add").addEventListener("click", async () => {
   try {
     await api("ack_routine_add", {name: $("ack-routine-name").value.trim(),
       cron: $("ack-routine-cron").value.trim(),
-      tz: $("ack-routine-tz").value.trim() || "America/Chicago"});
+      tz: $("ack-routine-tz").value.trim() || "America/Chicago",
+      model: $("ack-routine-model").value.trim()});
     setStatus("Routine tracked.");
+    await load();
+  } catch (e) { setStatus(e.message); }
+});
+$("ack-lesson-add").addEventListener("click", async () => {
+  try {
+    const out = await api("lesson_check_add", {
+      bot: $("ack-lesson-bot").value.trim(),
+      lesson: $("ack-lesson-title").value.trim(),
+      source: $("ack-lesson-source").value.trim() || "none",
+      retrieval_drill: $("ack-lesson-drill").checked,
+      yesterday_recall: $("ack-lesson-recall").checked,
+      note: $("ack-lesson-note").value.trim()});
+    setStatus("Lesson verdict: " + out.verdict +
+      (out.missing.length ? " (missing: " + out.missing.join(", ") + ")" : ""));
+    await load();
+  } catch (e) { setStatus(e.message); }
+});
+$("ack-comp-add").addEventListener("click", async () => {
+  try {
+    const out = await api("completion_check_add", {
+      bot: $("ack-comp-bot").value.trim(),
+      task: $("ack-comp-task").value.trim(),
+      claim: $("ack-comp-claim").value.trim(),
+      evidence: $("ack-comp-evidence").value.trim(),
+      tool_calls: Number($("ack-comp-calls").value || 0),
+      max_tool_calls: Number($("ack-comp-max").value || 25),
+      unchecked: $("ack-comp-unchecked").value.trim()});
+    setStatus("Completion verdict: " + out.verdict +
+      (out.reasons.length ? " (" + out.reasons.join(", ") + ")" : ""));
     await load();
   } catch (e) { setStatus(e.message); }
 });

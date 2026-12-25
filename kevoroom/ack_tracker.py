@@ -35,8 +35,20 @@ Shape, and honest limits:
 - Receipt export: a JSON proof (counts, states, computed nextRuns)
   with a SHA-256 digest over the canonical rows, so the same state
   re-exports to the same digest and any change is visible.
+- Lesson-quality gate: per-bot lesson checks in the same receipt.
+  A lesson is ``verified`` only with a trusted-source check
+  (RAE / Instituto Cervantes) plus a retrieval drill plus yesterday
+  recall; otherwise the verdict is ``needs-source-verification``
+  with the missing pieces named. The gate records evidence flags;
+  it does not itself verify the language.
+- Fleet-health flags: each routine's model must verify per routine
+  as ``auto:mausbot`` (a generic provider chain is flagged
+  ``needs-auto:mausbot``); completion claims are receipt-or-fail --
+  promise-only ("I'll execute") or evidence-free claims, unnamed
+  unchecked items, and tool calls over the speed budget are
+  ``failed-receipt`` with reasons named.
 """
-import hashlib, json, sqlite3
+import hashlib, json, re, sqlite3
 from datetime import datetime, timedelta, timezone
 
 from .alwayson import _Zone
@@ -50,8 +62,37 @@ CREATE TABLE IF NOT EXISTS brief_acks(id TEXT PRIMARY KEY, bot TEXT,
  created INTEGER, updated INTEGER, UNIQUE(bot, title, version));
 CREATE TABLE IF NOT EXISTS ack_routines(id TEXT PRIMARY KEY,
  name TEXT UNIQUE, cron TEXT, tz TEXT, enabled INTEGER DEFAULT 1,
+ model TEXT DEFAULT '',
  synthetic INTEGER DEFAULT 0, created INTEGER, updated INTEGER);
+CREATE TABLE IF NOT EXISTS lesson_checks(id TEXT PRIMARY KEY, bot TEXT,
+ lesson TEXT, source TEXT DEFAULT 'none',
+ retrieval_drill INTEGER DEFAULT 0, yesterday_recall INTEGER DEFAULT 0,
+ note TEXT DEFAULT '', synthetic INTEGER DEFAULT 0,
+ created INTEGER, updated INTEGER);
+CREATE TABLE IF NOT EXISTS completion_checks(id TEXT PRIMARY KEY,
+ bot TEXT, task TEXT, claim TEXT DEFAULT '', evidence TEXT DEFAULT '',
+ tool_calls INTEGER DEFAULT 0, max_tool_calls INTEGER DEFAULT 25,
+ unchecked TEXT DEFAULT '', synthetic INTEGER DEFAULT 0,
+ created INTEGER, updated INTEGER);
 """
+
+# Fleet-health flags (Dec 25 2026 lessons, encoded as gates):
+# - A routine's model must be verified per routine as auto:mausbot.
+#   A generic/default provider chain is a named failure mode: one
+#   2AM routine run burned all 20 provider keys on auth failures
+#   because it was not pinned to the verified chain.
+REQUIRED_ROUTINE_MODEL = "auto:mausbot"
+# - Promise-only completion ("I'll execute") is a failed receipt:
+#   completion needs evidence, unchecked items named (or "none"),
+#   and tool calls inside the speed budget. Receipt or fail.
+
+# Lesson-quality gate: a bot lesson is only "verified" when its
+# language was checked against a trusted source AND it carries a
+# retrieval drill AND yesterday recall. Anything less is flagged
+# needs-source-verification, with the exact gaps named -- a fluent
+# but wrong gloss (e.g. "Te quedó" for "your turn"; te toca = your
+# turn, te queda = you have left) must not pass as teaching.
+TRUSTED_LESSON_SOURCES = {"rae", "cervantes", "instituto cervantes"}
 
 _MONTHS = {n: i + 1 for i, n in enumerate(
     ("JAN", "FEB", "MAR", "APR", "MAY", "JUN",
@@ -67,6 +108,11 @@ def _ensure(room):
     if getattr(room, "_ack_tracker_ensured", False):
         return
     room.db.executescript(SCHEMA)
+    # Column added after first ship: migrate existing installs.
+    cols = {r[1] for r in room.db.execute("PRAGMA table_info(ack_routines)")}
+    if "model" not in cols:
+        room.db.execute(
+            "ALTER TABLE ack_routines ADD COLUMN model TEXT DEFAULT ''")
     room.db.commit()
     room._ack_tracker_ensured = True
 
@@ -284,6 +330,12 @@ def _routine_public(row, now):
     d = dict(row)
     d["enabled"] = bool(d["enabled"])
     d["synthetic"] = bool(d["synthetic"])
+    d["model"] = str(d.get("model") or "")
+    # Per-routine model verification: only the pinned verified chain
+    # passes; a generic/default chain is flagged, never assumed.
+    d["model_verdict"] = ("verified"
+                          if d["model"].strip() == REQUIRED_ROUTINE_MODEL
+                          else "needs-auto:mausbot")
     try:
         d["next_run"] = next_run(d["cron"], d["tz"], after=now)
     except ValueError as e:
@@ -304,18 +356,24 @@ def _routine(room, routine_id):
     return dict(r)
 
 
-def routine_add(room, actor, name, cron, tz="America/Chicago", now=None):
+def routine_add(room, actor, name, cron, tz="America/Chicago",
+                model="", now=None):
     room._require_owner(actor)
     _ensure(room)
     name = _text(name, "routine name", 120)
     cron = _text(cron, "cron", 120)
     tz = _text(tz, "tz", 60)
+    model = str(model or "").strip()[:80]
+    _scan(model)
     now = _now() if now is None else int(now)
     next_run(cron, tz, after=now)  # validate cron + zone before storing
     rid = _id()
     try:
-        room.db.execute("INSERT INTO ack_routines VALUES(?,?,?,?,1,0,?,?)",
-                        (rid, name, cron, tz, now, now))
+        room.db.execute(
+            "INSERT INTO ack_routines"
+            "(id,name,cron,tz,enabled,model,synthetic,created,updated)"
+            " VALUES(?,?,?,?,1,?,0,?,?)",
+            (rid, name, cron, tz, model, now, now))
     except sqlite3.IntegrityError:
         room.db.rollback()
         raise ValueError(f"routine already tracked: {name!r}")
@@ -345,6 +403,133 @@ def routine_delete(room, actor, routine_id):
     return {"ok": True}
 
 
+# -- lesson-quality gate ---------------------------------------------------------
+
+def _lesson_public(row):
+    d = dict(row)
+    d["retrieval_drill"] = bool(d["retrieval_drill"])
+    d["yesterday_recall"] = bool(d["yesterday_recall"])
+    d["synthetic"] = bool(d["synthetic"])
+    missing = []
+    if str(d["source"]).strip().lower() not in TRUSTED_LESSON_SOURCES:
+        missing.append("source-verification (RAE/Cervantes)")
+    if not d["retrieval_drill"]:
+        missing.append("retrieval drill")
+    if not d["yesterday_recall"]:
+        missing.append("yesterday recall")
+    d["missing"] = missing
+    d["verdict"] = "verified" if not missing else "needs-source-verification"
+    return d
+
+
+def lesson_check_add(room, actor, bot, lesson, source="none",
+                     retrieval_drill=False, yesterday_recall=False,
+                     note="", now=None):
+    room._require_owner(actor)
+    _ensure(room)
+    bot = _text(bot, "bot", 80)
+    lesson = _text(lesson, "lesson", 200)
+    source = _text(source or "none", "source", 60)
+    note = str(note or "").strip()[:500]
+    _scan(note)
+    now = _now() if now is None else int(now)
+    lid = _id()
+    room.db.execute(
+        "INSERT INTO lesson_checks VALUES(?,?,?,?,?,?,?,0,?,?)",
+        (lid, bot, lesson, source, 1 if retrieval_drill else 0,
+         1 if yesterday_recall else 0, note, now, now))
+    room.db.commit()
+    row = dict(room.db.execute("SELECT * FROM lesson_checks WHERE id=?",
+                               (lid,)).fetchone())
+    out = _lesson_public(row)
+    room._audit(actor["id"], "lesson_check_add",
+                f"{bot}:{out['verdict']}")
+    return out
+
+
+def lesson_check_delete(room, actor, check_id):
+    room._require_owner(actor)
+    _ensure(room)
+    r = room.db.execute("SELECT bot FROM lesson_checks WHERE id=?",
+                        (check_id,)).fetchone()
+    if not r:
+        raise ValueError("unknown lesson check")
+    room.db.execute("DELETE FROM lesson_checks WHERE id=?", (check_id,))
+    room.db.commit()
+    room._audit(actor["id"], "lesson_check_delete", r[0])
+    return {"ok": True}
+
+
+# -- completion receipt gate -----------------------------------------------------
+# Receipt or fail: a completion claim is "receipted" only with
+# evidence, unchecked items named (or explicitly "none"), and tool
+# calls inside the speed budget. Promise-only claims ("I'll
+# execute") with no evidence are failed receipts, named as such.
+_PROMISE_RE = re.compile(
+    r"\b(i'll|i will|will execute|will do|will run|going to|"
+    r"plan to|next i|about to)\b", re.IGNORECASE)
+
+
+def _completion_public(row):
+    d = dict(row)
+    d["synthetic"] = bool(d["synthetic"])
+    reasons = []
+    if not str(d["evidence"]).strip():
+        reasons.append("promise-only" if _PROMISE_RE.search(d["claim"] or "")
+                       else "no-evidence")
+    if not str(d["unchecked"]).strip():
+        reasons.append("unchecked-not-named")
+    if d["max_tool_calls"] and d["tool_calls"] > d["max_tool_calls"]:
+        reasons.append(
+            f"over-tool-budget ({d['tool_calls']}/{d['max_tool_calls']})")
+    d["reasons"] = reasons
+    d["verdict"] = "failed-receipt" if reasons else "receipted"
+    return d
+
+
+def completion_check_add(room, actor, bot, task, claim="", evidence="",
+                         tool_calls=0, max_tool_calls=25, unchecked="",
+                         now=None):
+    room._require_owner(actor)
+    _ensure(room)
+    bot = _text(bot, "bot", 80)
+    task = _text(task, "task", 200)
+    claim = str(claim or "").strip()[:500]
+    evidence = str(evidence or "").strip()[:500]
+    unchecked = str(unchecked or "").strip()[:500]
+    _scan(claim, evidence, unchecked)
+    tool_calls = int(tool_calls)
+    max_tool_calls = int(max_tool_calls)
+    if tool_calls < 0 or not 1 <= max_tool_calls <= 10000:
+        raise ValueError("tool_calls >= 0 and max_tool_calls 1..10000")
+    now = _now() if now is None else int(now)
+    cid = _id()
+    room.db.execute(
+        "INSERT INTO completion_checks VALUES(?,?,?,?,?,?,?,?,0,?,?)",
+        (cid, bot, task, claim, evidence, tool_calls, max_tool_calls,
+         unchecked, now, now))
+    room.db.commit()
+    row = dict(room.db.execute(
+        "SELECT * FROM completion_checks WHERE id=?", (cid,)).fetchone())
+    out = _completion_public(row)
+    room._audit(actor["id"], "completion_check_add",
+                f"{bot}:{out['verdict']}")
+    return out
+
+
+def completion_check_delete(room, actor, check_id):
+    room._require_owner(actor)
+    _ensure(room)
+    r = room.db.execute("SELECT bot FROM completion_checks WHERE id=?",
+                        (check_id,)).fetchone()
+    if not r:
+        raise ValueError("unknown completion check")
+    room.db.execute("DELETE FROM completion_checks WHERE id=?", (check_id,))
+    room.db.commit()
+    room._audit(actor["id"], "completion_check_delete", r[0])
+    return {"ok": True}
+
+
 # -- snapshot, synthetic seed, receipt -------------------------------------------
 
 def tracker_snapshot(room, actor, now=None):
@@ -355,19 +540,44 @@ def tracker_snapshot(room, actor, now=None):
         "SELECT * FROM brief_acks ORDER BY bot, title, version")]
     routines = [_routine_public(dict(r), now) for r in room.db.execute(
         "SELECT * FROM ack_routines ORDER BY name")]
+    lessons = [_lesson_public(dict(r)) for r in room.db.execute(
+        "SELECT * FROM lesson_checks ORDER BY bot, lesson, created")]
+    completions = [_completion_public(dict(r)) for r in room.db.execute(
+        "SELECT * FROM completion_checks ORDER BY bot, task, created")]
     counts = {"briefs": len(briefs),
               "acked": sum(1 for b in briefs if b["state"] == "acked"),
               "pending": sum(1 for b in briefs if b["state"] == "pending"),
               "stale": sum(1 for b in briefs if b["state"] == "stale"),
               "routines": len(routines),
-              "routines_enabled": sum(1 for r in routines if r["enabled"])}
-    return {"generated_at": now, "counts": counts,
-            "briefs": briefs, "routines": routines}
+              "routines_enabled": sum(1 for r in routines if r["enabled"]),
+              "routines_model_verified": sum(
+                  1 for r in routines if r["model_verdict"] == "verified"),
+              "routines_model_flagged": sum(
+                  1 for r in routines
+                  if r["model_verdict"] == "needs-auto:mausbot"),
+              "lessons_checked": len(lessons),
+              "lessons_verified": sum(
+                  1 for l in lessons if l["verdict"] == "verified"),
+              "lessons_needs_source_verification": sum(
+                  1 for l in lessons
+                  if l["verdict"] == "needs-source-verification"),
+              "completions_checked": len(completions),
+              "completions_receipted": sum(
+                  1 for c in completions if c["verdict"] == "receipted"),
+              "completions_failed_receipt": sum(
+                  1 for c in completions
+                  if c["verdict"] == "failed-receipt")}
+    return {"generated_at": now, "counts": counts, "briefs": briefs,
+            "routines": routines, "lesson_checks": lessons,
+            "completion_checks": completions}
 
 
 def tracker_seed_synthetic(room, actor, now=None):
     """Explicit owner action only; idempotent. 13 synthetic bots
-    (5 acked, 5 pending, 3 stale) + 3 sample routines."""
+    (5 acked, 5 pending, 3 stale) + 3 sample routines (one generic-
+    chain model flag) + 2 sample lesson checks (one flawed gloss the
+    gate flags, one verified) + 3 sample completion checks
+    (promise-only and over-budget failed receipts, one receipted)."""
     room._require_owner(actor)
     _ensure(room)
     now = _now() if now is None else int(now)
@@ -389,16 +599,55 @@ def tracker_seed_synthetic(room, actor, now=None):
             (_id(), bot, "Synthetic role brief", "v1", sent, acked,
              now, now))
         added += 1
-    for name, cron in (("Synthetic morning digest", "6 8 * * *"),
-                       ("Synthetic weekday sweep", "48 6 * * 1-5"),
-                       ("Synthetic DST gap check", "30 2 * * *")):
+    for name, cron, model in (
+            ("Synthetic morning digest", "6 8 * * *", REQUIRED_ROUTINE_MODEL),
+            ("Synthetic weekday sweep", "48 6 * * 1-5",
+             REQUIRED_ROUTINE_MODEL),
+            # Flagged example: generic chain, not pinned per routine.
+            ("Synthetic DST gap check", "30 2 * * *", "generic-chain")):
         if room.db.execute(
                 "SELECT 1 FROM ack_routines WHERE name=?",
                 (name,)).fetchone():
             continue
         room.db.execute(
-            "INSERT INTO ack_routines VALUES(?,?,?,'America/Chicago',1,1,?,?)",
-            (_id(), name, cron, now, now))
+            "INSERT INTO ack_routines"
+            "(id,name,cron,tz,enabled,model,synthetic,created,updated)"
+            " VALUES(?,?,?,'America/Chicago',1,?,1,?,?)",
+            (_id(), name, cron, model, now, now))
+        added += 1
+    for lesson, source, drill, recall, note in (
+            ("Synthetic Spanish gloss check", "none", 0, 0,
+             "Flawed gloss caught by the gate: 'Te quedó' glossed as "
+             "'your turn' is wrong -- te toca = your turn; "
+             "te queda = you have left."),
+            ("Synthetic Spanish verified lesson", "RAE", 1, 1,
+             "Source-checked gloss with retrieval drill and "
+             "yesterday recall.")):
+        if room.db.execute(
+                "SELECT 1 FROM lesson_checks WHERE lesson=? AND synthetic=1",
+                (lesson,)).fetchone():
+            continue
+        room.db.execute(
+            "INSERT INTO lesson_checks VALUES(?,'bot-es',?,?,?,?,?,1,?,?)",
+            (_id(), lesson, source, drill, recall, note, now, now))
+        added += 1
+    for task, claim, evidence, calls, budget, unchecked in (
+            ("Synthetic competitor watch",
+             "I'll execute the sweep next", "", 3, 25, ""),
+            ("Synthetic provider sweep", "Sweep complete",
+             "run log attached (synthetic)", 41, 25,
+             "provider key health"),
+            ("Synthetic digest post", "Digest posted",
+             "message id recorded (synthetic)", 12, 25, "none")):
+        if room.db.execute(
+                "SELECT 1 FROM completion_checks"
+                " WHERE task=? AND synthetic=1", (task,)).fetchone():
+            continue
+        room.db.execute(
+            "INSERT INTO completion_checks"
+            " VALUES(?,'bot-01',?,?,?,?,?,?,1,?,?)",
+            (_id(), task, claim, evidence, calls, budget, unchecked,
+             now, now))
         added += 1
     room.db.commit()
     room._audit(actor["id"], "tracker_seed_synthetic", str(added))
@@ -411,10 +660,16 @@ def tracker_clear_synthetic(room, actor, now=None):
     cur = room.db.execute("DELETE FROM brief_acks WHERE synthetic=1")
     briefs = cur.rowcount
     cur = room.db.execute("DELETE FROM ack_routines WHERE synthetic=1")
+    routines = cur.rowcount
+    cur = room.db.execute("DELETE FROM lesson_checks WHERE synthetic=1")
+    lessons = cur.rowcount
+    cur = room.db.execute("DELETE FROM completion_checks WHERE synthetic=1")
     room.db.commit()
     room._audit(actor["id"], "tracker_clear_synthetic",
-                f"{briefs}+{cur.rowcount}")
-    return {"cleared_briefs": briefs, "cleared_routines": cur.rowcount,
+                f"{briefs}+{routines}+{lessons}+{cur.rowcount}")
+    return {"cleared_briefs": briefs, "cleared_routines": routines,
+            "cleared_lessons": lessons,
+            "cleared_completions": cur.rowcount,
             **tracker_snapshot(room, actor, now=now)}
 
 
@@ -428,9 +683,19 @@ def tracker_receipt(room, actor, now=None):
                     b["sent_at"], b["acked_at"], b["sends"]]
                    for b in snap["briefs"]],
         "routines": [[r["name"], r["cron"], r["tz"], r["enabled"],
+                      r["model"], r["model_verdict"],
                       r["next_run"]["epoch"] if r["next_run"] else None,
                       r["next_run"]["local"] if r["next_run"] else None]
                      for r in snap["routines"]],
+        "lesson_checks": [[l["bot"], l["lesson"], l["source"],
+                           l["retrieval_drill"], l["yesterday_recall"],
+                           l["verdict"], l["missing"]]
+                          for l in snap["lesson_checks"]],
+        "completion_checks": [[c["bot"], c["task"], c["claim"],
+                               c["evidence"], c["tool_calls"],
+                               c["max_tool_calls"], c["unchecked"],
+                               c["verdict"], c["reasons"]]
+                              for c in snap["completion_checks"]],
     }
     digest = hashlib.sha256(json.dumps(
         canonical, sort_keys=True, separators=(",", ":")).encode()
@@ -439,4 +704,7 @@ def tracker_receipt(room, actor, now=None):
     return {"kind": "kevoroom-ack-routine-proof", "version": 1,
             "generated_at": snap["generated_at"],
             "counts": snap["counts"], "briefs": snap["briefs"],
-            "routines": snap["routines"], "digest_sha256": digest}
+            "routines": snap["routines"],
+            "lesson_checks": snap["lesson_checks"],
+            "completion_checks": snap["completion_checks"],
+            "digest_sha256": digest}

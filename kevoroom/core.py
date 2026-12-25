@@ -1358,10 +1358,11 @@ class Room:
         from .ack_tracker import brief_delete
         with self.lock: return brief_delete(self, actor, brief_id)
     def ack_routine_add(self, actor, name, cron, tz="America/Chicago",
-                        now=None):
+                        model="", now=None):
         from .ack_tracker import routine_add
         with self.lock:
-            return routine_add(self, actor, name, cron, tz, now=now)
+            return routine_add(self, actor, name, cron, tz, model,
+                               now=now)
     def ack_routine_set_enabled(self, actor, routine_id, enabled=True,
                                 now=None):
         from .ack_tracker import routine_set_enabled
@@ -1371,6 +1372,29 @@ class Room:
     def ack_routine_delete(self, actor, routine_id):
         from .ack_tracker import routine_delete
         with self.lock: return routine_delete(self, actor, routine_id)
+    def lesson_check_add(self, actor, bot, lesson, source="none",
+                         retrieval_drill=False, yesterday_recall=False,
+                         note="", now=None):
+        from .ack_tracker import lesson_check_add
+        with self.lock:
+            return lesson_check_add(self, actor, bot, lesson, source,
+                                    retrieval_drill, yesterday_recall,
+                                    note, now=now)
+    def lesson_check_delete(self, actor, check_id):
+        from .ack_tracker import lesson_check_delete
+        with self.lock: return lesson_check_delete(self, actor, check_id)
+    def completion_check_add(self, actor, bot, task, claim="",
+                             evidence="", tool_calls=0, max_tool_calls=25,
+                             unchecked="", now=None):
+        from .ack_tracker import completion_check_add
+        with self.lock:
+            return completion_check_add(
+                self, actor, bot, task, claim, evidence, tool_calls,
+                max_tool_calls, unchecked, now=now)
+    def completion_check_delete(self, actor, check_id):
+        from .ack_tracker import completion_check_delete
+        with self.lock:
+            return completion_check_delete(self, actor, check_id)
     def tracker_seed_synthetic(self, actor, now=None):
         from .ack_tracker import tracker_seed_synthetic
         with self.lock: return tracker_seed_synthetic(self, actor, now=now)
@@ -1677,7 +1701,8 @@ class Room:
                       "runners", "runner_runs", "runner_file_locks", "saved_views",
                       "conversations", "conv_participants", "conv_messages",
                       "conv_reads", "runs", "routines", "notifications",
-                      "brief_acks", "ack_routines",
+                      "brief_acks", "ack_routines", "lesson_checks",
+                      "completion_checks",
                       "git_repos", "board_marks", "git_proposals", "assist_requests",
                       "capabilities", "correction_rules"):
             out[table] = [dict(r) for r in self.db.execute(f"SELECT * FROM {table}")]

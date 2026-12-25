@@ -56,7 +56,9 @@ TOOLS = ["whoami", "inbox", "post", "claim_task", "heartbeat_claim", "release_cl
          "routines_tick",
          "tracker_snapshot", "brief_add", "brief_ack", "brief_resend",
          "brief_delete", "ack_routine_add", "ack_routine_set_enabled",
-         "ack_routine_delete", "tracker_seed_synthetic",
+         "ack_routine_delete", "lesson_check_add", "lesson_check_delete",
+         "completion_check_add", "completion_check_delete",
+         "tracker_seed_synthetic",
          "tracker_clear_synthetic", "tracker_receipt",
          "list_notifications", "mark_notification_read",
          "ask_command", "git_register_repo", "git_list_repos", "git_overview",
@@ -285,11 +287,23 @@ def _dispatch(room, token, method, args):
         "brief_delete": lambda: room.brief_delete(actor, args["brief_id"]),
         "ack_routine_add": lambda: room.ack_routine_add(
             actor, args["name"], args["cron"],
-            args.get("tz", "America/Chicago")),
+            args.get("tz", "America/Chicago"), args.get("model", "")),
         "ack_routine_set_enabled": lambda: room.ack_routine_set_enabled(
             actor, args["routine_id"], args.get("enabled", True)),
         "ack_routine_delete": lambda: room.ack_routine_delete(
             actor, args["routine_id"]),
+        "lesson_check_add": lambda: room.lesson_check_add(
+            actor, args["bot"], args["lesson"], args.get("source", "none"),
+            args.get("retrieval_drill", False),
+            args.get("yesterday_recall", False), args.get("note", "")),
+        "lesson_check_delete": lambda: room.lesson_check_delete(
+            actor, args["check_id"]),
+        "completion_check_add": lambda: room.completion_check_add(
+            actor, args["bot"], args["task"], args.get("claim", ""),
+            args.get("evidence", ""), args.get("tool_calls", 0),
+            args.get("max_tool_calls", 25), args.get("unchecked", "")),
+        "completion_check_delete": lambda: room.completion_check_delete(
+            actor, args["check_id"]),
         "tracker_seed_synthetic": lambda: room.tracker_seed_synthetic(actor),
         "tracker_clear_synthetic": lambda: room.tracker_clear_synthetic(actor),
         "tracker_receipt": lambda: room.tracker_receipt(actor),

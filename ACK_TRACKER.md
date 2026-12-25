@@ -38,16 +38,45 @@ zone with a computed next run. Nothing copied.
   computed nextRuns as JSON with a SHA-256 digest over the canonical
   rows: same state, same digest; any ack/stale/nextRun change moves
   it. The PWA downloads it as `kevoroom-ack-routine-proof.json`.
+- **Lesson-quality gate** — per-bot lesson checks ride the same
+  receipt. A lesson's verdict is `verified` only when all three
+  hold: language checked against a trusted source (RAE / Instituto
+  Cervantes), a retrieval drill, and yesterday recall. Anything
+  less is `needs-source-verification` with the missing pieces named
+  (an untrusted source never verifies, even with drill + recall).
+  Worked example in the synthetic seed: a Spanish gloss "Te quedó =
+  your turn" is wrong — *te toca* = your turn, *te queda* = you
+  have left — and with no source check, drill, or recall the gate
+  flags it instead of letting it pass as teaching. The gate records
+  evidence flags; it does not itself verify the language.
+
+- **Fleet-health flags** — two Dec 25 2026 failure modes encoded as
+  gates in the same receipt:
+  - *Routine model*: each routine row carries its model, verified
+    per routine. Only `auto:mausbot` passes (`model_verdict:
+    verified`); anything else — unset, or a generic/default
+    provider chain — is flagged `needs-auto:mausbot`. (One 2AM
+    routine run on a generic chain burned all 20 provider keys on
+    auth failures; pinning is per routine, never assumed.)
+  - *Completion receipts*: receipt or fail. A completion claim is
+    `receipted` only with evidence, unchecked items named (or
+    explicitly "none"), and tool calls inside the speed budget
+    (`max_tool_calls`, default 25). Promise-only claims
+    ("I'll execute") with no evidence, evidence-free "Done",
+    unnamed unchecked items, and over-budget runs are
+    `failed-receipt` with every reason named.
 
 ## Surface
 
 Owner-only tools: `tracker_snapshot`, `brief_add`, `brief_ack`,
 `brief_resend`, `brief_delete`, `ack_routine_add`,
-`ack_routine_set_enabled`, `ack_routine_delete`,
-`tracker_seed_synthetic`, `tracker_clear_synthetic`,
-`tracker_receipt`. PWA: Work group -> "Brief ACKs & routine proof"
-(tables, seed/clear, receipt export, add forms). Tables ride the
-owner export (`brief_acks`, `ack_routines`).
+`ack_routine_set_enabled`, `ack_routine_delete`, `lesson_check_add`,
+`lesson_check_delete`, `completion_check_add`,
+`completion_check_delete`, `tracker_seed_synthetic`,
+`tracker_clear_synthetic`, `tracker_receipt`. PWA: Work group ->
+"Brief ACKs & routine proof" (tables, seed/clear, receipt export,
+add forms). Tables ride the owner export (`brief_acks`,
+`ack_routines`, `lesson_checks`, `completion_checks`).
 
 ## Honest limits
 

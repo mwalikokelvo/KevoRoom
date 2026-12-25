@@ -113,7 +113,14 @@ class TrackerLedgerTest(unittest.TestCase):
         snap = self.room.tracker_snapshot(self.owner, now=self.now)
         self.assertEqual(snap["counts"],
                          {"briefs": 0, "acked": 0, "pending": 0, "stale": 0,
-                          "routines": 0, "routines_enabled": 0})
+                          "routines": 0, "routines_enabled": 0,
+                          "lessons_checked": 0, "lessons_verified": 0,
+                          "lessons_needs_source_verification": 0,
+                          "routines_model_verified": 0,
+                          "routines_model_flagged": 0,
+                          "completions_checked": 0,
+                          "completions_receipted": 0,
+                          "completions_failed_receipt": 0})
         self.assertEqual(snap["briefs"], [])
         self.assertEqual(snap["routines"], [])
 
@@ -171,7 +178,7 @@ class TrackerLedgerTest(unittest.TestCase):
         real = self.room.brief_add(self.owner, "real-bot", "Role brief",
                                    "v1", now=self.now)
         seeded = self.room.tracker_seed_synthetic(self.owner, now=self.now)
-        self.assertEqual(seeded["added"], 16)
+        self.assertEqual(seeded["added"], 21)
         self.assertEqual(seeded["counts"]["briefs"], 14)
         self.assertEqual(seeded["counts"]["acked"], 5)
         self.assertEqual(seeded["counts"]["pending"], 6)  # 5 seed + real
@@ -185,6 +192,8 @@ class TrackerLedgerTest(unittest.TestCase):
                                                     now=self.now)
         self.assertEqual(cleared["cleared_briefs"], 13)
         self.assertEqual(cleared["cleared_routines"], 3)
+        self.assertEqual(cleared["cleared_lessons"], 2)
+        self.assertEqual(cleared["cleared_completions"], 3)
         self.assertEqual([b["id"] for b in cleared["briefs"]], [real["id"]])
         self.assertEqual(cleared["routines"], [])
 
@@ -210,6 +219,8 @@ class TrackerLedgerTest(unittest.TestCase):
         for tool in ("tracker_snapshot", "brief_add", "brief_ack",
                      "brief_resend", "brief_delete", "ack_routine_add",
                      "ack_routine_set_enabled", "ack_routine_delete",
+                     "lesson_check_add", "lesson_check_delete",
+                     "completion_check_add", "completion_check_delete",
                      "tracker_seed_synthetic", "tracker_clear_synthetic",
                      "tracker_receipt"):
             self.assertIn(tool, TOOLS)
@@ -231,11 +242,161 @@ class TrackerLedgerTest(unittest.TestCase):
         receipt = self.room.tracker_receipt(self.owner, now=ts(2028, 3, 1))
         self.assertEqual(len(receipt["digest_sha256"]), 64)
 
+    def test_lesson_gate_verdict_matrix(self):
+        # The flawed-gloss shape: no source check, no drill, no recall.
+        bad = self.room.lesson_check_add(
+            self.owner, "bot-es", "Gloss check", "none", False, False,
+            "Flawed gloss: 'Te quedó' as 'your turn' (te toca = your "
+            "turn; te queda = you have left)", now=self.now)
+        self.assertEqual(bad["verdict"], "needs-source-verification")
+        self.assertEqual(bad["missing"],
+                         ["source-verification (RAE/Cervantes)",
+                          "retrieval drill", "yesterday recall"])
+        # Source alone is not enough; gaps are named exactly.
+        partial = self.room.lesson_check_add(
+            self.owner, "bot-es", "Sourced only", "RAE", False, True,
+            now=self.now)
+        self.assertEqual(partial["verdict"], "needs-source-verification")
+        self.assertEqual(partial["missing"], ["retrieval drill"])
+        # An untrusted source never verifies, even with drill+recall.
+        blog = self.room.lesson_check_add(
+            self.owner, "bot-es", "Blog sourced", "some blog", True, True,
+            now=self.now)
+        self.assertEqual(blog["verdict"], "needs-source-verification")
+        self.assertEqual(blog["missing"],
+                         ["source-verification (RAE/Cervantes)"])
+        # Trusted source (either spelling) + drill + recall verifies.
+        for source in ("RAE", "Cervantes", "Instituto Cervantes", " rae "):
+            ok = self.room.lesson_check_add(
+                self.owner, "bot-es", f"Verified {source}", source,
+                True, True, now=self.now)
+            self.assertEqual(ok["verdict"], "verified", source)
+            self.assertEqual(ok["missing"], [])
+
+    def test_lesson_gate_in_receipt_and_seed(self):
+        seeded = self.room.tracker_seed_synthetic(self.owner, now=self.now)
+        self.assertEqual(seeded["counts"]["lessons_checked"], 2)
+        self.assertEqual(seeded["counts"]["lessons_verified"], 1)
+        self.assertEqual(
+            seeded["counts"]["lessons_needs_source_verification"], 1)
+        flawed = [l for l in seeded["lesson_checks"]
+                  if l["verdict"] == "needs-source-verification"][0]
+        self.assertIn("Te quedó", flawed["note"])
+        self.assertIn("te toca = your turn", flawed["note"])
+        receipt = self.room.tracker_receipt(self.owner, now=self.now)
+        self.assertEqual(len(receipt["lesson_checks"]), 2)
+        # A new flagged lesson moves the digest.
+        self.room.lesson_check_add(self.owner, "bot-es", "New lesson",
+                                   "none", now=self.now)
+        moved = self.room.tracker_receipt(self.owner, now=self.now)
+        self.assertNotEqual(receipt["digest_sha256"],
+                            moved["digest_sha256"])
+        self.assertEqual(
+            moved["counts"]["lessons_needs_source_verification"], 2)
+        with self.assertRaises(PermissionError):
+            self.room.lesson_check_add(self.bot, "bot-es", "Nope",
+                                       now=self.now)
+
+    def test_routine_model_must_verify_auto_mausbot(self):
+        pinned = self.room.ack_routine_add(
+            self.owner, "digest", "6 8 * * *", "America/Chicago",
+            model="auto:mausbot", now=self.now)
+        self.assertEqual(pinned["model_verdict"], "verified")
+        generic = self.room.ack_routine_add(
+            self.owner, "watch", "0 2 * * *", "America/Chicago",
+            model="generic-chain", now=self.now)
+        self.assertEqual(generic["model_verdict"], "needs-auto:mausbot")
+        unset = self.room.ack_routine_add(
+            self.owner, "sweep", "48 6 * * 1-5", "America/Chicago",
+            now=self.now)
+        self.assertEqual(unset["model_verdict"], "needs-auto:mausbot")
+        snap = self.room.tracker_snapshot(self.owner, now=self.now)
+        self.assertEqual(snap["counts"]["routines_model_verified"], 1)
+        self.assertEqual(snap["counts"]["routines_model_flagged"], 2)
+        # Seed: 2 pinned + 1 generic-chain flagged example.
+        seeded = self.room.tracker_seed_synthetic(self.owner, now=self.now)
+        flagged = [r for r in seeded["routines"]
+                   if r["model_verdict"] == "needs-auto:mausbot"
+                   and r["synthetic"]]
+        self.assertEqual([r["name"] for r in flagged],
+                         ["Synthetic DST gap check"])
+
+    def test_completion_receipt_or_fail_matrix(self):
+        promise = self.room.completion_check_add(
+            self.owner, "bot-01", "Watch", "I'll execute the sweep next",
+            "", 3, 25, "", now=self.now)
+        self.assertEqual(promise["verdict"], "failed-receipt")
+        self.assertEqual(promise["reasons"],
+                         ["promise-only", "unchecked-not-named"])
+        bare = self.room.completion_check_add(
+            self.owner, "bot-01", "Digest", "Done", "", 3, 25, "none",
+            now=self.now)
+        self.assertEqual(bare["reasons"], ["no-evidence"])
+        over = self.room.completion_check_add(
+            self.owner, "bot-01", "Sweep", "Sweep complete",
+            "run log attached", 41, 25, "provider key health",
+            now=self.now)
+        self.assertEqual(over["verdict"], "failed-receipt")
+        self.assertEqual(over["reasons"], ["over-tool-budget (41/25)"])
+        unnamed = self.room.completion_check_add(
+            self.owner, "bot-01", "Post", "Posted", "message id 7",
+            5, 25, "", now=self.now)
+        self.assertEqual(unnamed["reasons"], ["unchecked-not-named"])
+        ok = self.room.completion_check_add(
+            self.owner, "bot-01", "Post 2", "Posted", "message id 8",
+            12, 25, "none", now=self.now)
+        self.assertEqual(ok["verdict"], "receipted")
+        self.assertEqual(ok["reasons"], [])
+        # Evidence beats promise wording: the receipt is what counts.
+        backed = self.room.completion_check_add(
+            self.owner, "bot-01", "Post 3", "I'll execute, done: id 9",
+            "message id 9", 4, 25, "none", now=self.now)
+        self.assertEqual(backed["verdict"], "receipted")
+        with self.assertRaises(PermissionError):
+            self.room.completion_check_add(self.bot, "bot-01", "Nope",
+                                           now=self.now)
+
+    def test_completion_and_model_in_receipt_and_seed(self):
+        seeded = self.room.tracker_seed_synthetic(self.owner, now=self.now)
+        self.assertEqual(seeded["counts"]["completions_checked"], 3)
+        self.assertEqual(seeded["counts"]["completions_receipted"], 1)
+        self.assertEqual(seeded["counts"]["completions_failed_receipt"], 2)
+        self.assertEqual(seeded["counts"]["routines_model_verified"], 2)
+        self.assertEqual(seeded["counts"]["routines_model_flagged"], 1)
+        receipt = self.room.tracker_receipt(self.owner, now=self.now)
+        self.assertEqual(len(receipt["completion_checks"]), 3)
+        reasons = {tuple(c["reasons"]) for c in receipt["completion_checks"]}
+        self.assertIn(("promise-only", "unchecked-not-named"), reasons)
+        self.assertIn(("over-tool-budget (41/25)",), reasons)
+
+    def test_model_column_migrates_existing_install(self):
+        # Pre-model schema (first ship) must gain the column in place.
+        import sqlite3
+        room = Room(":memory:")
+        room.db.execute(
+            "CREATE TABLE ack_routines(id TEXT PRIMARY KEY,"
+            " name TEXT UNIQUE, cron TEXT, tz TEXT,"
+            " enabled INTEGER DEFAULT 1, synthetic INTEGER DEFAULT 0,"
+            " created INTEGER, updated INTEGER)")
+        room.db.execute(
+            "INSERT INTO ack_routines VALUES"
+            "('r1','old','6 8 * * *','America/Chicago',1,0,1,1)")
+        room.db.commit()
+        reg = room.register_agent("owner", "owner")
+        owner = room.auth(reg["token"])
+        snap = room.tracker_snapshot(owner, now=self.now)
+        self.assertEqual(snap["routines"][0]["model"], "")
+        self.assertEqual(snap["routines"][0]["model_verdict"],
+                         "needs-auto:mausbot")
+        self.assertIsInstance(room.db, sqlite3.Connection)
+
     def test_export_includes_tracker_tables(self):
         self.room.tracker_seed_synthetic(self.owner, now=self.now)
         out = self.room.export(self.owner)
         self.assertEqual(len(out["brief_acks"]), 13)
         self.assertEqual(len(out["ack_routines"]), 3)
+        self.assertEqual(len(out["lesson_checks"]), 2)
+        self.assertEqual(len(out["completion_checks"]), 3)
 
 
 if __name__ == "__main__":

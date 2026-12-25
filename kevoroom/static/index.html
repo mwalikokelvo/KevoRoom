@@ -130,6 +130,18 @@
     <div id="ack-briefs" class="ack-scroll"></div>
     <h3>Routines (cron + zone &rarr; next run)</h3>
     <div id="ack-routines" class="ack-scroll"></div>
+    <h3>Lesson-quality gate</h3>
+    <p>A lesson is verified only with an RAE / Instituto Cervantes source
+    check plus a retrieval drill plus yesterday recall. Anything less is
+    flagged needs-source-verification, with the gaps named.</p>
+    <div id="ack-lessons" class="ack-scroll"></div>
+    <h3>Completion receipts (receipt or fail)</h3>
+    <p>Promise-only completion (&ldquo;I&rsquo;ll execute&rdquo;) is a failed
+    receipt. A completion is receipted only with evidence, unchecked items
+    named (or &ldquo;none&rdquo;), and tool calls inside the speed budget.
+    Routine models must verify per routine as auto:mausbot; a generic
+    provider chain is flagged.</p>
+    <div id="ack-completions" class="ack-scroll"></div>
     <div class="row">
       <button id="ack-seed" type="button" class="secondary">Load synthetic seed (13 bots)</button>
       <button id="ack-clear-seed" type="button" class="secondary">Clear synthetic seed</button>
@@ -147,7 +159,30 @@
     <input id="ack-routine-cron" type="text" value="6 8 * * *" autocomplete="off">
     <label for="ack-routine-tz">Time zone</label>
     <input id="ack-routine-tz" type="text" value="America/Chicago" autocomplete="off">
+    <label for="ack-routine-model">Model (must verify as auto:mausbot)</label>
+    <input id="ack-routine-model" type="text" value="auto:mausbot" autocomplete="off">
     <div class="row"><button id="ack-routine-add" type="button">Track routine</button></div>
+    <h3>Check a lesson</h3>
+    <label for="ack-lesson-bot">Bot</label><input id="ack-lesson-bot" type="text" autocomplete="off">
+    <label for="ack-lesson-title">Lesson</label><input id="ack-lesson-title" type="text" autocomplete="off">
+    <label for="ack-lesson-source">Source check (RAE / Cervantes / none)</label>
+    <input id="ack-lesson-source" type="text" value="none" autocomplete="off">
+    <label><input id="ack-lesson-drill" type="checkbox"> Retrieval drill included</label>
+    <label><input id="ack-lesson-recall" type="checkbox"> Yesterday recall included</label>
+    <label for="ack-lesson-note">Note</label><input id="ack-lesson-note" type="text" autocomplete="off">
+    <div class="row"><button id="ack-lesson-add" type="button">Check lesson</button></div>
+    <h3>Check a completion</h3>
+    <label for="ack-comp-bot">Bot</label><input id="ack-comp-bot" type="text" autocomplete="off">
+    <label for="ack-comp-task">Task</label><input id="ack-comp-task" type="text" autocomplete="off">
+    <label for="ack-comp-claim">Completion claim</label><input id="ack-comp-claim" type="text" autocomplete="off">
+    <label for="ack-comp-evidence">Evidence</label><input id="ack-comp-evidence" type="text" autocomplete="off">
+    <label for="ack-comp-calls">Tool calls used</label>
+    <input id="ack-comp-calls" type="number" min="0" value="0">
+    <label for="ack-comp-max">Max tool calls (speed budget)</label>
+    <input id="ack-comp-max" type="number" min="1" value="25">
+    <label for="ack-comp-unchecked">Unchecked items (name them, or none)</label>
+    <input id="ack-comp-unchecked" type="text" autocomplete="off">
+    <div class="row"><button id="ack-comp-add" type="button">Check completion</button></div>
   </section>
 
   <section aria-labelledby="notifications-h">
