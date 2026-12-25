@@ -22,7 +22,14 @@ user alone releases. The rules that define this module:
   "hold off / holdoff / pause / delay ... send it", "remember to
   send...") and reported speech in any verb form ("she wants me to
   send it", "he wrote send it", "she's asking / he keeps saying /
-  she is texting me send it") leave it unapproved. A false dismiss is
+  she is texting me send it", "she is urging / begging / requesting /
+  insisting / messaging ... send it", "she needs / would like me to
+  send it") leave it unapproved. Structurally, a strong phrase
+  approves only as the whole transcript in leading or first-person
+  framing ("send it", "go ahead", "please / yes / no problem, send
+  it", "I want you to send it", "I approve") -- never as a substring
+  of reported or third-person framing, whatever verb carries it. A
+  false dismiss is
   recoverable; a false approve sends, so parsing errs toward not
   approving.
 - Pending drafts expire. An expired draft can no longer be approved or
@@ -104,30 +111,78 @@ _EXPLICIT_DISMISS = re.compile(
 # Includes deferrals ("hold off / holdoff / pause / delay ... send
 # it") and reported speech: someone else's wish or words ("she wants
 # me to send it", "he wrote send it") are not the user's instruction.
-# Reporting verbs hedge outright in every form -- past, present, and
-# gerund (said/say/says/saying, asked/ask/asks/asking, texted/texts/
-# texting, ...) -- so contracted/auxiliary subjects need no pattern of
-# their own: "she's asking", "they were asking", "he keeps saying",
-# and "she is texting me send it" all leave it pending, exactly as
-# "I said send it" already did. First-person approvals carry none of
-# these words and still pass: "I want you to send it" approves ("want
-# you to" is not matched; "want me/us to" is).
+# Reporting verbs hedge outright in every form -- base, past, present,
+# and gerund (say/said/says/saying, ask/asked/asks/asking,
+# text/texted/texts/texting, message/messaged/messages/messaging,
+# urge/urged/urges/urging, beg/begged/begs/begging,
+# request/requested/requests/requesting, insist/insisted/insists/
+# insisting, need/needed/needs/needing, would like, ...) -- so
+# contracted/auxiliary subjects need no pattern of their own: "she's
+# asking", "they were asking", "he keeps saying", "she is texting me
+# send it", "she is urging / begging / requesting me to send it",
+# "he insists / messages send it", and "she needs / would like me to
+# send it" all leave it pending, exactly as "I said send it" already
+# did. This list is defence in depth only: the structural rule below
+# (anchored leading/first-person framing) already leaves ANY reported
+# or third-person framing pending, whatever verb carries it, so a
+# synonym missing here cannot approve. First-person frames are matched
+# before this hedge, so "I need / would like you to send it" and "I'm
+# asking / requesting you to send it" still approve.
 _HEDGE = re.compile(r"\b(but|wait|hold[ -]?on|hold[ -]?off|pause|paused|"
                     r"pausing|delay|delayed|delaying|later|not yet|maybe|"
                     r"perhaps|remember|said|say|says|saying|told|tell|"
                     r"tells|telling|asked|ask|asks|asking|wants|wanted|"
-                    r"wrote|writes|writing|texted|texts|texting|emailed|"
-                    r"emails|emailing|messaged|messaging|replied|replies|"
-                    r"replying|mentioned|mentions|mentioning|suggested|"
-                    r"suggests|suggesting|instructed|instructs|"
-                    r"instructing|quoted|quotes|quoting|called|calls|"
-                    r"calling|according to|if|when|haven't|undecided|"
-                    r"tomorrow)\b"
+                    r"wrote|write|writes|writing|text|texted|texts|"
+                    r"texting|email|emailed|emails|emailing|message|"
+                    r"messaged|messages|messaging|reply|replied|replies|"
+                    r"replying|mention|mentioned|mentions|mentioning|"
+                    r"suggest|suggested|suggests|suggesting|instruct|"
+                    r"instructed|instructs|instructing|quote|quoted|"
+                    r"quotes|quoting|call|called|calls|calling|urge|"
+                    r"urged|urges|urging|beg|begged|begs|begging|"
+                    r"request|requested|requests|requesting|insist|"
+                    r"insisted|insists|insisting|need|needed|needs|"
+                    r"needing|demand|demanded|demands|demanding|plead|"
+                    r"pleaded|pleads|pleading|according to|would like|"
+                    r"if|when|haven't|undecided|tomorrow)\b"
                     r"|\bwant(?:s|ed)? (?:me|us) to\b")
-# Strong voice phrases: a bare interior "yes"/"send" is not an approval
-# ("she said yes", "remember to send the invoice" must not approve).
-_STRONG_VOICE = ("send it", "go ahead", "looks good", "i approve",
-                 "approve it", "approved")
+# Structural voice approval: a strong phrase approves ONLY as the whole
+# transcript in leading or first-person framing -- "send it", "go
+# ahead", "please / yes / no problem, send it" (the last is stripped
+# to "send it" in _normalise_signal), "I want / need / would like you
+# to send it", "I'm asking / requesting you to send it", "I insist you
+# send it", "I approve". It is never a substring search: reported or
+# third-person framing ("she is urging me to send it", "my boss, send
+# it", "after lunch, send it") cannot match an anchored pattern, so it
+# stays unknown whatever reporting verb -- listed or not -- carries
+# it. A bare interior "yes"/"send" is likewise not an approval ("she
+# said yes", "remember to send the invoice" must not approve).
+_SEP = r"[,. ]+"
+_ASSENT = r"(?:yes|yeah|yep|ok|okay|sure|alright|all right|fine|great|perfect)"
+_CORE = (r"(?:send (?:it|that|this)|go ahead(?: and send(?: it)?)?|"
+         r"approve it|approved|looks good|send)")
+_TAIL = rf"(?:{_SEP}(?:now|please|thanks|thank you))*"
+_VOICE_APPROVE = re.compile(
+    # Leading: [assent] [please] core [, core] [now/please/thanks]
+    rf"(?:{_ASSENT}{_SEP})*(?:(?:please|thanks|thank you){_SEP})*{_CORE}"
+    rf"(?:{_SEP}{_CORE})?{_TAIL}"
+    # Assent alone (the pre-existing approval phrases only): "yes",
+    # "okay please", "perfect thanks" -- a bare "fine"/"sure" is not.
+    rf"|(?:yes|yeah|yep|ok|okay|perfect){_TAIL}"
+    # First person: "I approve [it] [, send it]"
+    rf"|i(?: approve| am approving|'m approving)(?: (?:it|this|that))?"
+    rf"(?:{_SEP}{_CORE})?{_TAIL}"
+    # First person: "I want / need / would like you to send it"
+    r"|i(?: want| need| would like|'d like) you to "
+    rf"(?:send (?:it|that|this)|go ahead){_TAIL}"
+    # First person: "I'm asking / requesting / urging / begging you to
+    # send it", "I ask / request you to send it"
+    r"|i(?: am asking|'m asking| am requesting|'m requesting|"
+    r" am urging|'m urging| am begging|'m begging| ask| request) you to "
+    rf"(?:send (?:it|that|this)|go ahead){_TAIL}"
+    # First person: "I insist [that] you send it" / "I insist, send it"
+    rf"|i insist(?: that)? you send (?:it|that|this){_TAIL}"
+    rf"|i insist{_SEP}{_CORE}{_TAIL}")
 
 
 class ApprovalError(ValueError):
@@ -220,7 +275,7 @@ def _normalise_signal(payload):
     text = re.sub(r"\s+", " ", text.strip()).strip(" .!")
     # "no problem, send it" is assent, not a veto; a later real negation
     # ("no problem, don't send") still vetoes below.
-    text = re.sub(r"^no (problem|worries)[,. ]+", "", text)
+    text = re.sub(r"^no (problem|worries)( at all)?[,. ]+", "", text)
     return text
 
 
@@ -231,12 +286,16 @@ def parse_signal(kind, payload):
     typed text, and its payload is strict (``1`` is not a thumbs-up).
     Short replies must match an approval phrase exactly (after
     trim/casefold/punctuation/apostrophe normalisation). Voice
-    transcripts may carry a strong approval phrase inside a sentence,
-    but any veto word (no/skip/never, any n't contraction, cannot,
-    refuse/decline) dismisses and any hedge (but/wait/haven't decided/
-    hold off/pause/delay/remember to...) or reported speech (she
-    wants me to..., he wrote...) leaves it unknown: a false dismiss
-    is recoverable, a false approve sends.
+    transcripts approve only when the whole transcript is a strong
+    phrase in leading or first-person framing ("send it", "go ahead",
+    "please / yes / no problem, send it", "I want you to send it",
+    "I approve"); reported or third-person framing ("she is urging /
+    begging / requesting / insisting / messaging ... send it", "she
+    needs / would like me to send it") is unknown, whatever verb
+    carries it. Any veto word (no/skip/never, any n't contraction,
+    cannot, refuse/decline) dismisses and any hedge (but/wait/haven't
+    decided/hold off/pause/delay/remember to...) leaves it unknown: a
+    false dismiss is recoverable, a false approve sends.
     """
     if kind not in SIGNAL_KINDS:
         raise ApprovalError(f"unknown signal kind: {kind!r}")
@@ -250,24 +309,23 @@ def parse_signal(kind, payload):
     text = _normalise_signal(payload)
     if text in _DISMISS_PHRASES:
         return "dismiss"
-    if _HEDGE.search(text) and not _EXPLICIT_DISMISS.search(text):
+    if _EXPLICIT_DISMISS.search(text):
+        return "dismiss"  # "she said we shouldn't send it" dismisses
+    if kind == "voice_transcript":
+        if "?" in payload:
+            return "unknown"  # a question is not an instruction to send
+        # Anchored leading/first-person framing only, checked before
+        # the hedge so first-person "I need / would like / I'm asking
+        # you to send it" approves; the pattern admits no hedge word
+        # outside that frame, so "yes, but not yet" cannot match it.
+        if _VOICE_APPROVE.fullmatch(text):
+            return "approve"
+    if _HEDGE.search(text):
         return "unknown"  # "yes, but not yet" / "haven't decided"
     if _VETO.search(text) or _NEGATION.search(text):
         return "dismiss"
     if kind == "short_reply":
         return "approve" if text in _APPROVE_PHRASES else "unknown"
-    # voice transcript
-    if "?" in payload:
-        return "unknown"  # a question is not an instruction to send
-    if text in _APPROVE_PHRASES:
-        return "approve"
-    for phrase in _STRONG_VOICE:
-        if re.search(r"(?<![a-z])" + re.escape(phrase) + r"(?![a-z])", text):
-            return "approve"
-    if re.fullmatch(r"(yes|yeah|yep|ok|okay)"
-                    r"([,. ]+(please|thanks|thank you|send|send it|"
-                    r"go ahead))*", text):
-        return "approve"
     return "unknown"
 
 
