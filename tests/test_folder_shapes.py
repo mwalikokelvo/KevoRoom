@@ -77,9 +77,13 @@ class FolderShapesTest(unittest.TestCase):
     def test_render_html_escapes(self):
         # Hand-built report: "<" is illegal in Windows paths, so a real
         # tree cannot carry the payload on every platform.
-        report = ShapeReport(root="/tmp/<b>shape", shape="context_map",
-                             scores={"context_map": 4},
-                             signals={"context_map": ["<i>sig</i>"]},
+        shapes = ("pipeline", "record_library", "knowledge_bundle",
+                  "context_map", "system_map")
+        report = ShapeReport(
+            root="/tmp/<b>shape", shape="context_map",
+            scores={s: 4 if s == "context_map" else 0 for s in shapes},
+            signals={s: ["<i>sig</i>"] if s == "context_map" else []
+                     for s in shapes},
                              gaps=["<u>gap</u>"], counts={"files": 1})
         page = render_html(report)
         self.assertIn("&lt;b&gt;shape", page)
