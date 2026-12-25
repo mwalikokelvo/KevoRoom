@@ -37,6 +37,7 @@ Every PR fills the Prompt Pyramid checklist in the PR template.
 - Tests: `python -m unittest discover -s tests -v`
   (CI installs `requirements-e2ee.txt` first; core is stdlib-only).
 - Evidence or UNVERIFIED on completion; never verify your own work.
+- CLAIM = PROOF (user, Dec 22, 2026): no 'built/queued/merged/released/done' claim without checking the canonical source (this repo / canonical spine / filesystem) in the same breath. Never declare work missing from one unchecked location. One canonical folder per system; diverged duplicates are detected and unified, never written to in parallel. The user never follows up agent claims; agents audit their own and report false ones plainly.
 - Public rooms never grant decision/merge/release/spending authority.
 - Every install starts empty; no secrets or personal memory bundled.
 - Harvest after every study/PR: `harvest_check` per-app verdict or
