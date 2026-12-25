@@ -1194,6 +1194,22 @@ $("notifications-read").addEventListener("click", async () => {
   try { await api("mark_notification_read", {}); await load(true); }
   catch (e) { setStatus(e.message); }
 });
+$("retention-run").addEventListener("click", async () => {
+  const out = $("retention-out"); out.textContent = "";
+  try {
+    const days = Number($("retention-days").value) || 90;
+    const r = await api("retention_preview", {keep_days: days});
+    out.append(el("p", "Dry run \u2014 deletes nothing. Eligible: " +
+      r.totals.eligible + " \u00b7 protected: " + r.totals.protected +
+      " \u00b7 in notice window (sample): " + r.totals.in_notice_window +
+      " \u00b7 overdue (sample): " + r.totals.overdue, "meta"));
+    Object.entries(r.domains).forEach(([name, d]) => {
+      out.append(el("p", name + ": " + d.eligible + " eligible, " +
+        d.protected + " protected" +
+        (d.sample_truncated ? " (sample bounded)" : ""), "meta"));
+    });
+  } catch (e) { setStatus(e.message); }
+});
 function maybeNotify(d) {
   const needs = (d.counts.decisions || 0) + (d.counts.needs_tasks || 0);
   if (lastNeedsCount !== null && needs > lastNeedsCount &&
@@ -1613,7 +1629,7 @@ $("tb-check").addEventListener("click", async () => {
 // UI shell: one calm group at a time (Dec 13 overhaul). DOM/API unchanged.
 (function uiShell(){
   const groups={overview:["hero-h","views-h","signin-h","activity-h","needs-h","flight-h","blocked-h","done-h"],
-    work:["work-h","board-h","routines-h","notifications-h"],
+    work:["work-h","board-h","routines-h","notifications-h","retention-h"],
     partners:["presence-h","offline-h","seats-h","integrations-h","digest-h"],
     code:["lanes-h","gate-h"],
     more:["teachback-h","automation-h","bots-h","catalogue-h","moderation-h","optimizer-h","desk-h","stop-h"]};
