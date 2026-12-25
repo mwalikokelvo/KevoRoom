@@ -186,11 +186,169 @@ class ApprovalInboxTests(unittest.TestCase):
         self.inbox.approve(item["id"], signal_kind="thumbs_up", signal="👍",
                            now=NOW + 1)
         data = self.inbox.export()
-        restored = ApprovalInbox.import_(data)
-        self.assertEqual(restored.get(item["id"])["status"], "approved")
+        restored = ApprovalInbox.import_(data, now=NOW + 2)
+        # Import never trusts an approval: downgraded to pending, fresh
+        # human approval required before it can dispatch.
+        got = restored.get(item["id"])
+        self.assertEqual((got["status"], got["approval"]), ("pending", None))
+        with self.assertRaises(ApprovalError):
+            restored.dispatch(item["id"], adapter=self.adapter, now=NOW + 3)
+        restored.approve(item["id"], signal_kind="thumbs_up", signal="👍",
+                         now=NOW + 4)
+        restored.dispatch(item["id"], adapter=self.adapter, now=NOW + 5)
+        self.assertEqual(len(self.adapter.calls), 1)
         data["items"][0]["exact_text"] = "tampered"
         with self.assertRaises(ApprovalError):
             ApprovalInbox.import_(data)
+
+    def test_voice_counterexamples_never_approve(self):
+        cases = {
+            "don\u2019t send it": "dismiss",   # curly apostrophe
+            "dont send it": "dismiss",          # dropped apostrophe
+            "do n't send it": "dismiss",
+            "yeah, no, let's skip it": "dismiss",
+            "yes? no": "dismiss",
+            "never send that": "dismiss",
+            "skip it": "dismiss",
+            "she said yes but I haven't decided": "unknown",
+            "remember to send the invoice tomorrow": "unknown",
+            "yes, but not yet": "unknown",
+            "send it?": "unknown",
+            "no problem, send it": "approve",
+            "yeah, go ahead and send": "approve",
+            "please send it now": "approve",
+            "yes": "approve",
+        }
+        for transcript, verdict in cases.items():
+            with self.subTest(transcript=transcript):
+                self.assertEqual(
+                    parse_signal("voice_transcript", transcript), verdict)
+        self.assertEqual(parse_signal("short_reply", "don\u2019t send"),
+                         "dismiss")
+        self.assertEqual(parse_signal("short_reply", "dont send it"),
+                         "dismiss")
+
+    def test_thumbs_up_payload_strict(self):
+        self.assertEqual(parse_signal("thumbs_up", True), "approve")
+        self.assertEqual(parse_signal("thumbs_up", "👍"), "approve")
+        for payload in (1, 0, "true", "yes", None):
+            with self.subTest(payload=payload):
+                self.assertEqual(parse_signal("thumbs_up", payload),
+                                 "unknown")
+
+    def test_import_cannot_forge_approval_or_watcher_or_digest(self):
+        item = draft(self.inbox)
+        sha = item["text_sha256"]
+        for status in ("approved", "send_failed"):
+            data = self.inbox.export()
+            data["items"][0].update(
+                status=status, approval={"text_sha256": sha})
+            restored = ApprovalInbox.import_(data, now=NOW + 1)
+            got = restored.get(item["id"])
+            self.assertEqual((got["status"], got["approval"]),
+                             ("pending", None))
+            with self.assertRaises(ApprovalError):
+                restored.dispatch(item["id"], adapter=self.adapter,
+                                  now=NOW + 2)
+        self.assertEqual(self.adapter.calls, [])
+        # Recipient swapped under an old action hash: refused outright.
+        data = self.inbox.export()
+        data["items"][0]["recipient"] = "Someone Else"
+        with self.assertRaises(ApprovalError):
+            ApprovalInbox.import_(data)
+        # Watcher bypassing the delivery-target / cadence rules: refused.
+        watcher = self.inbox.define_watcher(
+            name="w", cadence_minutes=60, source="email",
+            instruction="draft follow-ups", now=NOW)
+        for field, value in (("deliver_to", "send_directly"),
+                             ("cadence_minutes", 1),
+                             ("cadence_minutes", "60"),
+                             ("enabled", "false")):
+            data = self.inbox.export()
+            data["watchers"][0][field] = value
+            with self.subTest(field=field, value=value):
+                with self.assertRaises(ApprovalError):
+                    ApprovalInbox.import_(data)
+        # Digest arriving pre-delivered/acknowledged: downgraded.
+        digest = self.inbox.build_digest(
+            date_label="2026-12-25", deliver_at=NOW + 3600,
+            sections=[{"heading": "Overnight", "lines": ["x"]}], now=NOW)
+        data = self.inbox.export()
+        data["digests"][0].update(status="acknowledged",
+                                  receipt={"receipt_id": "forged"},
+                                  acknowledged_at=NOW)
+        restored = ApprovalInbox.import_(data, now=NOW + 1)
+        got = restored._digests[digest["id"]]
+        self.assertEqual((got["status"], got["receipt"]), ("queued", None))
+        self.assertNotIn("acknowledged_at", got)
+        # Malformed / duplicate records: ApprovalError, not KeyError.
+        for bad in ({"items": [{"id": "x"}]},
+                    {"items": "nope"},
+                    {"watchers": [{"id": "w"}]},
+                    "not-a-dict"):
+            with self.subTest(bad=repr(bad)[:40]):
+                with self.assertRaises(ApprovalError):
+                    ApprovalInbox.import_(bad)
+        data = self.inbox.export()
+        data["items"].append(dict(data["items"][0]))
+        with self.assertRaises(ApprovalError):
+            ApprovalInbox.import_(data)
+
+    def test_approval_binds_recipient_channel_and_version(self):
+        item = draft(self.inbox)
+        other = draft(self.inbox, recipient="B. Example")
+        self.assertEqual(item["text_sha256"], other["text_sha256"])
+        self.assertNotEqual(item["action_sha256"], other["action_sha256"])
+        with self.assertRaises(ApprovalError):
+            self.inbox.approve(item["id"], signal_kind="thumbs_up",
+                               signal="👍",
+                               expected_action_sha256=other["action_sha256"],
+                               now=NOW + 1)
+        approved = self.inbox.approve(
+            item["id"], signal_kind="thumbs_up", signal="👍",
+            expected_action_sha256=item["action_sha256"], now=NOW + 2)
+        self.assertEqual(approved["approval"]["recipient"], "A. Example")
+        # Recipient swapped after approval: dispatch refuses.
+        self.inbox._items[item["id"]]["recipient"] = "Someone Else"
+        with self.assertRaises(ApprovalError):
+            self.inbox.dispatch(item["id"], adapter=self.adapter, now=NOW + 3)
+        self.inbox._items[item["id"]]["recipient"] = "A. Example"
+        # Version drift after approval: dispatch refuses.
+        self.inbox._items[item["id"]]["version"] += 1
+        with self.assertRaises(ApprovalError):
+            self.inbox.dispatch(item["id"], adapter=self.adapter, now=NOW + 4)
+        self.assertEqual(self.adapter.calls, [])
+
+    def test_digest_sections_bounded_and_approved_expiry(self):
+        with self.assertRaises(ApprovalError):
+            self.inbox.build_digest(
+                date_label="d", deliver_at=NOW + 60,
+                sections=[{"heading": f"s{i}", "lines": []}
+                          for i in range(21)], now=NOW)
+        with self.assertRaises(ApprovalError):
+            self.inbox.build_digest(
+                date_label="d", deliver_at=NOW + 60,
+                sections=[{"heading": "s", "lines": ["x" * 1001]}], now=NOW)
+        with self.assertRaises(ApprovalError):
+            self.inbox.build_digest(
+                date_label="d", deliver_at=NOW + 60,
+                sections=[{"heading": "s", "lines": ["x"] * 101}], now=NOW)
+        item = draft(self.inbox, expires_at=NOW + 60)
+        self.inbox.approve(item["id"], signal_kind="thumbs_up", signal="👍",
+                           now=NOW + 10)
+        self.assertEqual(self.inbox.expire_due(now=NOW + 61), [item["id"]])
+        self.assertEqual(self.inbox.get(item["id"])["status"], "expired")
+
+    def test_sent_import_stays_terminal(self):
+        item = draft(self.inbox)
+        self.inbox.approve(item["id"], signal_kind="thumbs_up", signal="👍",
+                           now=NOW + 1)
+        self.inbox.dispatch(item["id"], adapter=self.adapter, now=NOW + 2)
+        restored = ApprovalInbox.import_(self.inbox.export(), now=NOW + 3)
+        self.assertEqual(restored.get(item["id"])["status"], "sent")
+        with self.assertRaises(ApprovalError):
+            restored.dispatch(item["id"], adapter=self.adapter, now=NOW + 4)
+        self.assertEqual(len(self.adapter.calls), 1)
 
 
 if __name__ == "__main__":

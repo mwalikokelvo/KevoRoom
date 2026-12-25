@@ -4,29 +4,41 @@ Original KevoRoom surface (`kevoroom/myco_approval.py`) for draft
 follow-ups an agent prepares and the user alone releases. It extends the
 open lanes instead of duplicating them: items carry the needs-you shape
 (kind `approval`, action `decide`, `waiting_on: user`), approval binds
-the exact text by SHA-256 like the human gate binds a head SHA, and an
-edit clears approval so edited text is approved again
-(approve-every-edit).
+the exact action (recipient + channel + text) by SHA-256 like the human
+gate binds a head SHA, and an edit clears approval so edited text is
+approved again (approve-every-edit).
 
 ## Rules
 
-- **Exact text bound.** A draft stores the verbatim text and its SHA-256.
-  Approval records hash + version; `expected_sha256` lets a client prove
-  the user approved the text they were shown. Any edit is a new version
-  with no approval.
+- **Exact action bound.** A draft stores the verbatim text, its SHA-256,
+  and an `action_sha256` over recipient + channel + text. Approval
+  records both hashes + version + recipient/channel;
+  `expected_sha256` / `expected_action_sha256` let a client prove the
+  user approved the action they were shown, and `dispatch` re-checks
+  recipient, channel, text, approver, and version before sending. Any
+  edit is a new version with no approval.
 - **Never auto-send.** There is no auto-send option; passing one is
   refused. Creating, expiring, editing, approving, and digest-building
   send nothing. The only send path is `dispatch` on an approved,
   unexpired draft, through a caller-supplied adapter callback
   (`send(recipient, channel, text, idempotency_key) -> receipt dict`).
   The receipt is stored on the item; a second dispatch is refused; a
-  failed attempt retries under the same idempotency key.
-- **Human-only approval**, by thumbs-up, short reply (`send it`, `yes`,
-  …), or voice-note transcript. Negations (`don't send`) dismiss, never
-  approve; unrecognised signals leave the item pending.
-- **Expiry.** Pending drafts expire at `expires_at` and can then neither
-  be approved nor dispatched. Approval also lapses for dispatch after
-  the deadline.
+  failed attempt retries under the same idempotency key. **Adapters
+  must dedupe on that key** (return the original receipt, send nothing
+  again): concurrent dispatch calls and a timeout after a real send
+  rely on adapter-side dedupe, and editing after an ambiguous failure
+  mints a new key, so it can send different text after the first may
+  have landed.
+- **Human-only approval**, by thumbs-up (strict payload: `1` is not a
+  thumbs-up), short reply (`send it`, `yes`, …), or voice-note
+  transcript. Apostrophe spellings are normalised first (`don't`,
+  `don’t`, `dont` all negate); any standalone no/skip/never/don't in a
+  transcript vetoes approval (`yeah, no, let's skip it` dismisses), and
+  hedges (`she said yes but I haven't decided`, `remember to send the
+  invoice tomorrow`) leave the item pending. A bare interior `yes` or
+  `send` is not an approval. Unrecognised signals leave it pending.
+- **Expiry.** Drafts expire at `expires_at` (pending, approved, and
+  send-failed alike) and can then neither be approved nor dispatched.
 - **Watchers are definitions**: name, cadence (15 min–7 days), source,
   instruction, enabled flag, and a delivery target limited to
   `approval_inbox` or `morning_digest`. A watcher can never send
@@ -41,8 +53,19 @@ edit clears approval so edited text is approved again
 Recipient and channel are caller-supplied labels; this module reads no
 mailbox or messaging account and claims no private-channel access. The
 only adapter shipped is `SyntheticAdapter` (records calls, delivers
-nothing) for tests and dry runs. Items are plain JSON dicts;
-`export`/`import_` round-trip and refuse tampered text whose hash no
-longer matches.
+nothing) for tests and dry runs. Items are plain JSON dicts.
+`import_` trusts nothing in a portable record: tampered text or a
+swapped recipient/channel (action-hash mismatch) is refused, imported
+approved/send-failed drafts downgrade to pending with approval cleared
+(fresh human approval required), watcher target/cadence are
+re-validated, delivered/acknowledged digests downgrade to queued, and
+malformed or duplicate records raise `ApprovalError`. Sent drafts stay
+sent so an import can never make a sent draft sendable again.
+
+`actor="user"` is an unauthenticated label here: the server lane must
+bind it to an authenticated human session, never client/agent input.
+`dispatch` has no actor gate by design (any caller may send once the
+user approved), so the server lane must gate dispatchers and leave a
+revoke window.
 
 UNVERIFIED: live adapter wiring, server/UI surfacing, device judgement.

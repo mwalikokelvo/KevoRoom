@@ -3,17 +3,22 @@
 Original KevoRoom surface for draft follow-ups an agent prepares and the
 user alone releases. The rules that define this module:
 
-- A draft binds the EXACT action text by SHA-256 (same binding idea as the
-  human gate's head-SHA review). Approval covers that hash and version
-  only; any edit makes a new version that needs a fresh approval
-  (approve-every-edit).
+- A draft binds the EXACT action -- recipient + channel + text -- by
+  SHA-256 (same binding idea as the human gate's head-SHA review).
+  Approval covers that action hash and version only; any edit makes a
+  new version that needs a fresh approval (approve-every-edit), and
+  dispatch re-checks recipient, channel, text, and version.
 - Nothing ever auto-sends. Creating, expiring, or sweeping a draft sends
   nothing. The only send path is ``dispatch`` on an item the user has
   explicitly approved, through a caller-supplied adapter callback, and it
   records the adapter's receipt. There is no ``auto_send`` option; asking
   for one is refused, not ignored.
 - Approval is human-only and can arrive as a thumbs-up, a short reply, or
-  a voice-note transcript. Negated phrases ("don't send") never approve.
+  a voice-note transcript. Negations never approve, in any apostrophe
+  spelling: a standalone no/skip/never/don't vetoes a voice transcript,
+  and hedges ("but...", "haven't decided", "remember to send...")
+  leave it unapproved. A false dismiss is recoverable; a false approve
+  sends, so parsing errs toward not approving.
 - Pending drafts expire. An expired draft can no longer be approved or
   dispatched; expiry itself sends nothing.
 - Watchers are definitions only: name, cadence, source, instruction, and
@@ -27,6 +32,23 @@ queue (kind ``approval`` / ``morning_digest``) and portable records
 without a new table. No channel is read or claimed here: recipient and
 channel are labels the caller supplies, and the only adapter shipped is
 synthetic (records calls, sends nothing anywhere).
+
+Trust boundaries the caller/server lane must own:
+
+- ``actor="user"`` is an unauthenticated label in this module. The server
+  lane must bind it to an authenticated human session, never accept it
+  from client/agent input. ``dispatch`` has no actor gate by design --
+  any caller may send once the user has approved -- so the server lane
+  must gate who can dispatch and leave the user a revoke window.
+- Adapters MUST dedupe on ``idempotency_key``: concurrent dispatch calls
+  and a timeout after a real send both rely on adapter-side dedupe to
+  avoid a double-send. A retry of the same version reuses the key; an
+  edit is a new version with a new key, so editing after an ambiguous
+  send failure can send different text after the first may have landed.
+- Import never trusts a portable record's approval: imported
+  approved/send_failed drafts downgrade to pending with approval cleared
+  and need a fresh human approval; watcher targets/cadence and digest
+  status are re-validated the same way.
 """
 import copy
 import hashlib
@@ -44,6 +66,9 @@ MAX_TEXT = 4000
 MAX_LABEL = 120
 MIN_CADENCE_MINUTES = 15
 MAX_CADENCE_MINUTES = 7 * 24 * 60
+MAX_DIGEST_SECTIONS = 20
+MAX_DIGEST_LINES = 100
+MAX_DIGEST_LINE = 1000
 
 _APPROVE_PHRASES = {
     "yes", "yep", "yeah", "ok", "okay", "send", "send it", "approved",
@@ -54,6 +79,21 @@ _DISMISS_PHRASES = {
     "don't send", "do not send", "never mind", "nevermind",
 }
 _NEGATION = re.compile(r"\b(don't|do not|never|not|no)\b.*\b(send|approve)\b")
+# A standalone veto word anywhere in a transcript kills approval, even
+# after an initial "yeah": "yeah, no, let's skip it" dismisses.
+_VETO = re.compile(r"\b(no|nope|skip|never|don't|do not|not|dismiss|"
+                   r"discard|delete|cancel|stop)\b")
+_EXPLICIT_DISMISS = re.compile(
+    r"\b(no|nope|skip|never|don't|do not|dismiss|discard|delete|cancel|"
+    r"stop)\b")
+# Hedges/deferrals are not approvals and not dismissals: leave pending.
+_HEDGE = re.compile(r"\b(but|wait|hold on|later|not yet|maybe|perhaps|"
+                    r"remember|said|says|told|asked|if|when|haven't|"
+                    r"undecided|tomorrow)\b")
+# Strong voice phrases: a bare interior "yes"/"send" is not an approval
+# ("she said yes", "remember to send the invoice" must not approve).
+_STRONG_VOICE = ("send it", "go ahead", "looks good", "i approve",
+                 "approve it", "approved")
 
 
 class ApprovalError(ValueError):
@@ -66,6 +106,32 @@ def _now(now):
 
 def _sha(text):
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _action_sha(recipient, channel, text):
+    """Hash binding WHO it goes to, WHERE, and WHAT sends -- approval of
+    the text alone would let a swapped recipient ride an old approval."""
+    payload = json.dumps([recipient, channel, text], ensure_ascii=False,
+                         separators=(",", ":"))
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def _epoch(value, field):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ApprovalError(f"{field} must be an epoch number")
+    return int(value)
+
+
+def _strict_int(value, field):
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ApprovalError(f"{field} must be an integer")
+    return value
+
+
+def _strict_bool(value, field):
+    if not isinstance(value, bool):
+        raise ApprovalError(f"{field} must be true or false")
+    return value
 
 
 def _label(value, field):
@@ -93,42 +159,77 @@ def _exact_text(value):
     return value  # verbatim: never stripped or normalised, it is what sends
 
 
+def _normalise_signal(payload):
+    """Casefold and unify apostrophe spellings: phone transcription emits
+    curly apostrophes (don\u2019t) and dropped ones (dont); both must read
+    as the negation they are before any phrase matching."""
+    text = payload.casefold()
+    for curly in "\u2019\u2018\u201b\u02bc`\u00b4":
+        text = text.replace(curly, "'")
+    text = re.sub(r"\bdo n't\b", "don't", text)
+    text = re.sub(r"\bdont\b", "don't", text)
+    text = re.sub(r"\bhavent\b", "haven't", text)
+    text = re.sub(r"\s+", " ", text.strip()).strip(" .!")
+    # "no problem, send it" is assent, not a veto; a later real negation
+    # ("no problem, don't send") still vetoes below.
+    text = re.sub(r"^no (problem|worries)[,. ]+", "", text)
+    return text
+
+
 def parse_signal(kind, payload):
     """Classify a user signal as approve / dismiss / unknown.
 
     Thumbs-up is its own kind so a reaction can never be mistaken for
-    typed text. Short replies must match an approval phrase exactly
-    (after trim/casefold/punctuation). Voice transcripts may carry the
-    phrase inside a sentence, but a negation anywhere wins: "don't send
-    it yet" is a dismissal, never an approval.
+    typed text, and its payload is strict (``1`` is not a thumbs-up).
+    Short replies must match an approval phrase exactly (after
+    trim/casefold/punctuation/apostrophe normalisation). Voice
+    transcripts may carry a strong approval phrase inside a sentence,
+    but any veto word (no/skip/never/don't/...) dismisses and any hedge
+    (but/wait/haven't decided/remember to...) leaves it unknown: a
+    false dismiss is recoverable, a false approve sends.
     """
     if kind not in SIGNAL_KINDS:
         raise ApprovalError(f"unknown signal kind: {kind!r}")
     if kind == "thumbs_up":
-        return "approve" if payload in (True, "👍", "+1") else "unknown"
+        if payload is True or (isinstance(payload, str)
+                               and payload in ("\U0001f44d", "+1")):
+            return "approve"
+        return "unknown"
     if not isinstance(payload, str) or not payload.strip():
         return "unknown"
-    text = re.sub(r"\s+", " ", payload.strip().casefold()).strip(" .!")
-    if text in _DISMISS_PHRASES or _NEGATION.search(text):
+    text = _normalise_signal(payload)
+    if text in _DISMISS_PHRASES:
         return "dismiss"
-    if kind == "voice_transcript" and re.search(
-            r"\b(not yet|wait|hold on|later)\b", text):
-        return "unknown"  # "yes, but not yet" must never approve
+    if _HEDGE.search(text) and not _EXPLICIT_DISMISS.search(text):
+        return "unknown"  # "yes, but not yet" / "haven't decided"
+    if _VETO.search(text) or _NEGATION.search(text):
+        return "dismiss"
     if kind == "short_reply":
         return "approve" if text in _APPROVE_PHRASES else "unknown"
-    # voice transcript: approval phrase as a whole word-run, unnegated
-    for phrase in sorted(_APPROVE_PHRASES, key=len, reverse=True):
+    # voice transcript
+    if "?" in payload:
+        return "unknown"  # a question is not an instruction to send
+    if text in _APPROVE_PHRASES:
+        return "approve"
+    for phrase in _STRONG_VOICE:
         if re.search(r"(?<![a-z])" + re.escape(phrase) + r"(?![a-z])", text):
             return "approve"
+    if re.fullmatch(r"(yes|yeah|yep|ok|okay)"
+                    r"([,. ]+(please|thanks|thank you|send|send it|"
+                    r"go ahead))*", text):
+        return "approve"
     return "unknown"
 
 
 class SyntheticAdapter:
     """Adapter callback double: records sends, delivers nothing anywhere.
 
-    Real adapters implement the same ``send`` shape and return a receipt
-    dict with at least ``receipt_id``. ``fail_times`` simulates transient
-    adapter failure so the retry path is provable without a real channel.
+    Real adapters implement the same ``send`` shape, return a receipt
+    dict with at least ``receipt_id``, and MUST dedupe on
+    ``idempotency_key`` (return the original receipt for a repeated key
+    without sending again): concurrent dispatch and post-send timeouts
+    rely on that dedupe. ``fail_times`` simulates transient adapter
+    failure so the retry path is provable without a real channel.
     """
 
     name = "synthetic"
@@ -170,7 +271,7 @@ class ApprovalInbox:
                 f"unsupported option(s): {', '.join(sorted(extra))}; "
                 "drafts never auto-send")
         now = _now(now)
-        expires_at = int(expires_at)
+        expires_at = _epoch(expires_at, "expires_at")
         if expires_at <= now:
             raise ApprovalError("expires_at must be in the future")
         item = {
@@ -190,6 +291,9 @@ class ApprovalInbox:
             "history": [{"event": "created", "at": now, "version": 1}],
         }
         item["text_sha256"] = _sha(item["exact_text"])
+        item["action_sha256"] = _action_sha(item["recipient"],
+                                            item["channel"],
+                                            item["exact_text"])
         self._items[item["id"]] = item
         return copy.deepcopy(item)
 
@@ -208,11 +312,14 @@ class ApprovalInbox:
                 if i["status"] == "pending"]
 
     def expire_due(self, now=None):
-        """Expire pending drafts past their deadline. Sends nothing."""
+        """Expire drafts past their deadline. Sends nothing. Approved and
+        send_failed drafts expire too, so status never claims an approval
+        that dispatch would refuse."""
         now = _now(now)
         expired = []
         for item in self._items.values():
-            if item["status"] == "pending" and item["expires_at"] <= now:
+            if (item["status"] in ("pending", "approved", "send_failed")
+                    and item["expires_at"] <= now):
                 item["status"] = "expired"
                 item["history"].append({"event": "expired", "at": now,
                                         "version": item["version"]})
@@ -227,7 +334,8 @@ class ApprovalInbox:
                 f"item is {item['status']}, not pending; nothing changed")
 
     def approve(self, item_id, *, signal_kind, signal, actor="user",
-                expected_sha256=None, now=None):
+                expected_sha256=None, expected_action_sha256=None,
+                now=None):
         """Record the user's approval of the exact current text.
 
         Approving sends nothing by itself; ``dispatch`` is the separate,
@@ -243,6 +351,12 @@ class ApprovalInbox:
             raise ApprovalError(
                 "expected_sha256 does not match the current exact text; "
                 "the draft changed since it was shown")
+        if (expected_action_sha256 is not None
+                and expected_action_sha256 != item["action_sha256"]):
+            raise ApprovalError(
+                "expected_action_sha256 does not match the current "
+                "recipient+channel+text; the action changed since it "
+                "was shown")
         verdict = parse_signal(signal_kind, signal)
         if verdict == "dismiss":
             return self.dismiss(item_id, actor=actor, now=now)
@@ -252,7 +366,10 @@ class ApprovalInbox:
         item["status"] = "approved"
         item["approval"] = {"by": actor, "signal_kind": signal_kind,
                             "at": now, "version": item["version"],
-                            "text_sha256": item["text_sha256"]}
+                            "text_sha256": item["text_sha256"],
+                            "action_sha256": item["action_sha256"],
+                            "recipient": item["recipient"],
+                            "channel": item["channel"]}
         item["history"].append({"event": "approved", "at": now,
                                 "version": item["version"],
                                 "signal_kind": signal_kind})
@@ -273,6 +390,9 @@ class ApprovalInbox:
             raise ApprovalError("item expired before the edit; nothing changed")
         item["exact_text"] = _exact_text(exact_text)
         item["text_sha256"] = _sha(item["exact_text"])
+        item["action_sha256"] = _action_sha(item["recipient"],
+                                            item["channel"],
+                                            item["exact_text"])
         item["version"] += 1
         item["status"] = "pending"
         item["approval"] = None
@@ -311,10 +431,16 @@ class ApprovalInbox:
         if item["expires_at"] <= now:
             raise ApprovalError("approval expired before dispatch; not sent")
         approval = item["approval"] or {}
-        if (approval.get("text_sha256") != item["text_sha256"]
-                or _sha(item["exact_text"]) != item["text_sha256"]):
-            raise ApprovalError("exact text no longer matches the approval; "
-                                "not sent")
+        if (approval.get("by") != "user"
+                or approval.get("version") != item["version"]
+                or approval.get("text_sha256") != item["text_sha256"]
+                or _sha(item["exact_text"]) != item["text_sha256"]
+                or approval.get("action_sha256") != item["action_sha256"]
+                or _action_sha(item["recipient"], item["channel"],
+                               item["exact_text"]) != item["action_sha256"]):
+            raise ApprovalError(
+                "recipient/channel/text/version no longer match the "
+                "approval; not sent")
         key = f"{item['id']}:v{item['version']}:{item['text_sha256'][:16]}"
         try:
             receipt = adapter.send(recipient=item["recipient"],
@@ -333,7 +459,8 @@ class ApprovalInbox:
                                 "treated as not sent")
         item["status"] = "sent"
         item["receipt"] = {**receipt, "at": now, "version": item["version"],
-                           "text_sha256": item["text_sha256"]}
+                           "text_sha256": item["text_sha256"],
+                           "action_sha256": item["action_sha256"]}
         item["history"].append({"event": "sent", "at": now,
                                 "version": item["version"],
                                 "receipt_id": receipt["receipt_id"]})
@@ -357,6 +484,7 @@ class ApprovalInbox:
             "expires_at": item["expires_at"],
             "version": item["version"],
             "text_sha256": item["text_sha256"],
+            "action_sha256": item["action_sha256"],
         }
 
     # -- watcher definitions ---------------------------------------------
@@ -366,7 +494,7 @@ class ApprovalInbox:
             raise ApprovalError(
                 f"watcher output must land in {WATCHER_TARGETS}, "
                 "never a direct send")
-        cadence = int(cadence_minutes)
+        cadence = _strict_int(cadence_minutes, "cadence_minutes")
         if not MIN_CADENCE_MINUTES <= cadence <= MAX_CADENCE_MINUTES:
             raise ApprovalError(
                 f"cadence_minutes must be {MIN_CADENCE_MINUTES}.."
@@ -379,7 +507,7 @@ class ApprovalInbox:
             "source": _label(source, "source"),
             "instruction": _instruction(instruction),
             "deliver_to": deliver_to,
-            "enabled": bool(enabled),
+            "enabled": _strict_bool(enabled, "enabled"),
             "created_at": _now(now),
             "last_run_at": None,
         }
@@ -396,7 +524,7 @@ class ApprovalInbox:
             watcher = self._watchers[watcher_id]
         except KeyError:
             raise ApprovalError(f"unknown watcher: {watcher_id!r}") from None
-        watcher["enabled"] = bool(enabled)
+        watcher["enabled"] = _strict_bool(enabled, "enabled")
         return copy.deepcopy(watcher)
 
     def due_watchers(self, now=None):
@@ -420,6 +548,34 @@ class ApprovalInbox:
         return copy.deepcopy(watcher)
 
     # -- morning digest ---------------------------------------------------
+    @staticmethod
+    def _clean_sections(sections):
+        """Bound caller sections: count, total lines, and line length are
+        refused past the caps, never silently truncated."""
+        if not isinstance(sections, list) or not sections:
+            raise ApprovalError("digest needs at least one section")
+        if len(sections) > MAX_DIGEST_SECTIONS:
+            raise ApprovalError(
+                f"digest has more than {MAX_DIGEST_SECTIONS} sections")
+        clean, total_lines = [], 0
+        for section in sections:
+            if not isinstance(section, dict):
+                raise ApprovalError("digest sections must be dicts")
+            heading = _label(section.get("heading", ""), "heading")
+            lines = section.get("lines") or []
+            if not isinstance(lines, list) or not all(
+                    isinstance(line, str) for line in lines):
+                raise ApprovalError("digest lines must be strings")
+            total_lines += len(lines)
+            if total_lines > MAX_DIGEST_LINES:
+                raise ApprovalError(
+                    f"digest has more than {MAX_DIGEST_LINES} lines")
+            if any(len(line) > MAX_DIGEST_LINE for line in lines):
+                raise ApprovalError(
+                    f"digest line longer than {MAX_DIGEST_LINE} characters")
+            clean.append({"heading": heading, "lines": list(lines)})
+        return clean
+
     def build_digest(self, *, date_label, deliver_at, sections, now=None):
         """Queue one morning-digest delivery item.
 
@@ -429,24 +585,13 @@ class ApprovalInbox:
         text. Building a digest sends nothing.
         """
         now = _now(now)
-        if not isinstance(sections, list) or not sections:
-            raise ApprovalError("digest needs at least one section")
-        clean = []
-        for section in sections:
-            if not isinstance(section, dict):
-                raise ApprovalError("digest sections must be dicts")
-            heading = _label(section.get("heading", ""), "heading")
-            lines = section.get("lines") or []
-            if not all(isinstance(line, str) for line in lines):
-                raise ApprovalError("digest lines must be strings")
-            clean.append({"heading": heading,
-                          "lines": [line[:MAX_TEXT] for line in lines]})
+        clean = self._clean_sections(sections)
         self.expire_due(now=now)
         digest = {
             "kind": "morning_digest",
             "id": uuid.uuid4().hex,
             "date_label": _label(date_label, "date_label"),
-            "deliver_at": int(deliver_at),
+            "deliver_at": _epoch(deliver_at, "deliver_at"),
             "sections": clean,
             "pending_approvals": [
                 {"id": i["id"], "recipient": i["recipient"],
@@ -493,25 +638,189 @@ class ApprovalInbox:
                 "digests": copy.deepcopy(list(self._digests.values()))}
 
     @classmethod
-    def import_(cls, data):
-        """Rebuild an inbox, refusing any draft whose text was tampered."""
+    def import_(cls, data, now=None):
+        """Rebuild an inbox from portable records, trusting none of them.
+
+        A record crossing a trust boundary (sync/relay/partner) must not
+        be able to forge the human gate: approved/send_failed drafts
+        downgrade to pending with approval and receipt cleared (fresh
+        human approval after import), watcher target/cadence are
+        re-validated, delivered/acknowledged digests downgrade to
+        queued, and text/action hashes must match the record's own
+        recipient+channel+text. Terminal sent/dismissed/expired drafts
+        stay terminal (a sent draft must never become sendable again).
+        Malformed records raise ApprovalError, never bare KeyError.
+        """
+        now = _now(now)
+        if not isinstance(data, dict):
+            raise ApprovalError("import data must be a dict")
         inbox = cls()
-        for item in data.get("items", []):
-            if _sha(item["exact_text"]) != item.get("text_sha256"):
-                raise ApprovalError(
-                    "imported draft text does not match its text_sha256; "
-                    "refusing the whole import")
-            approval = item.get("approval")
-            if approval and approval.get("text_sha256") != item["text_sha256"]:
-                raise ApprovalError(
-                    "imported approval is bound to different text; "
-                    "refusing the whole import")
-            inbox._items[item["id"]] = copy.deepcopy(item)
-        for watcher in data.get("watchers", []):
-            inbox._watchers[watcher["id"]] = copy.deepcopy(watcher)
-        for digest in data.get("digests", []):
-            inbox._digests[digest["id"]] = copy.deepcopy(digest)
+        try:
+            items = data.get("items", [])
+            watchers = data.get("watchers", [])
+            digests = data.get("digests", [])
+            for name, records in (("items", items), ("watchers", watchers),
+                                  ("digests", digests)):
+                if not isinstance(records, list):
+                    raise ApprovalError(f"import {name} must be a list")
+            for raw in items:
+                item = cls._import_item(raw, now)
+                if item["id"] in inbox._items:
+                    raise ApprovalError(
+                        f"duplicate imported item id: {item['id']!r}")
+                inbox._items[item["id"]] = item
+            for raw in watchers:
+                watcher = cls._import_watcher(raw)
+                if watcher["id"] in inbox._watchers:
+                    raise ApprovalError(
+                        f"duplicate imported watcher id: {watcher['id']!r}")
+                if any(w["name"] == watcher["name"]
+                       for w in inbox._watchers.values()):
+                    raise ApprovalError(
+                        f"duplicate imported watcher name: "
+                        f"{watcher['name']!r}")
+                inbox._watchers[watcher["id"]] = watcher
+            for raw in digests:
+                digest = cls._import_digest(raw, inbox)
+                if digest["id"] in inbox._digests:
+                    raise ApprovalError(
+                        f"duplicate imported digest id: {digest['id']!r}")
+                inbox._digests[digest["id"]] = digest
+        except ApprovalError:
+            raise
+        except (KeyError, TypeError, ValueError, AttributeError) as exc:
+            raise ApprovalError(f"malformed import record: {exc}") from exc
         return inbox
+
+    @staticmethod
+    def _import_item(raw, now):
+        if not isinstance(raw, dict):
+            raise ApprovalError("imported item must be a dict")
+        item = copy.deepcopy(raw)
+        item["id"] = _label(item.get("id"), "id")
+        item["kind"] = "approval"
+        item["recipient"] = _label(item.get("recipient"), "recipient")
+        item["channel"] = _label(item.get("channel"), "channel")
+        item["exact_text"] = _exact_text(item.get("exact_text"))
+        context = item.get("context") or ""
+        item["context"] = _label(context, "context") if context else ""
+        item["created_by"] = _label(item.get("created_by") or "agent",
+                                    "created_by")
+        if item.get("status") not in STATUSES:
+            raise ApprovalError(
+                f"imported item has unknown status: {item.get('status')!r}")
+        item["version"] = _strict_int(item.get("version"), "version")
+        if item["version"] < 1:
+            raise ApprovalError("imported item version must be >= 1")
+        item["created_at"] = _strict_int(item.get("created_at"),
+                                         "created_at")
+        item["expires_at"] = _strict_int(item.get("expires_at"),
+                                         "expires_at")
+        if not isinstance(item.get("history", []), list):
+            raise ApprovalError("imported item history must be a list")
+        item.setdefault("history", [])
+        if _sha(item["exact_text"]) != item.get("text_sha256"):
+            raise ApprovalError(
+                "imported draft text does not match its text_sha256; "
+                "refusing the whole import")
+        action_sha = _action_sha(item["recipient"], item["channel"],
+                                 item["exact_text"])
+        if item.get("action_sha256") not in (None, action_sha):
+            raise ApprovalError(
+                "imported draft recipient/channel/text do not match its "
+                "action_sha256; refusing the whole import")
+        item["action_sha256"] = action_sha
+        approval = item.get("approval")
+        if approval is not None and not isinstance(approval, dict):
+            raise ApprovalError("imported approval must be a dict or null")
+        if approval and approval.get("text_sha256") not in (
+                None, item["text_sha256"]):
+            raise ApprovalError(
+                "imported approval is bound to different text; "
+                "refusing the whole import")
+        if item["status"] in ("pending", "approved", "send_failed"):
+            if item["status"] != "pending":
+                item["history"].append(
+                    {"event": "imported_downgraded_to_pending", "at": now,
+                     "version": item["version"],
+                     "from_status": item["status"]})
+            # Never trust an imported approval: fresh human approval
+            # after import is the only way back to dispatchable.
+            item["status"] = "pending"
+            item["approval"] = None
+            item["receipt"] = None
+        elif item["status"] == "sent":
+            receipt = item.get("receipt")
+            if not isinstance(receipt, dict) or not receipt.get("receipt_id"):
+                raise ApprovalError(
+                    "imported sent draft has no receipt_id; "
+                    "refusing the whole import")
+        else:  # dismissed / expired stay terminal, approval cleared
+            item["approval"] = None
+            item["receipt"] = None
+        return item
+
+    @staticmethod
+    def _import_watcher(raw):
+        if not isinstance(raw, dict):
+            raise ApprovalError("imported watcher must be a dict")
+        watcher = copy.deepcopy(raw)
+        watcher["id"] = _label(watcher.get("id"), "id")
+        watcher["kind"] = "watcher"
+        watcher["name"] = _label(watcher.get("name"), "name")
+        watcher["source"] = _label(watcher.get("source"), "source")
+        watcher["instruction"] = _instruction(watcher.get("instruction"))
+        if watcher.get("deliver_to") not in WATCHER_TARGETS:
+            raise ApprovalError(
+                f"imported watcher output must land in {WATCHER_TARGETS}, "
+                "never a direct send")
+        cadence = _strict_int(watcher.get("cadence_minutes"),
+                              "cadence_minutes")
+        if not MIN_CADENCE_MINUTES <= cadence <= MAX_CADENCE_MINUTES:
+            raise ApprovalError(
+                f"imported cadence_minutes must be "
+                f"{MIN_CADENCE_MINUTES}..{MAX_CADENCE_MINUTES}")
+        watcher["cadence_minutes"] = cadence
+        watcher["enabled"] = _strict_bool(watcher.get("enabled", True),
+                                          "enabled")
+        watcher["created_at"] = _strict_int(watcher.get("created_at"),
+                                            "created_at")
+        last = watcher.get("last_run_at")
+        watcher["last_run_at"] = (None if last is None
+                                  else _strict_int(last, "last_run_at"))
+        return watcher
+
+    @classmethod
+    def _import_digest(cls, raw, inbox):
+        if not isinstance(raw, dict):
+            raise ApprovalError("imported digest must be a dict")
+        digest = copy.deepcopy(raw)
+        digest["id"] = _label(digest.get("id"), "id")
+        digest["kind"] = "morning_digest"
+        digest["date_label"] = _label(digest.get("date_label"),
+                                      "date_label")
+        digest["deliver_at"] = _strict_int(digest.get("deliver_at"),
+                                           "deliver_at")
+        digest["created_at"] = _strict_int(digest.get("created_at"),
+                                           "created_at")
+        digest["sections"] = cls._clean_sections(digest.get("sections"))
+        if digest.get("status") not in ("queued", "delivered",
+                                        "acknowledged"):
+            raise ApprovalError(
+                f"imported digest has unknown status: "
+                f"{digest.get('status')!r}")
+        # Never trust an imported delivery/acknowledgement receipt.
+        digest["status"] = "queued"
+        digest["receipt"] = None
+        digest.pop("acknowledged_at", None)
+        # Pending summaries are rebuilt from the imported inbox, not
+        # trusted from the record (they must carry no sendable text).
+        digest["pending_approvals"] = [
+            {"id": i["id"], "recipient": i["recipient"],
+             "channel": i["channel"], "expires_at": i["expires_at"],
+             "version": i["version"]}
+            for i in inbox._items.values() if i["status"] == "pending"]
+        return digest
 
     def export_json(self):
         return json.dumps(self.export(), sort_keys=True)
