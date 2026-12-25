@@ -133,7 +133,13 @@ function decisionCard(d) {
   return c;
 }
 function partnerState(p) {
-  return p.revoked ? "Revoked" : p.paused ? "Paused" : p.stale ? "Stale" : p.online ? "Online" : "Offline";
+  if (p.revoked) return "Revoked";
+  if (p.paused) return "Paused";
+  if (p.stale) return "Stale";
+  if (!p.online) return "Offline";
+  const activity = {attending:"Attending", waiting:"Waiting", blocked:"Blocked", idle:"Idle",
+                    no_visible_activity:"No visible activity"}[p.activity];
+  return activity ? "Online · " + activity : "Online";
 }
 function presenceCard(p) {
   const c = el("article", "", "partner-card");
