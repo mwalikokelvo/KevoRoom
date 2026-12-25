@@ -122,7 +122,7 @@ TOOLS = ["whoami", "inbox", "post", "claim_task", "heartbeat_claim", "release_cl
          "bots_rollback", "bots_diff", "bots_export", "bots_import",
          "bots_memory_propose", "bots_memory_promote", "bots_memory",
          "bots_trust_check", "bots_trust_confirm", "bots_missed_call", "bots_optout",
-         "bots_preapprove"]
+         "bots_preapprove", "retention_preview"]
 
 E2EE_READ_METHODS = {"messages", "inbox", "list_devices", "room_key_wraps",
                      "e2ee_status", "export", "presence"}
@@ -238,6 +238,7 @@ def _dispatch(room, token, method, args):
         "stale_agents": lambda: room.stale_agents(actor),
         "digest": lambda: room.digest(actor),
         "dashboard": lambda: room.dashboard(actor, args.get("day_start")),
+        "retention_preview": lambda: __import__("kevoroom.retention_preview", fromlist=["preview"]).preview(room, actor, args.get("keep_days", 90), args.get("notice_days", 7), args.get("starts_at"), args.get("batch", 100)),
         "ask": lambda: room.ask(actor, args.get("query", "")),
         "list_views": lambda: room.list_views(actor),
         "save_view": lambda: room.save_view(actor, args["name"], args.get("query", "")),
