@@ -283,6 +283,46 @@ class ApprovalInboxTests(unittest.TestCase):
         self.assertEqual(parse_signal("short_reply", "cannot send"),
                          "dismiss")
 
+    def test_reported_speech_gerunds_and_holdoff_never_approve(self):
+        cases = {
+            # Residual: contracted/auxiliary subjects and "keeps" --
+            # the gerund itself hedges, no subject pattern needed.
+            "she's asking me to send it": "unknown",
+            "he's telling me to send it": "unknown",
+            "they're saying send it": "unknown",
+            "they were asking me to send it": "unknown",
+            "he keeps saying send it": "unknown",
+            "she is texting me send it": "unknown",
+            "holdoff send it": "unknown",
+            "hold-off send it": "unknown",
+            # Same class, other reporting verbs/forms.
+            "she's texting me, send it": "unknown",
+            "he's emailing me send it": "unknown",
+            "they're messaging me send it": "unknown",
+            "she keeps telling me send it": "unknown",
+            "they keep asking, send it": "unknown",
+            "she asks me to send it": "unknown",
+            "he tells me send it": "unknown",
+            "she texts send it": "unknown",
+            "they say send it": "unknown",
+            "they tell me to send it": "unknown",
+            "he is writing send it": "unknown",
+            "she's calling me send it": "unknown",
+            # Explicit dismissal still wins over the hedge.
+            "she's asking but don't send it": "dismiss",
+            # First-person legit approvals carry no reporting verb.
+            "I want you to send it": "approve",
+            "please send it now": "approve",
+            "no problem, send it": "approve",
+            "yeah, go ahead and send": "approve",
+            "yes, send it": "approve",
+            "I approve, send it": "approve",
+        }
+        for transcript, verdict in cases.items():
+            with self.subTest(transcript=transcript):
+                self.assertEqual(
+                    parse_signal("voice_transcript", transcript), verdict)
+
     def test_idempotency_key_includes_action_hash(self):
         # Same text, different recipient: different action, so the key
         # must differ and carry the action hash -- B can never dedupe

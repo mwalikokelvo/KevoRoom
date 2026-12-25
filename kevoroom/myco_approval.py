@@ -19,10 +19,12 @@ user alone releases. The rules that define this module:
   (shouldn't/can't/won't/didn't, dropped-apostrophe shouldnt/cant/wont),
   ``cannot``, or refuse/decline vetoes a voice transcript before any
   strong-phrase match, and hedges ("but...", "haven't decided",
-  "hold off / pause / delay ... send it", "remember to send...") and
-  reported speech ("she wants me to send it", "he wrote send it")
-  leave it unapproved. A false dismiss is recoverable; a false approve
-  sends, so parsing errs toward not approving.
+  "hold off / holdoff / pause / delay ... send it", "remember to
+  send...") and reported speech in any verb form ("she wants me to
+  send it", "he wrote send it", "she's asking / he keeps saying /
+  she is texting me send it") leave it unapproved. A false dismiss is
+  recoverable; a false approve sends, so parsing errs toward not
+  approving.
 - Pending drafts expire. An expired draft can no longer be approved or
   dispatched; expiry itself sends nothing.
 - Watchers are definitions only: name, cadence, source, instruction, and
@@ -99,20 +101,29 @@ _EXPLICIT_DISMISS = re.compile(
     r"\b(no|nope|skip|never|do not|dismiss|discard|delete|cancel|stop|"
     r"cannot|can not|refus\w*|declin\w*)\b|\b(?!haven't\b)\w+n't\b")
 # Hedges/deferrals are not approvals and not dismissals: leave pending.
-# Includes deferrals ("hold off / pause / delay ... send it") and
-# reported speech: someone else's wish or words ("she wants me to
-# send it", "he wrote send it") are not the user's instruction, while
-# first-person "I want you to send it" still approves ("want you to"
-# is not matched; "want me/us to" and third-person wants/wrote are).
-_HEDGE = re.compile(r"\b(but|wait|hold on|hold off|pause|paused|pausing|"
-                    r"delay|delayed|delaying|later|not yet|maybe|perhaps|"
-                    r"remember|said|says|told|asked|wants|wanted|wrote|"
-                    r"writes|texted|emailed|messaged|replied|mentioned|"
-                    r"suggested|instructed|quoted|according to|if|when|"
-                    r"haven't|undecided|tomorrow)\b"
-                    r"|\bwant(?:s|ed)? (?:me|us) to\b"
-                    r"|\b(?:she|he|they) (?:is |was )?"
-                    r"(?:asking|telling|saying)\b")
+# Includes deferrals ("hold off / holdoff / pause / delay ... send
+# it") and reported speech: someone else's wish or words ("she wants
+# me to send it", "he wrote send it") are not the user's instruction.
+# Reporting verbs hedge outright in every form -- past, present, and
+# gerund (said/say/says/saying, asked/ask/asks/asking, texted/texts/
+# texting, ...) -- so contracted/auxiliary subjects need no pattern of
+# their own: "she's asking", "they were asking", "he keeps saying",
+# and "she is texting me send it" all leave it pending, exactly as
+# "I said send it" already did. First-person approvals carry none of
+# these words and still pass: "I want you to send it" approves ("want
+# you to" is not matched; "want me/us to" is).
+_HEDGE = re.compile(r"\b(but|wait|hold[ -]?on|hold[ -]?off|pause|paused|"
+                    r"pausing|delay|delayed|delaying|later|not yet|maybe|"
+                    r"perhaps|remember|said|say|says|saying|told|tell|"
+                    r"tells|telling|asked|ask|asks|asking|wants|wanted|"
+                    r"wrote|writes|writing|texted|texts|texting|emailed|"
+                    r"emails|emailing|messaged|messaging|replied|replies|"
+                    r"replying|mentioned|mentions|mentioning|suggested|"
+                    r"suggests|suggesting|instructed|instructs|"
+                    r"instructing|quoted|quotes|quoting|called|calls|"
+                    r"calling|according to|if|when|haven't|undecided|"
+                    r"tomorrow)\b"
+                    r"|\bwant(?:s|ed)? (?:me|us) to\b")
 # Strong voice phrases: a bare interior "yes"/"send" is not an approval
 # ("she said yes", "remember to send the invoice" must not approve).
 _STRONG_VOICE = ("send it", "go ahead", "looks good", "i approve",

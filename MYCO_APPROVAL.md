@@ -39,9 +39,11 @@ approved again (approve-every-edit).
   `shouldnt`/`cant`/`wont`), `cannot`, or refuse/decline in a transcript
   vetoes approval before any strong-phrase match (`yeah, no, let's skip
   it` dismisses), and hedges (`she said yes but I haven't decided`,
-  `hold off / pause / delay … send it`, `remember to send the invoice
-  tomorrow`) and reported speech (`she wants me to send it`, `he wrote
-  send it`) leave the item pending. A bare interior `yes` or `send` is
+  `hold off / holdoff / pause / delay … send it`, `remember to send
+  the invoice tomorrow`) and reported speech in any verb form (`she
+  wants me to send it`, `he wrote send it`, `she's asking …`, `he
+  keeps saying send it`, `she is texting me send it`) leave the item
+  pending. A bare interior `yes` or `send` is
   not an approval. Unrecognised signals leave it pending.
 - **Expiry.** Drafts expire at `expires_at` (pending, approved, and
   send-failed alike) and can then neither be approved nor dispatched.
