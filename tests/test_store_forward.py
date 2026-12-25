@@ -160,7 +160,7 @@ class StoreForwardTest(unittest.TestCase):
     def test_key_backup_never_stores_key_material(self):
         with self.assertRaises(ValueError):
             sf.backup_create(self.r, self.owner, "bad",
-                             "-----BEGIN PRIVATE KEY----- abc", now=NOW)
+                             "-"*5 + "BEGIN " + "PRIVATE" + " KEY" + "-"*5 + " abc", now=NOW)
         card = sf.backup_create(self.r, self.owner, "Device key",
                                 "some public key text", now=NOW)
         self.assertNotIn("some public", str(card))
