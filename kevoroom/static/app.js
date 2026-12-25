@@ -83,7 +83,7 @@ function fill(id, items, empty, total) {
 function clearDashboard() {
   generation += 1;
   $("update-dialog")?.remove();
-  ["needs", "flight", "blocked", "done", "presence", "recipes", "catalogue", "moderation", "activity", "partner-table", "counts", "work-view", "routines", "notifications", "git-repos", "lanes", "board", "seats", "integrations", "gate", "assists", "optimizer", "offline-presence", "offline-queue", "key-backup"].forEach((id) => $(id).replaceChildren());
+  ["needs", "flight", "blocked", "done", "presence", "recipes", "catalogue", "moderation", "activity", "partner-table", "counts", "work-view", "routines", "ack-briefs", "ack-routines", "ack-lessons", "ack-completions", "ack-scholar", "ack-intake", "ack-builder", "ack-hr", "ack-room", "ack-prefect", "notifications", "git-repos", "lanes", "board", "seats", "integrations", "gate", "assists", "optimizer", "offline-presence", "offline-queue", "key-backup"].forEach((id) => $(id).replaceChildren());
   $("summary").textContent = "Sign in to see what needs you.";
   $("live-state").textContent = "Live updates off until sign-in.";
   $("digest").textContent = "No digest loaded yet.";
@@ -484,6 +484,7 @@ async function load(quiet = false) {
     await loadBots(gen);
     await loadOptimizer(gen);
     await loadDesk(gen);
+    await loadTracker(gen);
     await loadPill(gen);
     await loadCatalogue(gen);
     if (!quiet) setStatus("Loaded " + new Date(d.generated_at * 1000).toLocaleTimeString() + ".");
@@ -1173,6 +1174,391 @@ $("routine-create").addEventListener("click", async () => {
     await load();
   } catch (e) { setStatus(e.message); }
 });
+function ackTable(headers, rows, empty) {
+  if (!rows.length) return el("p", empty, "empty");
+  const table = el("table", "", "ack-table");
+  const head = el("tr");
+  headers.forEach((h) => head.append(el("th", h)));
+  table.append(head);
+  rows.forEach((cells) => {
+    const tr = el("tr");
+    cells.forEach((c) => tr.append(c instanceof Node ? c : el("td", String(c))));
+    table.append(tr);
+  });
+  return table;
+}
+function ackButton(label, fn) {
+  const b = el("button", label, "secondary"); b.type = "button";
+  b.addEventListener("click", async () => {
+    try { await fn(); await load(); } catch (e) { setStatus(e.message); }
+  });
+  const td = el("td"); td.append(b); return td;
+}
+function vCell(v, ok, sfx) {
+  return el("td", v + (sfx ? " \u2014 " + sfx : ""),
+    "ack-state " + (v === ok ? "ack-state-acked" : "ack-state-stale"));
+}
+function ackAdd(btn, method, build, label) {
+  $(btn).addEventListener("click", async () => {
+    try {
+      const out = await api(method, build());
+      setStatus(label(out));
+      await load();
+    } catch (e) { setStatus(e.message); }
+  });
+}
+const ackVal = (id) => $(id).value.trim();
+function renderTracker(d) {
+  const c = d.counts;
+  $("ack-counts").textContent =
+    c.briefs + " briefs: " + c.acked + " acked \u00b7 " + c.pending +
+    " pending \u00b7 " + c.stale + " stale \u00b7 " + c.routines +
+    " routines (" + c.routines_enabled + " enabled, " +
+    c.routines_model_verified + " model-verified, " +
+    c.routines_model_flagged + " needs-auto:mausbot) \u00b7 " +
+    c.lessons_checked + " lessons checked: " + c.lessons_verified +
+    " verified \u00b7 " + c.lessons_needs_source_verification +
+    " needs-source-verification \u00b7 " +
+    c.completions_checked + " completions: " +
+    c.completions_receipted + " receipted \u00b7 " +
+    c.completions_failed_receipt + " failed-receipt \u00b7 " +
+    c.scholar_checked + " Scholar duty: " + c.scholar_duty_done +
+    " duty-done \u00b7 " + c.scholar_not_duty_done + " not-duty-done \u00b7 " +
+    c.intake_checked + " Intake: " + c.intake_healthy +
+    " healthy \u00b7 " + c.intake_flagged + " flagged \u00b7 " +
+    c.builder_checked + " Builder: " + c.builder_healthy +
+    " healthy \u00b7 " + c.builder_flagged + " flagged \u00b7 " +
+    c.hr_checked + " HR: " + c.hr_healthy + " healthy \u00b7 " +
+    c.hr_flagged + " flagged \u00b7 " +
+    c.room_service_checked + " Room service: " +
+    c.room_service_healthy + " healthy \u00b7 " +
+    c.room_service_flagged + " flagged \u00b7 " +
+    c.prefect_checked + " Prefect: " + c.prefect_healthy +
+    " healthy \u00b7 " + c.prefect_flagged + " flagged";
+  const briefRows = d.briefs.map((b) => {
+    const state = el("td", b.state, "ack-state ack-state-" + b.state);
+    return [b.bot + (b.synthetic ? " (synthetic)" : ""),
+      b.title + " " + b.version, state,
+      new Date(b.sent_at * 1000).toLocaleString(),
+      b.acked_at ? new Date(b.acked_at * 1000).toLocaleString() : "\u2014",
+      b.age_hours + "h / " + b.stale_after_hours + "h",
+      b.state === "acked"
+        ? ackButton("Re-send", () => api("brief_resend", {brief_id: b.id}))
+        : ackButton("Mark acked", () => api("brief_ack", {brief_id: b.id}))];
+  });
+  $("ack-briefs").replaceChildren(ackTable(
+    ["Bot", "Brief", "ACK state", "Sent", "Acked", "Age / stale after", ""],
+    briefRows, "No briefs tracked yet."));
+  const routineRows = d.routines.map((r) => [
+    r.name + (r.synthetic ? " (synthetic)" : ""), r.cron, r.tz,
+    el("td", (r.model || "(unset)") + " \u2014 " + r.model_verdict,
+      "ack-state " + (r.model_verdict === "verified"
+        ? "ack-state-acked" : "ack-state-stale")),
+    r.enabled ? "on" : "off",
+    r.next_run ? r.next_run.local +
+      (r.next_run.shifted_gap ? " (DST gap shift)" : "")
+      : "no next run: " + (r.next_run_error || "unknown"),
+    r.next_run ? r.next_run.utc : "\u2014",
+    ackButton(r.enabled ? "Disable" : "Enable",
+      () => api("ack_routine_set_enabled",
+        {routine_id: r.id, enabled: !r.enabled}))]);
+  $("ack-routines").replaceChildren(ackTable(
+    ["Routine", "Cron", "Zone", "Model", "Enabled", "Next run (local)", "Next run (UTC)", ""],
+    routineRows, "No routines tracked yet."));
+  const lessonRows = (d.lesson_checks || []).map((l) => {
+    const verdict = vCell(l.verdict, "verified",
+      l.missing.length ? "missing: " + l.missing.join(", ") : "");
+    return [l.bot + (l.synthetic ? " (synthetic)" : ""), l.lesson,
+      l.source, l.retrieval_drill ? "yes" : "no",
+      l.yesterday_recall ? "yes" : "no", verdict, l.note || "\u2014"];
+  });
+  $("ack-lessons").replaceChildren(ackTable(
+    ["Bot", "Lesson", "Source", "Drill", "Recall", "Verdict", "Note"],
+    lessonRows, "No lessons checked yet."));
+  const compRows = (d.completion_checks || []).map((x) => {
+    const verdict = vCell(x.verdict, "receipted", x.reasons.join(", "));
+    return [x.bot + (x.synthetic ? " (synthetic)" : ""), x.task, x.claim,
+      x.evidence || "\u2014",
+      x.tool_calls + " / " + x.max_tool_calls,
+      x.unchecked || "(not named)", verdict];
+  });
+  $("ack-completions").replaceChildren(ackTable(
+    ["Bot", "Task", "Claim", "Evidence", "Tool calls / max", "Unchecked", "Verdict"],
+    compRows, "No completions checked yet."));
+  const scholarRows = (d.scholar_checks || []).map((s) => {
+    const verdict = vCell(s.verdict, "duty-done", s.reasons.join(", "));
+    return [s.bot + (s.synthetic ? " (synthetic)" : ""), s.day,
+      s.activity, s.lesson || "\u2014", s.source,
+      s.what_changed || "\u2014",
+      s.tokens_used + " / " + s.token_budget,
+      s.brief_acked ? "yes" : "no", verdict];
+  });
+  $("ack-scholar").replaceChildren(ackTable(
+    ["Bot", "Day", "Activity", "Lesson", "Source", "What changed",
+     "Tokens / budget", "Brief ACK", "Verdict"],
+    scholarRows, "No Scholar duty checks yet."));
+  const intakeRows = (d.intake_checks || []).map((i) => {
+    const verdict = vCell(i.verdict, "intake-healthy", i.reasons.join(", "));
+    return [i.bot + (i.synthetic ? " (synthetic)" : ""), i.run_label,
+      i.auth_failures + " / " + i.attempts, i.provider_path,
+      String(i.roundup_items), i.log_path || "\u2014",
+      i.inbox_sources || "\u2014", i.synthetic_routed ? "yes" : "no",
+      i.model || "(unset)", verdict];
+  });
+  $("ack-intake").replaceChildren(ackTable(
+    ["Bot", "Run", "Auth fails / attempts", "Provider path",
+     "Roundup items", "Log path", "Inbox sources", "Synthetic routed",
+     "Model", "Verdict"],
+    intakeRows, "No Intake checks yet."));
+  const builderRows = (d.builder_checks || []).map((b) => {
+    const verdict = vCell(b.verdict, "builder-healthy", b.reasons.join(", "));
+    return [b.bot + (b.synthetic ? " (synthetic)" : ""), b.brief_ref,
+      b.brief_corrected_in, b.worktrees || "\u2014",
+      b.synthetic_pr_proof || "\u2014", b.command_receipt || "\u2014",
+      b.wandered ? "yes" : "no", b.commands_executing ? "yes" : "no",
+      b.mcp_filesystem_empty ? "empty" : "ok", verdict];
+  });
+  $("ack-builder").replaceChildren(ackTable(
+    ["Bot", "Brief", "Corrected in", "Worktrees verified",
+     "Synthetic PR proof", "Command receipt", "Wandered",
+     "Commands executing", "MCP filesystem", "Verdict"],
+    builderRows, "No Builder checks yet."));
+  const syn = (x) => x.bot + (x.synthetic ? " (synthetic)" : "");
+  const yn = (v) => v ? "yes" : "no";
+  $("ack-hr").replaceChildren(ackTable(
+    ["Bot", "Auth finished", "Wandered", "Notes receipt", "Model",
+     "gh batch max", "Verdict"],
+    (d.hr_checks || []).map((h) => [syn(h), yn(h.auth_finished),
+      yn(h.wandered), h.notes_receipt || "\u2014", h.model || "(unset)",
+      String(h.gh_batch_max),
+      vCell(h.verdict, "hr-healthy", h.reasons.join(", "))]),
+    "No HR checks yet."));
+  $("ack-room").replaceChildren(ackTable(
+    ["Bot", "Auth fails / attempts", "Audit", "Read-only", "Deletions",
+     "Evidence", "Model", "Verdict"],
+    (d.room_service_checks || []).map((r) => [syn(r),
+      r.auth_failures + " / " + r.attempts, yn(r.audit_done),
+      yn(r.audit_readonly), String(r.deletions),
+      r.evidence || "\u2014", r.model || "(unset)",
+      vCell(r.verdict, "room-service-healthy", r.reasons.join(", "))]),
+    "No Room service checks yet."));
+  $("ack-prefect").replaceChildren(ackTable(
+    ["Bot", "Monitoring", "Roster ACK", "Roster model", "Last receipt",
+     "Tokens / budget", "Verdict"],
+    (d.prefect_checks || []).map((p) => [syn(p),
+      yn(p.claims_monitoring),
+      p.bots_acked + " / " + p.bots_expected,
+      p.bots_model_verified + " / " + p.bots_expected,
+      p.last_receipt || "\u2014",
+      p.tokens_used + " / " + p.token_budget,
+      vCell(p.verdict, "prefect-healthy", p.reasons.join(", "))]),
+    "No Prefect checks yet."));
+}
+async function loadTracker(gen) {
+  try {
+    const out = await api("tracker_snapshot");
+    if (gen !== generation) return;
+    renderTracker(out);
+  } catch (e) {
+    if (localStorage.getItem(tokenKey))
+      $("ack-counts").textContent = "Tracker failed to load: " + e.message;
+  }
+}
+$("ack-seed").addEventListener("click", async () => {
+  try {
+    const out = await api("tracker_seed_synthetic");
+    setStatus(out.added ? "Synthetic seed loaded." : "Synthetic seed already loaded.");
+    await load();
+  } catch (e) { setStatus(e.message); }
+});
+$("ack-clear-seed").addEventListener("click", async () => {
+  try {
+    await api("tracker_clear_synthetic");
+    setStatus("Synthetic seed cleared.");
+    await load();
+  } catch (e) { setStatus(e.message); }
+});
+$("ack-receipt").addEventListener("click", async () => {
+  try {
+    const receipt = await api("tracker_receipt");
+    const blob = new Blob([JSON.stringify(receipt, null, 2)],
+      {type: "application/json"});
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "kevoroom-ack-routine-proof.json";
+    a.click();
+    URL.revokeObjectURL(a.href);
+    $("ack-receipt-meta").textContent =
+      "Receipt digest sha256:" + receipt.digest_sha256.slice(0, 16) +
+      "\u2026 \u00b7 " + receipt.counts.acked + "/" + receipt.counts.briefs +
+      " briefs acked \u00b7 " + receipt.counts.stale + " stale";
+    setStatus("Proof receipt exported.");
+  } catch (e) { setStatus(e.message); }
+});
+// Tracker add-forms generated from specs (shell byte budget).
+const ACK_FORMS = [
+ ["Track a brief", "ack-brief-add", "Track brief",
+  [["ack-bot","Bot"],["ack-title","Brief title"],["ack-version","Version","t","v1"]]],
+ ["Track a routine", "ack-routine-add", "Track routine",
+  [["ack-routine-name","Name"],["ack-routine-cron","Cron (minute hour day month weekday)","t","6 8 * * *"],
+   ["ack-routine-tz","Time zone","t","America/Chicago"],
+   ["ack-routine-model","Model (must verify as auto:mausbot)","t","auto:mausbot"]]],
+ ["Check a lesson", "ack-lesson-add", "Check lesson",
+  [["ack-lesson-bot","Bot"],["ack-lesson-title","Lesson"],
+   ["ack-lesson-source","Source check (RAE / Cervantes / none)","t","none"],
+   ["ack-lesson-drill","Retrieval drill included","c"],
+   ["ack-lesson-recall","Yesterday recall included","c"],
+   ["ack-lesson-note","Note"]]],
+ ["Check a completion", "ack-comp-add", "Check completion",
+  [["ack-comp-bot","Bot"],["ack-comp-task","Task"],["ack-comp-claim","Completion claim"],
+   ["ack-comp-evidence","Evidence"],["ack-comp-calls","Tool calls used","n","0"],
+   ["ack-comp-max","Max tool calls (speed budget)","n","25"],
+   ["ack-comp-unchecked","Unchecked items (name them, or none)"]]],
+ ["Check Scholar duty", "ack-scholar-add", "Check Scholar duty",
+  [["ack-scholar-bot","Bot"],["ack-scholar-day","Day"],["ack-scholar-activity","Activity"],
+   ["ack-scholar-lesson","Daily lesson"],
+   ["ack-scholar-source","Source check (RAE / Cervantes / none)","t","none"],
+   ["ack-scholar-changed","What changed"],["ack-scholar-tokens","Tokens used","n","0"],
+   ["ack-scholar-budget","Token budget","n","0"],
+   ["ack-scholar-acked","Brief ACK on record","c"]]],
+ ["Check Intake health", "ack-intake-add", "Check Intake health",
+  [["ack-intake-bot","Bot"],["ack-intake-label","Run label"],
+   ["ack-intake-attempts","Attempts","n","0"],["ack-intake-auth","Auth failures","n","0"],
+   ["ack-intake-path","Provider path"],["ack-intake-items","Roundup items","n","0"],
+   ["ack-intake-log","Windows private log path"],
+   ["ack-intake-sources","Real inbox sources (comma-separated)"],
+   ["ack-intake-routed","Synthetic item routed (proof)","c"],
+   ["ack-intake-model","Model (must verify as auto:mausbot)","t","auto:mausbot"]]],
+ ["Check Builder health", "ack-builder-add", "Check Builder health",
+  [["ack-builder-bot","Bot"],["ack-builder-brief","Brief reference"],
+   ["ack-builder-corrected","Corrected brief in (soul / memory / soul+memory / none)","t","none"],
+   ["ack-builder-trees","Own worktree repos verified"],
+   ["ack-builder-pr","Synthetic feature PR proof"],
+   ["ack-builder-receipt","Command execution receipt"],
+   ["ack-builder-wandered","Wandered","c"],
+   ["ack-builder-executing","Commands executing","c"],
+   ["ack-builder-mcp","MCP filesystem empty","c"]]],
+ ["Check HR health", "ack-hr-add", "Check HR health",
+  [["ack-hr-bot","Bot"],["ack-hr-auth","Auth finished","c"],
+   ["ack-hr-wandered","Wandered","c"],
+   ["ack-hr-notes","Notes receipt or nothing-merged"],
+   ["ack-hr-model","Model (must verify as auto:mausbot)","t","auto:mausbot"],
+   ["ack-hr-gh","Batched gh max calls per batch","n","4"]]],
+ ["Check Room service", "ack-room-add", "Check Room service",
+  [["ack-room-bot","Bot"],["ack-room-attempts","Attempts","n","0"],
+   ["ack-room-auth","Auth failures","n","0"],
+   ["ack-room-audit","Audit done","c"],
+   ["ack-room-readonly","Audit read-only","c"],
+   ["ack-room-deletions","Deletions","n","0"],
+   ["ack-room-evidence","Receipt evidence"],
+   ["ack-room-model","Model (must verify as auto:mausbot)","t","auto:mausbot"]]],
+ ["Check Prefect roster", "ack-prefect-add", "Check Prefect roster",
+  [["ack-prefect-bot","Bot"],["ack-prefect-claims","Claims monitoring","c"],
+   ["ack-prefect-expected","Bots expected","n","13"],
+   ["ack-prefect-acked","Bots with brief ACK","n","0"],
+   ["ack-prefect-model","Bots model-verified","n","0"],
+   ["ack-prefect-receipt","Last receipt"],
+   ["ack-prefect-tokens","Tokens used","n","0"],
+   ["ack-prefect-budget","Token budget","n","0"]]],
+];
+(function buildAckForms() {
+  const host = $("ack-forms");
+  if (!host) return;
+  ACK_FORMS.forEach(([title, btn, btnLabel, fields]) => {
+    host.append(el("h3", title));
+    fields.forEach(([id, label, type, value]) => {
+      const input = document.createElement("input");
+      input.id = id;
+      input.type = type === "n" ? "number" : type === "c" ? "checkbox" : "text";
+      if (type === "n") input.min = "0";
+      if (value !== undefined) input.value = value;
+      input.autocomplete = "off";
+      const lab = el("label", type === "c" ? " " + label : label);
+      if (type === "c") { lab.prepend(input); host.append(lab); }
+      else { lab.htmlFor = id; host.append(lab, input); }
+    });
+    const row = el("div", "", "row");
+    const b = el("button", btnLabel); b.type = "button"; b.id = btn;
+    row.append(b); host.append(row);
+  });
+})();
+ackAdd("ack-brief-add", "brief_add", () => ({bot: ackVal("ack-bot"),
+  title: ackVal("ack-title"), version: ackVal("ack-version") || "v1"}),
+  () => "Brief tracked.");
+ackAdd("ack-routine-add", "ack_routine_add", () => ({
+  name: ackVal("ack-routine-name"), cron: ackVal("ack-routine-cron"),
+  tz: ackVal("ack-routine-tz") || "America/Chicago",
+  model: ackVal("ack-routine-model")}), () => "Routine tracked.");
+const ackVerdict = (name, key) => (out) => name + " verdict: " +
+  out.verdict + (out[key].length ? " (" + out[key].join(", ") + ")" : "");
+ackAdd("ack-lesson-add", "lesson_check_add", () => ({
+  bot: ackVal("ack-lesson-bot"), lesson: ackVal("ack-lesson-title"),
+  source: ackVal("ack-lesson-source") || "none",
+  retrieval_drill: $("ack-lesson-drill").checked,
+  yesterday_recall: $("ack-lesson-recall").checked,
+  note: ackVal("ack-lesson-note")}), ackVerdict("Lesson", "missing"));
+ackAdd("ack-comp-add", "completion_check_add", () => ({
+  bot: ackVal("ack-comp-bot"), task: ackVal("ack-comp-task"),
+  claim: ackVal("ack-comp-claim"), evidence: ackVal("ack-comp-evidence"),
+  tool_calls: Number($("ack-comp-calls").value || 0),
+  max_tool_calls: Number($("ack-comp-max").value || 25),
+  unchecked: ackVal("ack-comp-unchecked")}),
+  ackVerdict("Completion", "reasons"));
+ackAdd("ack-scholar-add", "scholar_check_add", () => ({
+  bot: ackVal("ack-scholar-bot"), day: ackVal("ack-scholar-day"),
+  activity: ackVal("ack-scholar-activity"),
+  lesson: ackVal("ack-scholar-lesson"),
+  source: ackVal("ack-scholar-source") || "none",
+  what_changed: ackVal("ack-scholar-changed"),
+  tokens_used: Number($("ack-scholar-tokens").value || 0),
+  token_budget: Number($("ack-scholar-budget").value || 0),
+  brief_acked: $("ack-scholar-acked").checked}),
+  ackVerdict("Scholar duty", "reasons"));
+ackAdd("ack-intake-add", "intake_check_add", () => ({
+  bot: ackVal("ack-intake-bot"), run_label: ackVal("ack-intake-label"),
+  attempts: Number($("ack-intake-attempts").value || 0),
+  auth_failures: Number($("ack-intake-auth").value || 0),
+  provider_path: ackVal("ack-intake-path"),
+  roundup_items: Number($("ack-intake-items").value || 0),
+  log_path: ackVal("ack-intake-log"),
+  inbox_sources: ackVal("ack-intake-sources"),
+  synthetic_routed: $("ack-intake-routed").checked,
+  model: ackVal("ack-intake-model")}), ackVerdict("Intake", "reasons"));
+ackAdd("ack-builder-add", "builder_check_add", () => ({
+  bot: ackVal("ack-builder-bot"), brief_ref: ackVal("ack-builder-brief"),
+  brief_corrected_in: ackVal("ack-builder-corrected") || "none",
+  worktrees: ackVal("ack-builder-trees"),
+  synthetic_pr_proof: ackVal("ack-builder-pr"),
+  command_receipt: ackVal("ack-builder-receipt"),
+  wandered: $("ack-builder-wandered").checked,
+  commands_executing: $("ack-builder-executing").checked,
+  mcp_filesystem_empty: $("ack-builder-mcp").checked}),
+  ackVerdict("Builder", "reasons"));
+ackAdd("ack-hr-add", "hr_check_add", () => ({
+  bot: ackVal("ack-hr-bot"), auth_finished: $("ack-hr-auth").checked,
+  wandered: $("ack-hr-wandered").checked,
+  notes_receipt: ackVal("ack-hr-notes"), model: ackVal("ack-hr-model"),
+  gh_batch_max: Number($("ack-hr-gh").value || 0)}),
+  ackVerdict("HR", "reasons"));
+ackAdd("ack-room-add", "room_service_check_add", () => ({
+  bot: ackVal("ack-room-bot"),
+  attempts: Number($("ack-room-attempts").value || 0),
+  auth_failures: Number($("ack-room-auth").value || 0),
+  audit_done: $("ack-room-audit").checked,
+  audit_readonly: $("ack-room-readonly").checked,
+  deletions: Number($("ack-room-deletions").value || 0),
+  evidence: ackVal("ack-room-evidence"),
+  model: ackVal("ack-room-model")}), ackVerdict("Room service", "reasons"));
+ackAdd("ack-prefect-add", "prefect_check_add", () => ({
+  bot: ackVal("ack-prefect-bot"),
+  claims_monitoring: $("ack-prefect-claims").checked,
+  bots_expected: Number($("ack-prefect-expected").value || 13),
+  bots_acked: Number($("ack-prefect-acked").value || 0),
+  bots_model_verified: Number($("ack-prefect-model").value || 0),
+  last_receipt: ackVal("ack-prefect-receipt"),
+  tokens_used: Number($("ack-prefect-tokens").value || 0),
+  token_budget: Number($("ack-prefect-budget").value || 0)}),
+  ackVerdict("Prefect", "reasons"));
 function renderNotifications(notes) {
   const cards = notes.map((n) => {
     const c = el("article", "", "card");
@@ -1613,7 +1999,7 @@ $("tb-check").addEventListener("click", async () => {
 // UI shell: one calm group at a time (Dec 13 overhaul). DOM/API unchanged.
 (function uiShell(){
   const groups={overview:["hero-h","views-h","signin-h","activity-h","needs-h","flight-h","blocked-h","done-h"],
-    work:["work-h","board-h","routines-h","notifications-h"],
+    work:["work-h","board-h","routines-h","ack-tracker-h","notifications-h"],
     partners:["presence-h","offline-h","seats-h","integrations-h","digest-h"],
     code:["lanes-h","gate-h"],
     more:["teachback-h","automation-h","bots-h","catalogue-h","moderation-h","optimizer-h","desk-h","stop-h"]};

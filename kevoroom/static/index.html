@@ -120,6 +120,61 @@
     <div class="row"><button id="routine-create" type="button">Create routine</button></div>
   </section>
 
+  <section aria-labelledby="ack-tracker-h">
+    <h2 id="ack-tracker-h">Brief ACKs &amp; routine proof</h2>
+    <p>Who acknowledged their role brief, and when each cron routine next
+    fires in its own time zone. Proof ledger only: nothing here sends or
+    runs work. Empty until you add rows or load the synthetic seed.</p>
+    <p id="ack-counts" class="meta">Sign in to load the tracker.</p>
+    <h3>Bot briefs</h3>
+    <div id="ack-briefs" class="ack-scroll"></div>
+    <h3>Routines (cron + zone &rarr; next run)</h3>
+    <div id="ack-routines" class="ack-scroll"></div>
+    <h3>Lesson-quality gate</h3>
+    <p>Verified only with RAE/Cervantes check + retrieval drill +
+    yesterday recall; else needs-source-verification, gaps named.</p>
+    <div id="ack-lessons" class="ack-scroll"></div>
+    <h3>Completion receipts (receipt or fail)</h3>
+    <p>Promise-only (&ldquo;I&rsquo;ll execute&rdquo;) = failed receipt.
+    Receipted only with evidence, unchecked named (or &ldquo;none&rdquo;),
+    tool calls in budget. Routine model must verify as auto:mausbot.</p>
+    <div id="ack-completions" class="ack-scroll"></div>
+    <h3>Scholar duty proof</h3>
+    <p>Greeting alone is not duty done. Requires daily lesson + trusted
+    source, what changed, tokens in budget, brief ACK.</p>
+    <div id="ack-scholar" class="ack-scroll"></div>
+    <h3>Intake health</h3>
+    <p>Auth-failure run, stale Grok path, or empty roundup = flagged.
+    Healthy requires Windows private log path, real sources named,
+    synthetic routed proof, auto:mausbot.</p>
+    <div id="ack-intake" class="ack-scroll"></div>
+    <h3>Builder health</h3>
+    <p>Stale brief, wandering, commands not executing, or empty MCP
+    filesystem = flagged. Healthy requires corrected brief in
+    soul/memory, worktrees verified, synthetic PR proof, command receipt.</p>
+    <div id="ack-builder" class="ack-scroll"></div>
+    <h3>HR health</h3>
+    <p>Unfinished auth, wandering, or no notes = flagged. Healthy requires
+    auto:mausbot, batched gh (max 4), notes receipt or nothing-merged.</p>
+    <div id="ack-hr" class="ack-scroll"></div>
+    <h3>Room service health</h3>
+    <p>Unfinished auth or no audit = flagged. Healthy requires
+    auto:mausbot, receipt evidence, read-only audit, nothing deleted.</p>
+    <div id="ack-room" class="ack-scroll"></div>
+    <h3>Team prefect roster proof</h3>
+    <p>Claiming to monitor without roster proof = flagged. Duty requires
+    13-bot roster complete (brief ACK + routine model), last receipt,
+    tokens in budget.</p>
+    <div id="ack-prefect" class="ack-scroll"></div>
+    <div class="row">
+      <button id="ack-seed" type="button" class="secondary">Load synthetic seed (13 bots)</button>
+      <button id="ack-clear-seed" type="button" class="secondary">Clear synthetic seed</button>
+      <button id="ack-receipt" type="button">Export proof receipt (JSON)</button>
+    </div>
+    <p id="ack-receipt-meta" class="meta"></p>
+    <div id="ack-forms"></div>
+  </section>
+
   <section aria-labelledby="notifications-h">
     <h2 id="notifications-h">Notifications</h2>
     <div id="notifications"></div>

@@ -53,7 +53,20 @@ TOOLS = ["whoami", "inbox", "post", "claim_task", "heartbeat_claim", "release_cl
          "post_conversation", "mark_conversation_read", "archive_conversation",
          "start_run", "update_run", "create_routine", "list_routines",
          "set_routine_enabled", "delete_routine", "run_routine",
-         "routines_tick", "list_notifications", "mark_notification_read",
+         "routines_tick",
+         "tracker_snapshot", "brief_add", "brief_ack", "brief_resend",
+         "brief_delete", "ack_routine_add", "ack_routine_set_enabled",
+         "ack_routine_delete", "lesson_check_add", "lesson_check_delete",
+         "completion_check_add", "completion_check_delete",
+         "scholar_check_add", "scholar_check_delete",
+         "intake_check_add", "intake_check_delete",
+         "builder_check_add", "builder_check_delete",
+         "hr_check_add", "hr_check_delete",
+         "room_service_check_add", "room_service_check_delete",
+         "prefect_check_add", "prefect_check_delete",
+         "tracker_seed_synthetic",
+         "tracker_clear_synthetic", "tracker_receipt",
+         "list_notifications", "mark_notification_read",
          "ask_command", "git_register_repo", "git_list_repos", "git_overview",
          "git_commit", "git_diff_between", "git_file_history", "git_blame",
          "git_pr_issue_lanes", "board", "board_mark", "seats",
@@ -270,6 +283,84 @@ def _dispatch(room, token, method, args):
         "delete_routine": lambda: room.delete_routine(actor, args["routine_id"]),
         "run_routine": lambda: room.run_routine(actor, args["routine_id"]),
         "routines_tick": lambda: room.routines_tick(actor),
+        "tracker_snapshot": lambda: room.tracker_snapshot(actor),
+        "brief_add": lambda: room.brief_add(
+            actor, args["bot"], args["title"], args.get("version", "v1"),
+            args.get("stale_after_hours", 48)),
+        "brief_ack": lambda: room.brief_ack(
+            actor, args["brief_id"], args.get("note", "")),
+        "brief_resend": lambda: room.brief_resend(actor, args["brief_id"]),
+        "brief_delete": lambda: room.brief_delete(actor, args["brief_id"]),
+        "ack_routine_add": lambda: room.ack_routine_add(
+            actor, args["name"], args["cron"],
+            args.get("tz", "America/Chicago"), args.get("model", "")),
+        "ack_routine_set_enabled": lambda: room.ack_routine_set_enabled(
+            actor, args["routine_id"], args.get("enabled", True)),
+        "ack_routine_delete": lambda: room.ack_routine_delete(
+            actor, args["routine_id"]),
+        "lesson_check_add": lambda: room.lesson_check_add(
+            actor, args["bot"], args["lesson"], args.get("source", "none"),
+            args.get("retrieval_drill", False),
+            args.get("yesterday_recall", False), args.get("note", "")),
+        "lesson_check_delete": lambda: room.lesson_check_delete(
+            actor, args["check_id"]),
+        "completion_check_add": lambda: room.completion_check_add(
+            actor, args["bot"], args["task"], args.get("claim", ""),
+            args.get("evidence", ""), args.get("tool_calls", 0),
+            args.get("max_tool_calls", 25), args.get("unchecked", "")),
+        "completion_check_delete": lambda: room.completion_check_delete(
+            actor, args["check_id"]),
+        "scholar_check_add": lambda: room.scholar_check_add(
+            actor, args["bot"], args.get("day", ""),
+            args.get("activity", ""), args.get("lesson", ""),
+            args.get("source", "none"), args.get("what_changed", ""),
+            args.get("tokens_used", 0), args.get("token_budget", 0),
+            args.get("brief_acked", False)),
+        "scholar_check_delete": lambda: room.scholar_check_delete(
+            actor, args["check_id"]),
+        "intake_check_add": lambda: room.intake_check_add(
+            actor, args["bot"], args.get("run_label", ""),
+            args.get("attempts", 0), args.get("auth_failures", 0),
+            args.get("provider_path", ""), args.get("roundup_items", 0),
+            args.get("log_path", ""), args.get("inbox_sources", ""),
+            args.get("synthetic_routed", False), args.get("model", "")),
+        "intake_check_delete": lambda: room.intake_check_delete(
+            actor, args["check_id"]),
+        "builder_check_add": lambda: room.builder_check_add(
+            actor, args["bot"], args.get("brief_ref", ""),
+            args.get("brief_corrected_in", "none"),
+            args.get("worktrees", ""),
+            args.get("synthetic_pr_proof", ""),
+            args.get("command_receipt", ""), args.get("wandered", False),
+            args.get("commands_executing", False),
+            args.get("mcp_filesystem_empty", False)),
+        "builder_check_delete": lambda: room.builder_check_delete(
+            actor, args["check_id"]),
+        "hr_check_add": lambda: room.hr_check_add(
+            actor, args["bot"], args.get("auth_finished", False),
+            args.get("wandered", False), args.get("notes_receipt", ""),
+            args.get("model", ""), args.get("gh_batch_max", 0)),
+        "hr_check_delete": lambda: room.hr_check_delete(
+            actor, args["check_id"]),
+        "room_service_check_add": lambda: room.room_service_check_add(
+            actor, args["bot"], args.get("attempts", 0),
+            args.get("auth_failures", 0), args.get("audit_done", False),
+            args.get("audit_readonly", False), args.get("deletions", 0),
+            args.get("evidence", ""), args.get("model", "")),
+        "room_service_check_delete":
+            lambda: room.room_service_check_delete(
+                actor, args["check_id"]),
+        "prefect_check_add": lambda: room.prefect_check_add(
+            actor, args["bot"], args.get("claims_monitoring", False),
+            args.get("bots_expected", 13), args.get("bots_acked", 0),
+            args.get("bots_model_verified", 0),
+            args.get("last_receipt", ""), args.get("tokens_used", 0),
+            args.get("token_budget", 0)),
+        "prefect_check_delete": lambda: room.prefect_check_delete(
+            actor, args["check_id"]),
+        "tracker_seed_synthetic": lambda: room.tracker_seed_synthetic(actor),
+        "tracker_clear_synthetic": lambda: room.tracker_clear_synthetic(actor),
+        "tracker_receipt": lambda: room.tracker_receipt(actor),
         "list_notifications": lambda: room.list_notifications(
             actor, args.get("unread_only", False)),
         "mark_notification_read": lambda: room.mark_notification_read(
