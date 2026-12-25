@@ -47,7 +47,7 @@ class HardeningTest(unittest.TestCase):
         self.r.create_task(self.owner, "ops", "Queued", gate=GATE)
         self.r.set_pause(self.owner, "agent", self.codex_id, True)
         inbox = self.r.inbox(self.codex)
-        self.assertEqual(inbox, {"mentions": [], "decisions": [], "queued_tasks": [], "notifications": [],
+        self.assertEqual(inbox, {"attention": [], "mentions": [], "decisions": [], "queued_tasks": [], "notifications": [],
                                  "truncated": {"mentions": False, "decisions": False,
                                                "queued_tasks": False, "notifications": False}})
         presence = self.r.presence(self.codex)

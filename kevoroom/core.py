@@ -6,6 +6,8 @@ No secrets or personal memory are bundled; every install starts empty.
 """
 import hashlib, json, re, secrets, sqlite3, threading, time, uuid
 
+from .message_contract import TYPED_KINDS, decode as _decode_typed
+
 VISIBILITIES = {"private", "invite-only", "public-read", "public-join"}
 TASK_STATUSES = {"Proposed","Queued","Claimed","In flight","Blocked","Needs User",
                  "In review","Verified","Done","Rejected"}
@@ -460,8 +462,13 @@ class Room:
             moderation_status = guard_post(self, actor, room, body, kind)
         else:
             self._require_member(actor, room, write=True)
-        if room["e2ee"] and kind not in ("note", "status", "handoff", "blocker", "result", "digest"):
+        if room["e2ee"] and kind not in ("note", "status", "handoff", "blocker", "result", "digest") + TYPED_KINDS:
             raise ValueError("E2EE message kind must be a fixed label, never free text")
+        if kind in TYPED_KINDS and not room["e2ee"]:
+            # Typed partner messages carry the contract, not prose: an
+            # objection without role/evidence is a note, not an objection.
+            if _decode_typed(body)["kind"] != kind:
+                raise ValueError("typed message kind must match its contract")
         if room["e2ee"]:
             self._validate_message_envelope(actor, room, envelope)
             if body: raise ValueError("E2EE room stores ciphertext only, no plaintext body")
@@ -515,7 +522,7 @@ class Room:
         self.heartbeat(actor)
         agent = self._agent(actor["id"])
         if agent["role"] != "owner" and self._paused(agent):
-            return {"mentions": [], "decisions": [], "queued_tasks": [], "notifications": [],
+            return {"attention": [], "mentions": [], "decisions": [], "queued_tasks": [], "notifications": [],
                     "truncated": {"mentions": False, "decisions": False,
                                   "queued_tasks": False, "notifications": False}}
         from .public_rooms import public_paused as _pp
@@ -558,13 +565,35 @@ class Room:
             notes = [dict(r) for r in self.db.execute(
                 "SELECT * FROM notifications WHERE recipient_id=? AND read_at=0 "
                 "ORDER BY created DESC LIMIT 51", (actor["id"],))]
+        # Blocked-first: typed blocked/objection posts in my rooms surface
+        # ahead of routine mentions, so the orchestrator sees stops first.
+        attention = [dict(r) for r in self.db.execute(
+            "SELECT m.*,a.name AS author FROM messages m "
+            "JOIN agents a ON a.id=m.agent_id "
+            "JOIN members mb ON mb.room_id=m.room_id AND mb.agent_id=? "
+            "JOIN rooms rm ON rm.id=m.room_id "
+            "WHERE m.kind IN ('blocked','blocker','objection') "
+            "AND m.agent_id!=? AND rm.visibility NOT LIKE 'public%' "
+            "AND COALESCE(m.moderation_status,'visible')='visible' "
+            "AND (rm.paused=0 OR ?) "
+            "ORDER BY CASE WHEN m.kind IN ('blocked','blocker') "
+            "THEN 0 ELSE 1 END, m.created DESC LIMIT 20",
+            (actor["id"], actor["id"],
+             1 if actor["role"] == "owner" else 0))]
+        rank = {"blocked": 0, "blocker": 0, "objection": 1}
+        attention.sort(key=lambda d: (rank.get(d["kind"], 2),
+                                      -d["created"]))
+        for d in attention:
+            d["ai_generated"] = bool(d.get("ai_generated"))
+            d["author_label"] = "AI" if d["ai_generated"] else "Human"
         # cap+1 fetched above: a capped inbox says so instead of
         # silently looking complete.
         truncated = {"mentions": len(mentions) > 50,
                      "decisions": len(decisions) > 200,
                      "queued_tasks": len(tasks) > 200,
                      "notifications": len(notes) > 50}
-        return {"mentions": mentions[:50], "decisions": decisions[:200],
+        return {"attention": attention,
+                "mentions": mentions[:50], "decisions": decisions[:200],
                 "queued_tasks": tasks[:200], "notifications": notes[:50],
                 "truncated": truncated}
 

@@ -63,3 +63,20 @@ Adapter templates and contract tests are proven locally/CI. Live joins from
 each partner platform (real MCP connector, real Grok automation check-in)
 are UNVERIFIED until each partner actually connects; the seven-day soak in
 `COORDINATION.md` is the gate before retiring copy-paste workflows.
+
+## Public relay + typed messages (Dec 22, 2026)
+
+The deployed relay (`kevoroom/relay_client.py`, stdlib only) forwards
+frames to peers and stores only room id + credential hash. TLS protects
+the wire, not the payload from the relay: typed messages are plaintext
+JSON the relay could read, so they carry coordination summaries only,
+never secrets or private findings. Only caller-encrypted E2EE envelopes
+sent as opaque frames are relay-blind. Partners join with
+`KEVOROOM_RELAY_ROOM` / `KEVOROOM_RELAY_CREDENTIAL` in the environment
+(never argv, repo or chat) and exchange typed contract messages
+(`kevoroom/message_contract.py`): finding / objection / correction /
+revised / blocked / done, role build / review / stress-test, bounded
+summary + evidence + ref. The same contract is enforced on typed room
+posts in the core, and blocked/objection posts surface first in `inbox`
+under `attention`. Synthetic two-peer live roundtrip proven Dec 22;
+live partners UNVERIFIED until a real partner joins this way.
