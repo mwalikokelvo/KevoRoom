@@ -179,7 +179,7 @@ def _dispatch(room, token, method, args):
         "teachback_start": lambda: __import__("kevoroom.teachback", fromlist=["start"]).start(args.get("source", ""), args.get("mode", "anf")),
         "teachback_check": lambda: __import__("kevoroom.teachback", fromlist=["check"]).check(args.get("source", ""), args.get("explanation", ""), args.get("mode", "anf")),
         "offline_enqueue": lambda: __import__("kevoroom.store_forward", fromlist=["enqueue"]).enqueue(room, actor, args["recipient"], args.get("body", ""), args.get("client_id", ""), args.get("priority", "normal"), args.get("ttl_hours", 72), args.get("hop_limit", 3)),
-        "offline_queue": lambda: __import__("kevoroom.store_forward", fromlist=["queue"]).queue(room, actor),
+        "offline_queue": lambda: __import__("kevoroom.store_forward", fromlist=["queue"]).queue(room, actor, limit=args.get("limit", 100), offset=args.get("offset", 0)),
         "offline_flush": lambda: __import__("kevoroom.store_forward", fromlist=["flush"]).flush(room, actor),
         "offline_ack": lambda: __import__("kevoroom.store_forward", fromlist=["ack"]).ack(room, actor, args["entry_id"]),
         "offline_receipts": lambda: __import__("kevoroom.store_forward", fromlist=["receipts"]).receipts(room, actor, args["entry_id"]),

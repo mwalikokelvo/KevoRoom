@@ -12,7 +12,13 @@ honestly, guide key backup.
   `ready`. Urgent goes first, then oldest. Re-sending with the same
   `client_id` returns the original entry — a flaky connection cannot
   double-post. Bodies pass the room secret scan; paused senders and
-  revoked recipients are refused.
+  revoked recipients are refused. Emergency-stop parity with core
+  message reads: a paused non-owner (agent pause or global stop)
+  cannot read the queue, collect, acknowledge, or read receipts;
+  the owner keeps core's stopped-state read access. The queue is
+  paginated (`limit`/`offset`, true-total counts). Every relay
+  read/transition runs under the room lock, so a sender attempt
+  can never overwrite a collection or acknowledgement.
 - **Bounds**: every entry expires (1–168h, default 72h) and has a
   relay-attempt budget (1–7, default 3). Expiry and running out of
   attempts are visible states (`expired`, `dropped`) with receipts,
