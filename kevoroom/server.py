@@ -45,7 +45,7 @@ def _static(name):
     _STATIC_CACHE[name] = ((st.st_mtime_ns, st.st_size), out)
     return out
 
-TOOLS = ["whoami", "inbox", "post", "claim_task", "heartbeat_claim", "release_claim",
+TOOLS = ["whoami", "inbox", "needs_you", "post", "claim_task", "heartbeat_claim", "release_claim",
          "complete_task", "verify_task", "request_decision", "decide", "presence",
          "adapter_templates", "register_adapter", "checkin", "stale_agents", "digest", "dashboard",
          "ask", "list_views", "save_view", "delete_view", "set_view_flags",
@@ -124,7 +124,7 @@ TOOLS = ["whoami", "inbox", "post", "claim_task", "heartbeat_claim", "release_cl
          "bots_trust_check", "bots_trust_confirm", "bots_missed_call", "bots_optout",
          "bots_preapprove"]
 
-E2EE_READ_METHODS = {"messages", "inbox", "list_devices", "room_key_wraps",
+E2EE_READ_METHODS = {"messages", "inbox", "needs_you", "list_devices", "room_key_wraps",
                      "e2ee_status", "export", "presence"}
 
 def dispatch(room, token, method, args, limiter=None, client_key="local"):
@@ -172,6 +172,7 @@ def _dispatch(room, token, method, args):
         "post": lambda: room.post_message(actor, args["room"], args.get("body", ""), args.get("kind", "note"), args.get("envelope")),
         "messages": lambda: room.list_messages(actor, args["room"], args.get("limit", 50)),
         "inbox": lambda: room.inbox(actor),
+        "needs_you": lambda: __import__("kevoroom.attention", fromlist=["needs_you"]).needs_you(room, actor),
         "create_task": lambda: room.create_task(actor, args["room"], args["title"], args.get("repo", ""), args.get("status", "Queued"), args.get("gate")),
         "attach_prompt_gate": lambda: room.attach_prompt_gate(actor, args["task_id"], args.get("gate")),
         "validate_prompt_gate": lambda: room.validate_prompt_gate(actor, args.get("gate")),
