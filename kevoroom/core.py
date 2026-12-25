@@ -1672,6 +1672,14 @@ class Room:
     def registry_audit(self, actor, stale_days=7):
         from .registry import registry_audit
         with self.lock: return registry_audit(self, actor, stale_days)
+    def room_doctor(self, actor, skills=None, tools_available=None,
+                    tools_used=None, memory_items=0, chat_items=0,
+                    last_export_days=None, roles=None):
+        from .room_doctor import doctor_report
+        with self.lock:
+            return doctor_report(skills, tools_available, tools_used,
+                                 memory_items, chat_items,
+                                 last_export_days, roles)
     def add_rule(self, actor, rule, source=""):
         from .registry import add_rule
         with self.lock: return add_rule(self, actor, rule, source)
