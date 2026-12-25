@@ -477,7 +477,9 @@ body.contrast .update-dialog{background:#000;border-color:#fff;backdrop-filter:n
 .ack-scroll{overflow-x:auto}
 .ack-table{border-collapse:collapse;width:100%;font-size:var(--text-s,.92em)}
 .ack-table th,.ack-table td{border-top:1px solid var(--line2,#ccc);
-  padding:.45rem .6rem;text-align:left;vertical-align:top;white-space:nowrap}
+  padding:.45rem .6rem;text-align:left;vertical-align:top;
+  overflow-wrap:anywhere}
+#ack-forms input[type="checkbox"]{width:auto;margin-right:.5rem}
 .ack-table th{font-weight:700}
 .ack-state{font-weight:700}
 .ack-state-acked{color:#2e7d4f}

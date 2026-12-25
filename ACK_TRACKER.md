@@ -66,17 +66,68 @@ zone with a computed next run. Nothing copied.
     unnamed unchecked items, and over-budget runs are
     `failed-receipt` with every reason named.
 
+- **Scholar duty proof** — a greeting alone is not duty done,
+  however expensive: one hello burned 20,067 of 49,806 tokens and
+  taught nothing. A Scholar check is `duty-done` only with all of:
+  the daily lesson, a trusted source (RAE / Instituto Cervantes),
+  what changed recorded later, tokens inside the stated budget
+  (budget must be stated), and the brief ACK on record. Otherwise
+  `not-duty-done` with every gap named — a lesson-free check is
+  named `greeting-only (<tokens> tokens, no lesson)` so the cost
+  of an empty hello stays visible in the receipt.
+
+- **Intake health** — flagged, never rounded up to healthy. A run
+  is `intake-healthy` only with all of: no auth-failure run
+  (majority-auth-failure attempts flagged with the count, e.g.
+  19/20), a named non-Grok provider path (a stale Grok path is
+  flagged by name), a non-empty roundup, a Windows private log
+  path (`C:\Users\<user>\...`, never a Public folder or a POSIX
+  path), real inbox sources named (synthetic-only does not count),
+  a synthetic item routed end-to-end as proof, and model pinned to
+  `auto:mausbot`. Every gap is a named reason in the receipt.
+
+- **Builder health** — a builder on a stale brief pasted in chat
+  (AnF-Windows / AnF-Admin), wandering, with commands not executing
+  and an empty MCP filesystem, is not building: each is a named
+  flag. `builder-healthy` requires all of: corrected brief in
+  soul/memory (not chat), own worktree repos verified, a synthetic
+  feature PR as proof, a command execution receipt, not wandered,
+  commands executing, MCP filesystem non-empty.
+
+- **HR health** — unfinished auth, wandering, or no notes is
+  flagged. `hr-healthy` requires auth finished, not wandered, a
+  notes receipt or an explicit nothing-merged statement, model
+  `auto:mausbot`, and batched gh calls recorded at max 4 per batch
+  (unrecorded batching and over-max batches both flag).
+- **Room service health** — unfinished auth (majority auth
+  failures, counted) or no audit is flagged. Healthy requires
+  `auto:mausbot` per routine, receipt evidence (receipt-or-fail),
+  and a read-only audit that deleted nothing; deletions flag with
+  their count.
+- **Team prefect roster proof** — claiming to monitor without
+  roster proof is flagged (one claim burned 20,127 tokens with no
+  roster). Duty requires the full roster — 13 bots with brief ACK
+  and routine model verified, missing counts named — a last
+  receipt, and tokens inside a stated budget.
+
 ## Surface
 
 Owner-only tools: `tracker_snapshot`, `brief_add`, `brief_ack`,
 `brief_resend`, `brief_delete`, `ack_routine_add`,
 `ack_routine_set_enabled`, `ack_routine_delete`, `lesson_check_add`,
 `lesson_check_delete`, `completion_check_add`,
-`completion_check_delete`, `tracker_seed_synthetic`,
+`completion_check_delete`, `scholar_check_add`,
+`scholar_check_delete`, `intake_check_add`, `intake_check_delete`,
+`builder_check_add`, `builder_check_delete`, `hr_check_add`,
+`hr_check_delete`, `room_service_check_add`,
+`room_service_check_delete`, `prefect_check_add`,
+`prefect_check_delete`, `tracker_seed_synthetic`,
 `tracker_clear_synthetic`, `tracker_receipt`. PWA: Work group ->
 "Brief ACKs & routine proof" (tables, seed/clear, receipt export,
 add forms). Tables ride the owner export (`brief_acks`,
-`ack_routines`, `lesson_checks`, `completion_checks`).
+`ack_routines`, `lesson_checks`, `completion_checks`,
+`scholar_checks`, `intake_checks`, `builder_checks`, `hr_checks`,
+`room_service_checks`, `prefect_checks`).
 
 ## Honest limits
 

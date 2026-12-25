@@ -1395,6 +1395,85 @@ class Room:
         from .ack_tracker import completion_check_delete
         with self.lock:
             return completion_check_delete(self, actor, check_id)
+    def scholar_check_add(self, actor, bot, day="", activity="",
+                          lesson="", source="none", what_changed="",
+                          tokens_used=0, token_budget=0,
+                          brief_acked=False, now=None):
+        from .ack_tracker import scholar_check_add
+        with self.lock:
+            return scholar_check_add(
+                self, actor, bot, day, activity, lesson, source,
+                what_changed, tokens_used, token_budget, brief_acked,
+                now=now)
+    def scholar_check_delete(self, actor, check_id):
+        from .ack_tracker import scholar_check_delete
+        with self.lock: return scholar_check_delete(self, actor, check_id)
+    def intake_check_add(self, actor, bot, run_label="", attempts=0,
+                         auth_failures=0, provider_path="",
+                         roundup_items=0, log_path="",
+                         inbox_sources="", synthetic_routed=False,
+                         model="", now=None):
+        from .ack_tracker import intake_check_add
+        with self.lock:
+            return intake_check_add(
+                self, actor, bot, run_label, attempts, auth_failures,
+                provider_path, roundup_items, log_path, inbox_sources,
+                synthetic_routed, model, now=now)
+    def intake_check_delete(self, actor, check_id):
+        from .ack_tracker import intake_check_delete
+        with self.lock: return intake_check_delete(self, actor, check_id)
+    def builder_check_add(self, actor, bot, brief_ref="",
+                          brief_corrected_in="none", worktrees="",
+                          synthetic_pr_proof="", command_receipt="",
+                          wandered=False, commands_executing=False,
+                          mcp_filesystem_empty=False, now=None):
+        from .ack_tracker import builder_check_add
+        with self.lock:
+            return builder_check_add(
+                self, actor, bot, brief_ref, brief_corrected_in,
+                worktrees, synthetic_pr_proof, command_receipt,
+                wandered, commands_executing, mcp_filesystem_empty,
+                now=now)
+    def builder_check_delete(self, actor, check_id):
+        from .ack_tracker import builder_check_delete
+        with self.lock: return builder_check_delete(self, actor, check_id)
+    def hr_check_add(self, actor, bot, auth_finished=False,
+                     wandered=False, notes_receipt="", model="",
+                     gh_batch_max=0, now=None):
+        from .ack_tracker import hr_check_add
+        with self.lock:
+            return hr_check_add(self, actor, bot, auth_finished,
+                                wandered, notes_receipt, model,
+                                gh_batch_max, now=now)
+    def hr_check_delete(self, actor, check_id):
+        from .ack_tracker import hr_check_delete
+        with self.lock: return hr_check_delete(self, actor, check_id)
+    def room_service_check_add(self, actor, bot, attempts=0,
+                               auth_failures=0, audit_done=False,
+                               audit_readonly=False, deletions=0,
+                               evidence="", model="", now=None):
+        from .ack_tracker import room_service_check_add
+        with self.lock:
+            return room_service_check_add(
+                self, actor, bot, attempts, auth_failures, audit_done,
+                audit_readonly, deletions, evidence, model, now=now)
+    def room_service_check_delete(self, actor, check_id):
+        from .ack_tracker import room_service_check_delete
+        with self.lock:
+            return room_service_check_delete(self, actor, check_id)
+    def prefect_check_add(self, actor, bot, claims_monitoring=False,
+                          bots_expected=13, bots_acked=0,
+                          bots_model_verified=0, last_receipt="",
+                          tokens_used=0, token_budget=0, now=None):
+        from .ack_tracker import prefect_check_add
+        with self.lock:
+            return prefect_check_add(
+                self, actor, bot, claims_monitoring, bots_expected,
+                bots_acked, bots_model_verified, last_receipt,
+                tokens_used, token_budget, now=now)
+    def prefect_check_delete(self, actor, check_id):
+        from .ack_tracker import prefect_check_delete
+        with self.lock: return prefect_check_delete(self, actor, check_id)
     def tracker_seed_synthetic(self, actor, now=None):
         from .ack_tracker import tracker_seed_synthetic
         with self.lock: return tracker_seed_synthetic(self, actor, now=now)
@@ -1702,7 +1781,9 @@ class Room:
                       "conversations", "conv_participants", "conv_messages",
                       "conv_reads", "runs", "routines", "notifications",
                       "brief_acks", "ack_routines", "lesson_checks",
-                      "completion_checks",
+                      "completion_checks", "scholar_checks",
+                      "intake_checks", "builder_checks", "hr_checks",
+                      "room_service_checks", "prefect_checks",
                       "git_repos", "board_marks", "git_proposals", "assist_requests",
                       "capabilities", "correction_rules"):
             out[table] = [dict(r) for r in self.db.execute(f"SELECT * FROM {table}")]

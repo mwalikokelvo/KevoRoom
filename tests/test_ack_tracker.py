@@ -120,7 +120,20 @@ class TrackerLedgerTest(unittest.TestCase):
                           "routines_model_flagged": 0,
                           "completions_checked": 0,
                           "completions_receipted": 0,
-                          "completions_failed_receipt": 0})
+                          "completions_failed_receipt": 0,
+                          "scholar_checked": 0, "scholar_duty_done": 0,
+                          "scholar_not_duty_done": 0,
+                          "intake_checked": 0, "intake_healthy": 0,
+                          "intake_flagged": 0,
+                          "builder_checked": 0, "builder_healthy": 0,
+                          "builder_flagged": 0,
+                          "hr_checked": 0, "hr_healthy": 0,
+                          "hr_flagged": 0,
+                          "room_service_checked": 0,
+                          "room_service_healthy": 0,
+                          "room_service_flagged": 0,
+                          "prefect_checked": 0, "prefect_healthy": 0,
+                          "prefect_flagged": 0})
         self.assertEqual(snap["briefs"], [])
         self.assertEqual(snap["routines"], [])
 
@@ -178,7 +191,7 @@ class TrackerLedgerTest(unittest.TestCase):
         real = self.room.brief_add(self.owner, "real-bot", "Role brief",
                                    "v1", now=self.now)
         seeded = self.room.tracker_seed_synthetic(self.owner, now=self.now)
-        self.assertEqual(seeded["added"], 21)
+        self.assertEqual(seeded["added"], 33)
         self.assertEqual(seeded["counts"]["briefs"], 14)
         self.assertEqual(seeded["counts"]["acked"], 5)
         self.assertEqual(seeded["counts"]["pending"], 6)  # 5 seed + real
@@ -194,6 +207,12 @@ class TrackerLedgerTest(unittest.TestCase):
         self.assertEqual(cleared["cleared_routines"], 3)
         self.assertEqual(cleared["cleared_lessons"], 2)
         self.assertEqual(cleared["cleared_completions"], 3)
+        self.assertEqual(cleared["cleared_scholar"], 2)
+        self.assertEqual(cleared["cleared_intake"], 2)
+        self.assertEqual(cleared["cleared_builder"], 2)
+        self.assertEqual(cleared["cleared_hr"], 2)
+        self.assertEqual(cleared["cleared_room_service"], 2)
+        self.assertEqual(cleared["cleared_prefect"], 2)
         self.assertEqual([b["id"] for b in cleared["briefs"]], [real["id"]])
         self.assertEqual(cleared["routines"], [])
 
@@ -221,6 +240,13 @@ class TrackerLedgerTest(unittest.TestCase):
                      "ack_routine_set_enabled", "ack_routine_delete",
                      "lesson_check_add", "lesson_check_delete",
                      "completion_check_add", "completion_check_delete",
+                     "scholar_check_add", "scholar_check_delete",
+                     "intake_check_add", "intake_check_delete",
+                     "builder_check_add", "builder_check_delete",
+                     "hr_check_add", "hr_check_delete",
+                     "room_service_check_add",
+                     "room_service_check_delete",
+                     "prefect_check_add", "prefect_check_delete",
                      "tracker_seed_synthetic", "tracker_clear_synthetic",
                      "tracker_receipt"):
             self.assertIn(tool, TOOLS)
@@ -390,6 +416,300 @@ class TrackerLedgerTest(unittest.TestCase):
                          "needs-auto:mausbot")
         self.assertIsInstance(room.db, sqlite3.Connection)
 
+    def test_scholar_greeting_alone_not_duty_done(self):
+        greeting = self.room.scholar_check_add(
+            self.owner, "bot-scholar", day="2026-12-25",
+            activity="Hello greeting only", lesson="", source="none",
+            what_changed="", tokens_used=20067, token_budget=49806,
+            brief_acked=False, now=self.now)
+        self.assertEqual(greeting["verdict"], "not-duty-done")
+        self.assertEqual(greeting["reasons"], [
+            "greeting-only (20067 tokens, no lesson)",
+            "source-verification (RAE/Cervantes)",
+            "what-changed-not-recorded", "brief-ack-missing"])
+        # Even inside budget and ACKed, no lesson = not duty done.
+        cheap = self.room.scholar_check_add(
+            self.owner, "bot-scholar", day="2026-12-26",
+            activity="Hello", lesson="", source="RAE",
+            what_changed="nothing", tokens_used=50, token_budget=10000,
+            brief_acked=True, now=self.now)
+        self.assertEqual(cheap["verdict"], "not-duty-done")
+        self.assertIn("greeting-only (50 tokens, no lesson)",
+                      cheap["reasons"])
+
+    def test_scholar_duty_done_requires_all_proof(self):
+        ok = self.room.scholar_check_add(
+            self.owner, "bot-scholar", day="2026-12-25",
+            activity="Daily lesson posted", lesson="Daily lesson",
+            source="Cervantes", what_changed="Gloss corrected",
+            tokens_used=3200, token_budget=10000, brief_acked=True,
+            now=self.now)
+        self.assertEqual(ok["verdict"], "duty-done")
+        self.assertEqual(ok["reasons"], [])
+        over = self.room.scholar_check_add(
+            self.owner, "bot-scholar", day="2026-12-26",
+            lesson="Daily lesson", source="RAE",
+            what_changed="Drill added", tokens_used=12000,
+            token_budget=10000, brief_acked=True, now=self.now)
+        self.assertEqual(over["reasons"],
+                         ["over-token-budget (12000/10000)"])
+        no_budget = self.room.scholar_check_add(
+            self.owner, "bot-scholar", day="2026-12-27",
+            lesson="Daily lesson", source="RAE",
+            what_changed="Drill added", tokens_used=10,
+            token_budget=0, brief_acked=True, now=self.now)
+        self.assertEqual(no_budget["reasons"],
+                         ["token-budget-not-stated"])
+        no_ack = self.room.scholar_check_add(
+            self.owner, "bot-scholar", day="2026-12-28",
+            lesson="Daily lesson", source="RAE",
+            what_changed="Drill added", tokens_used=10,
+            token_budget=10000, brief_acked=False, now=self.now)
+        self.assertEqual(no_ack["reasons"], ["brief-ack-missing"])
+        with self.assertRaises(PermissionError):
+            self.room.scholar_check_add(self.bot, "bot-scholar",
+                                        now=self.now)
+
+    def test_scholar_in_receipt_and_seed(self):
+        seeded = self.room.tracker_seed_synthetic(self.owner, now=self.now)
+        self.assertEqual(seeded["counts"]["scholar_checked"], 2)
+        self.assertEqual(seeded["counts"]["scholar_duty_done"], 1)
+        self.assertEqual(seeded["counts"]["scholar_not_duty_done"], 1)
+        receipt = self.room.tracker_receipt(self.owner, now=self.now)
+        self.assertEqual(len(receipt["scholar_checks"]), 2)
+        greeting = [s for s in receipt["scholar_checks"]
+                    if s["verdict"] == "not-duty-done"][0]
+        self.assertEqual(greeting["tokens_used"], 20067)
+        self.assertEqual(greeting["token_budget"], 49806)
+        self.assertIn("greeting-only (20067 tokens, no lesson)",
+                      greeting["reasons"])
+
+    def test_intake_failed_run_flagged_never_healthy(self):
+        failed = self.room.intake_check_add(
+            self.owner, "bot-intake", run_label="Failed run", attempts=20,
+            auth_failures=19, provider_path="grok (stale)",
+            roundup_items=0, log_path="", inbox_sources="",
+            synthetic_routed=False, model="generic-chain", now=self.now)
+        self.assertEqual(failed["verdict"], "intake-flagged")
+        self.assertEqual(failed["reasons"], [
+            "auth-failure-run (19/20 attempts)", "stale-grok-path",
+            "empty-roundup", "windows-private-log-path-missing",
+            "inbox-sources-not-named", "synthetic-route-unproven",
+            "needs-auto:mausbot"])
+
+    def test_intake_healthy_requires_all_proof(self):
+        healthy = self.room.intake_check_add(
+            self.owner, "bot-intake", run_label="Healthy run",
+            attempts=12, auth_failures=0, provider_path="mausbot",
+            roundup_items=7,
+            log_path=r"C:\Users\operator\logs\intake.log",
+            inbox_sources="inbox-a, inbox-b", synthetic_routed=True,
+            model="auto:mausbot", now=self.now)
+        self.assertEqual(healthy["verdict"], "intake-healthy")
+        self.assertEqual(healthy["reasons"], [])
+        # Each missing proof flags on its own.
+        base = dict(run_label="Variant", attempts=12, auth_failures=0,
+                    provider_path="mausbot", roundup_items=7,
+                    log_path=r"C:\Users\operator\logs\intake.log",
+                    inbox_sources="inbox-a", synthetic_routed=True,
+                    model="auto:mausbot")
+        variants = [
+            ({"log_path": r"C:\Users\Public\logs\intake.log"},
+             "windows-private-log-path-missing"),
+            ({"log_path": "/var/log/intake.log"},
+             "windows-private-log-path-missing"),
+            ({"inbox_sources": "synthetic"},
+             "inbox-sources-not-named"),
+            ({"synthetic_routed": False}, "synthetic-route-unproven"),
+            ({"model": ""}, "needs-auto:mausbot"),
+            ({"roundup_items": 0}, "empty-roundup"),
+            ({"attempts": 0}, "no-attempts-recorded"),
+        ]
+        for override, reason in variants:
+            out = self.room.intake_check_add(
+                self.owner, "bot-intake", now=self.now,
+                **{**base, **override})
+            self.assertEqual(out["verdict"], "intake-flagged", override)
+            self.assertIn(reason, out["reasons"], override)
+        with self.assertRaises(ValueError):
+            self.room.intake_check_add(self.owner, "bot-intake",
+                                       attempts=2, auth_failures=3,
+                                       now=self.now)
+        with self.assertRaises(PermissionError):
+            self.room.intake_check_add(self.bot, "bot-intake",
+                                       now=self.now)
+
+    def test_intake_in_receipt_and_seed(self):
+        seeded = self.room.tracker_seed_synthetic(self.owner, now=self.now)
+        self.assertEqual(seeded["counts"]["intake_checked"], 2)
+        self.assertEqual(seeded["counts"]["intake_healthy"], 1)
+        self.assertEqual(seeded["counts"]["intake_flagged"], 1)
+        receipt = self.room.tracker_receipt(self.owner, now=self.now)
+        self.assertEqual(len(receipt["intake_checks"]), 2)
+        failed = [i for i in receipt["intake_checks"]
+                  if i["verdict"] == "intake-flagged"][0]
+        self.assertIn("auth-failure-run (19/20 attempts)",
+                      failed["reasons"])
+        self.assertIn("stale-grok-path", failed["reasons"])
+        self.assertIn("empty-roundup", failed["reasons"])
+
+    def test_builder_stale_brief_wandered_flagged(self):
+        flagged = self.room.builder_check_add(
+            self.owner, "bot-builder",
+            brief_ref="AnF-Windows/AnF-Admin brief pasted in chat",
+            brief_corrected_in="none", worktrees="",
+            synthetic_pr_proof="", command_receipt="",
+            wandered=True, commands_executing=False,
+            mcp_filesystem_empty=True, now=self.now)
+        self.assertEqual(flagged["verdict"], "builder-flagged")
+        self.assertEqual(flagged["reasons"], [
+            "stale-brief (AnF-Windows/AnF-Admin)",
+            "corrected-brief-not-in-soul-memory",
+            "own-worktree-repos-not-verified",
+            "synthetic-feature-pr-unproven",
+            "command-execution-receipt-missing",
+            "wandered", "commands-not-executing",
+            "mcp-filesystem-empty"])
+
+    def test_builder_healthy_requires_all_proof(self):
+        healthy = self.room.builder_check_add(
+            self.owner, "bot-builder",
+            brief_ref="Corrected builder brief",
+            brief_corrected_in="soul+memory",
+            worktrees="repo-a worktree, repo-b worktree",
+            synthetic_pr_proof="synthetic feature PR proof recorded",
+            command_receipt="command execution receipt recorded",
+            wandered=False, commands_executing=True,
+            mcp_filesystem_empty=False, now=self.now)
+        self.assertEqual(healthy["verdict"], "builder-healthy")
+        self.assertEqual(healthy["reasons"], [])
+        base = dict(brief_ref="Corrected builder brief",
+                    brief_corrected_in="soul",
+                    worktrees="repo-a worktree",
+                    synthetic_pr_proof="synthetic PR proof",
+                    command_receipt="receipt recorded",
+                    wandered=False, commands_executing=True,
+                    mcp_filesystem_empty=False)
+        variants = [
+            ({"brief_corrected_in": "chat"},
+             "corrected-brief-not-in-soul-memory"),
+            ({"worktrees": ""}, "own-worktree-repos-not-verified"),
+            ({"synthetic_pr_proof": ""},
+             "synthetic-feature-pr-unproven"),
+            ({"command_receipt": ""},
+             "command-execution-receipt-missing"),
+            ({"wandered": True}, "wandered"),
+            ({"commands_executing": False}, "commands-not-executing"),
+            ({"mcp_filesystem_empty": True}, "mcp-filesystem-empty"),
+        ]
+        for override, reason in variants:
+            out = self.room.builder_check_add(
+                self.owner, "bot-builder", now=self.now,
+                **{**base, **override})
+            self.assertEqual(out["verdict"], "builder-flagged", override)
+            self.assertIn(reason, out["reasons"], override)
+        with self.assertRaises(PermissionError):
+            self.room.builder_check_add(self.bot, "bot-builder",
+                                        now=self.now)
+
+    def test_builder_in_receipt_and_seed(self):
+        seeded = self.room.tracker_seed_synthetic(self.owner, now=self.now)
+        self.assertEqual(seeded["counts"]["builder_checked"], 2)
+        self.assertEqual(seeded["counts"]["builder_healthy"], 1)
+        self.assertEqual(seeded["counts"]["builder_flagged"], 1)
+        receipt = self.room.tracker_receipt(self.owner, now=self.now)
+        self.assertEqual(len(receipt["builder_checks"]), 2)
+        flagged = [b for b in receipt["builder_checks"]
+                   if b["verdict"] == "builder-flagged"][0]
+        self.assertIn("stale-brief (AnF-Windows/AnF-Admin)",
+                      flagged["reasons"])
+        self.assertIn("mcp-filesystem-empty", flagged["reasons"])
+
+    def test_hr_unfinished_auth_wandering_no_notes_flagged(self):
+        flagged = self.room.hr_check_add(
+            self.owner, "bot-hr", auth_finished=False, wandered=True,
+            notes_receipt="", model="generic-chain", gh_batch_max=9,
+            now=self.now)
+        self.assertEqual(flagged["verdict"], "hr-flagged")
+        self.assertEqual(flagged["reasons"], [
+            "unfinished-auth", "wandered", "no-notes",
+            "needs-auto:mausbot", "gh-batch-over-max (9/4)"])
+        healthy = self.room.hr_check_add(
+            self.owner, "bot-hr", auth_finished=True, wandered=False,
+            notes_receipt="nothing merged this round",
+            model="auto:mausbot", gh_batch_max=4, now=self.now)
+        self.assertEqual(healthy["verdict"], "hr-healthy")
+        unrecorded = self.room.hr_check_add(
+            self.owner, "bot-hr", auth_finished=True,
+            notes_receipt="notes receipt", model="auto:mausbot",
+            gh_batch_max=0, now=self.now)
+        self.assertEqual(unrecorded["reasons"],
+                         ["gh-batching-not-recorded"])
+        with self.assertRaises(PermissionError):
+            self.room.hr_check_add(self.bot, "bot-hr", now=self.now)
+
+    def test_room_service_unfinished_auth_no_audit_flagged(self):
+        flagged = self.room.room_service_check_add(
+            self.owner, "bot-room", attempts=20, auth_failures=19,
+            audit_done=False, audit_readonly=False, deletions=0,
+            evidence="", model="generic-chain", now=self.now)
+        self.assertEqual(flagged["verdict"], "room-service-flagged")
+        self.assertEqual(flagged["reasons"], [
+            "unfinished-auth (19/20 attempts)", "no-audit",
+            "failed-receipt (no evidence)", "needs-auto:mausbot"])
+        healthy = self.room.room_service_check_add(
+            self.owner, "bot-room", attempts=12, auth_failures=0,
+            audit_done=True, audit_readonly=True, deletions=0,
+            evidence="audit receipt recorded", model="auto:mausbot",
+            now=self.now)
+        self.assertEqual(healthy["verdict"], "room-service-healthy")
+        destructive = self.room.room_service_check_add(
+            self.owner, "bot-room", attempts=12, auth_failures=0,
+            audit_done=True, audit_readonly=False, deletions=3,
+            evidence="audit receipt", model="auto:mausbot",
+            now=self.now)
+        self.assertEqual(destructive["reasons"], [
+            "audit-not-read-only", "deletions-made (3)"])
+
+    def test_prefect_claims_monitoring_without_roster_flagged(self):
+        flagged = self.room.prefect_check_add(
+            self.owner, "bot-prefect", claims_monitoring=True,
+            bots_expected=13, bots_acked=0, bots_model_verified=0,
+            last_receipt="", tokens_used=20127, token_budget=0,
+            now=self.now)
+        self.assertEqual(flagged["verdict"], "prefect-flagged")
+        self.assertEqual(flagged["reasons"], [
+            "roster-ack-missing (0/13 bots)",
+            "roster-model-missing (0/13 bots)",
+            "last-receipt-missing", "token-budget-not-stated"])
+        healthy = self.room.prefect_check_add(
+            self.owner, "bot-prefect", claims_monitoring=True,
+            bots_expected=13, bots_acked=13, bots_model_verified=13,
+            last_receipt="roster receipt recorded", tokens_used=4200,
+            token_budget=10000, now=self.now)
+        self.assertEqual(healthy["verdict"], "prefect-healthy")
+        partial = self.room.prefect_check_add(
+            self.owner, "bot-prefect", claims_monitoring=True,
+            bots_expected=13, bots_acked=11, bots_model_verified=13,
+            last_receipt="roster receipt", tokens_used=4200,
+            token_budget=10000, now=self.now)
+        self.assertEqual(partial["reasons"],
+                         ["roster-ack-missing (11/13 bots)"])
+
+    def test_hr_room_prefect_in_receipt_and_seed(self):
+        seeded = self.room.tracker_seed_synthetic(self.owner, now=self.now)
+        for prefix in ("hr", "room_service", "prefect"):
+            self.assertEqual(seeded["counts"][f"{prefix}_checked"], 2)
+            self.assertEqual(seeded["counts"][f"{prefix}_healthy"], 1)
+            self.assertEqual(seeded["counts"][f"{prefix}_flagged"], 1)
+        receipt = self.room.tracker_receipt(self.owner, now=self.now)
+        self.assertEqual(len(receipt["hr_checks"]), 2)
+        self.assertEqual(len(receipt["room_service_checks"]), 2)
+        self.assertEqual(len(receipt["prefect_checks"]), 2)
+        prefect = [p for p in receipt["prefect_checks"]
+                   if p["verdict"] == "prefect-flagged"][0]
+        self.assertEqual(prefect["tokens_used"], 20127)
+
     def test_export_includes_tracker_tables(self):
         self.room.tracker_seed_synthetic(self.owner, now=self.now)
         out = self.room.export(self.owner)
@@ -397,6 +717,12 @@ class TrackerLedgerTest(unittest.TestCase):
         self.assertEqual(len(out["ack_routines"]), 3)
         self.assertEqual(len(out["lesson_checks"]), 2)
         self.assertEqual(len(out["completion_checks"]), 3)
+        self.assertEqual(len(out["scholar_checks"]), 2)
+        self.assertEqual(len(out["intake_checks"]), 2)
+        self.assertEqual(len(out["builder_checks"]), 2)
+        self.assertEqual(len(out["hr_checks"]), 2)
+        self.assertEqual(len(out["room_service_checks"]), 2)
+        self.assertEqual(len(out["prefect_checks"]), 2)
 
 
 if __name__ == "__main__":
