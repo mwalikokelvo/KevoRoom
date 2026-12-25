@@ -23,7 +23,9 @@ approved again (approve-every-edit).
   unexpired draft, through a caller-supplied adapter callback
   (`send(recipient, channel, text, idempotency_key) -> receipt dict`).
   The receipt is stored on the item; a second dispatch is refused; a
-  failed attempt retries under the same idempotency key. **Adapters
+  failed attempt retries under the same idempotency key, which carries
+  the full `action_sha256` so a changed recipient/channel can never
+  dedupe onto another action's receipt. **Adapters
   must dedupe on that key** (return the original receipt, send nothing
   again): concurrent dispatch calls and a timeout after a real send
   rely on adapter-side dedupe, and editing after an ambiguous failure
@@ -32,11 +34,15 @@ approved again (approve-every-edit).
 - **Human-only approval**, by thumbs-up (strict payload: `1` is not a
   thumbs-up), short reply (`send it`, `yes`, …), or voice-note
   transcript. Apostrophe spellings are normalised first (`don't`,
-  `don’t`, `dont` all negate); any standalone no/skip/never/don't in a
-  transcript vetoes approval (`yeah, no, let's skip it` dismisses), and
-  hedges (`she said yes but I haven't decided`, `remember to send the
-  invoice tomorrow`) leave the item pending. A bare interior `yes` or
-  `send` is not an approval. Unrecognised signals leave it pending.
+  `don’t`, `dont` all negate); any standalone no/skip/never, any `n't`
+  contraction (`shouldn't`/`can't`/`won't`/`didn't`, dropped-apostrophe
+  `shouldnt`/`cant`/`wont`), `cannot`, or refuse/decline in a transcript
+  vetoes approval before any strong-phrase match (`yeah, no, let's skip
+  it` dismisses), and hedges (`she said yes but I haven't decided`,
+  `hold off / pause / delay … send it`, `remember to send the invoice
+  tomorrow`) and reported speech (`she wants me to send it`, `he wrote
+  send it`) leave the item pending. A bare interior `yes` or `send` is
+  not an approval. Unrecognised signals leave it pending.
 - **Expiry.** Drafts expire at `expires_at` (pending, approved, and
   send-failed alike) and can then neither be approved nor dispatched.
 - **Watchers are definitions**: name, cadence (15 min–7 days), source,

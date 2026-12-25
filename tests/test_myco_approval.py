@@ -228,6 +228,80 @@ class ApprovalInboxTests(unittest.TestCase):
         self.assertEqual(parse_signal("short_reply", "dont send it"),
                          "dismiss")
 
+    def test_voice_nt_refusal_deferral_reported_speech_never_approve(self):
+        cases = {
+            # Any n't contraction vetoes before the strong phrase.
+            "you shouldn't send it": "dismiss",
+            "we can't send it": "dismiss",
+            "cannot send it": "dismiss",
+            "can not send it": "dismiss",
+            "I won't send it": "dismiss",
+            "I didn't say send it": "dismiss",
+            "I couldn\u2019t send it": "dismiss",  # curly apostrophe
+            "you should n't send it": "dismiss",  # spaced n't
+            "she said we shouldn't send it": "dismiss",
+            # Dropped-apostrophe forms veto the same way.
+            "shouldnt send it": "dismiss",
+            "cant send it": "dismiss",
+            "wont send it": "dismiss",
+            "I didnt say send it": "dismiss",
+            "couldnt send it": "dismiss",
+            "wouldnt send it": "dismiss",
+            "it isnt ready, send it": "dismiss",
+            "hasnt been checked, send it": "dismiss",
+            "aint ready, send it": "dismiss",
+            # Refuse/decline dismiss; hold off/pause/delay defer.
+            "I refuse, send it": "dismiss",
+            "refuse to send it": "dismiss",
+            "decline and send it": "dismiss",
+            "hold off, send it": "unknown",
+            "hold off on that, send it later": "unknown",
+            "pause, send it": "unknown",
+            "delay it, then send it": "unknown",
+            # Reported speech is not the user's instruction.
+            "she wants me to send it": "unknown",
+            "they want me to send it": "unknown",
+            "he wrote send it": "unknown",
+            "she texted send it": "unknown",
+            "she is asking me to send it": "unknown",
+            # "haven't decided" stays a hedge, not a dismissal.
+            "I haven't decided, send it": "unknown",
+            "she said yes but I haven't decided": "unknown",
+            # Legitimate first-person approvals still approve.
+            "I want you to send it": "approve",
+            "please send it now": "approve",
+            "no problem, send it": "approve",
+        }
+        for transcript, verdict in cases.items():
+            with self.subTest(transcript=transcript):
+                self.assertEqual(
+                    parse_signal("voice_transcript", transcript), verdict)
+        self.assertEqual(parse_signal("short_reply", "shouldn't send it"),
+                         "dismiss")
+        self.assertEqual(parse_signal("short_reply", "cant send it"),
+                         "dismiss")
+        self.assertEqual(parse_signal("short_reply", "cannot send"),
+                         "dismiss")
+
+    def test_idempotency_key_includes_action_hash(self):
+        # Same text, different recipient: different action, so the key
+        # must differ and carry the action hash -- B can never dedupe
+        # onto A's receipt.
+        item_a = draft(self.inbox, recipient="A. Example")
+        item_b = draft(self.inbox, recipient="B. Example")
+        self.assertEqual(item_a["text_sha256"], item_b["text_sha256"])
+        for item in (item_a, item_b):
+            self.inbox.approve(item["id"], signal_kind="thumbs_up",
+                               signal="👍", now=NOW + 1)
+            self.inbox.dispatch(item["id"], adapter=self.adapter,
+                                now=NOW + 2)
+        keys = [c["idempotency_key"] for c in self.adapter.calls]
+        self.assertNotEqual(keys[0], keys[1])
+        self.assertIn(item_a["action_sha256"], keys[0])
+        self.assertIn(item_b["action_sha256"], keys[1])
+        self.assertEqual([c["recipient"] for c in self.adapter.calls],
+                         ["A. Example", "B. Example"])
+
     def test_thumbs_up_payload_strict(self):
         self.assertEqual(parse_signal("thumbs_up", True), "approve")
         self.assertEqual(parse_signal("thumbs_up", "👍"), "approve")

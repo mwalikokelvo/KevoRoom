@@ -15,8 +15,12 @@ user alone releases. The rules that define this module:
   for one is refused, not ignored.
 - Approval is human-only and can arrive as a thumbs-up, a short reply, or
   a voice-note transcript. Negations never approve, in any apostrophe
-  spelling: a standalone no/skip/never/don't vetoes a voice transcript,
-  and hedges ("but...", "haven't decided", "remember to send...")
+  spelling: a standalone no/skip/never, any ``n't`` contraction
+  (shouldn't/can't/won't/didn't, dropped-apostrophe shouldnt/cant/wont),
+  ``cannot``, or refuse/decline vetoes a voice transcript before any
+  strong-phrase match, and hedges ("but...", "haven't decided",
+  "hold off / pause / delay ... send it", "remember to send...") and
+  reported speech ("she wants me to send it", "he wrote send it")
   leave it unapproved. A false dismiss is recoverable; a false approve
   sends, so parsing errs toward not approving.
 - Pending drafts expire. An expired draft can no longer be approved or
@@ -78,18 +82,37 @@ _DISMISS_PHRASES = {
     "no", "nope", "dismiss", "discard", "delete", "skip", "not now",
     "don't send", "do not send", "never mind", "nevermind",
 }
-_NEGATION = re.compile(r"\b(don't|do not|never|not|no)\b.*\b(send|approve)\b")
+_NEGATION = re.compile(r"\b(\w+n't|cannot|can not|do not|never|not|no)\b"
+                       r".*\b(send|approve)\b")
 # A standalone veto word anywhere in a transcript kills approval, even
-# after an initial "yeah": "yeah, no, let's skip it" dismisses.
-_VETO = re.compile(r"\b(no|nope|skip|never|don't|do not|not|dismiss|"
-                   r"discard|delete|cancel|stop)\b")
+# after an initial "yeah": "yeah, no, let's skip it" dismisses. Any
+# n't contraction (shouldn't/can't/won't/didn't/...), cannot, and
+# refuse/decline veto too, before strong-phrase matching: "you
+# shouldn't send it" must never approve via the "send it" inside it.
+_VETO = re.compile(r"\b(no|nope|skip|never|do not|not|dismiss|discard|"
+                   r"delete|cancel|stop|cannot|can not|refus\w*|declin\w*)\b"
+                   r"|\b\w+n't\b")
+# Explicit dismissals override a hedge ("she said we shouldn't send
+# it" dismisses). "haven't" is the one n't left out: "haven't decided"
+# is a hedge, so it leaves the item pending instead of dismissing it.
 _EXPLICIT_DISMISS = re.compile(
-    r"\b(no|nope|skip|never|don't|do not|dismiss|discard|delete|cancel|"
-    r"stop)\b")
+    r"\b(no|nope|skip|never|do not|dismiss|discard|delete|cancel|stop|"
+    r"cannot|can not|refus\w*|declin\w*)\b|\b(?!haven't\b)\w+n't\b")
 # Hedges/deferrals are not approvals and not dismissals: leave pending.
-_HEDGE = re.compile(r"\b(but|wait|hold on|later|not yet|maybe|perhaps|"
-                    r"remember|said|says|told|asked|if|when|haven't|"
-                    r"undecided|tomorrow)\b")
+# Includes deferrals ("hold off / pause / delay ... send it") and
+# reported speech: someone else's wish or words ("she wants me to
+# send it", "he wrote send it") are not the user's instruction, while
+# first-person "I want you to send it" still approves ("want you to"
+# is not matched; "want me/us to" and third-person wants/wrote are).
+_HEDGE = re.compile(r"\b(but|wait|hold on|hold off|pause|paused|pausing|"
+                    r"delay|delayed|delaying|later|not yet|maybe|perhaps|"
+                    r"remember|said|says|told|asked|wants|wanted|wrote|"
+                    r"writes|texted|emailed|messaged|replied|mentioned|"
+                    r"suggested|instructed|quoted|according to|if|when|"
+                    r"haven't|undecided|tomorrow)\b"
+                    r"|\bwant(?:s|ed)? (?:me|us) to\b"
+                    r"|\b(?:she|he|they) (?:is |was )?"
+                    r"(?:asking|telling|saying)\b")
 # Strong voice phrases: a bare interior "yes"/"send" is not an approval
 # ("she said yes", "remember to send the invoice" must not approve).
 _STRONG_VOICE = ("send it", "go ahead", "looks good", "i approve",
@@ -159,16 +182,30 @@ def _exact_text(value):
     return value  # verbatim: never stripped or normalised, it is what sends
 
 
+# Dropped-apostrophe n't forms phone transcription emits; each is
+# restored to its contraction so the n't veto sees it.
+_DROPPED_NT = {
+    "aint": "ain't", "arent": "aren't", "cant": "can't",
+    "couldnt": "couldn't", "didnt": "didn't", "doesnt": "doesn't",
+    "dont": "don't", "hadnt": "hadn't", "hasnt": "hasn't",
+    "havent": "haven't", "isnt": "isn't", "mustnt": "mustn't",
+    "neednt": "needn't", "shant": "shan't", "shouldnt": "shouldn't",
+    "wasnt": "wasn't", "werent": "weren't", "wont": "won't",
+    "wouldnt": "wouldn't",
+}
+
+
 def _normalise_signal(payload):
     """Casefold and unify apostrophe spellings: phone transcription emits
-    curly apostrophes (don\u2019t) and dropped ones (dont); both must read
-    as the negation they are before any phrase matching."""
+    curly apostrophes (don\u2019t), spaced ones (should n't), and dropped
+    ones (shouldnt/cant/wont); all must read as the negation they are
+    before any phrase matching."""
     text = payload.casefold()
     for curly in "\u2019\u2018\u201b\u02bc`\u00b4":
         text = text.replace(curly, "'")
-    text = re.sub(r"\bdo n't\b", "don't", text)
-    text = re.sub(r"\bdont\b", "don't", text)
-    text = re.sub(r"\bhavent\b", "haven't", text)
+    text = re.sub(r"\b(\w+) n't\b", r"\1n't", text)
+    for dropped, contraction in _DROPPED_NT.items():
+        text = re.sub(rf"\b{dropped}\b", contraction, text)
     text = re.sub(r"\s+", " ", text.strip()).strip(" .!")
     # "no problem, send it" is assent, not a veto; a later real negation
     # ("no problem, don't send") still vetoes below.
@@ -184,9 +221,11 @@ def parse_signal(kind, payload):
     Short replies must match an approval phrase exactly (after
     trim/casefold/punctuation/apostrophe normalisation). Voice
     transcripts may carry a strong approval phrase inside a sentence,
-    but any veto word (no/skip/never/don't/...) dismisses and any hedge
-    (but/wait/haven't decided/remember to...) leaves it unknown: a
-    false dismiss is recoverable, a false approve sends.
+    but any veto word (no/skip/never, any n't contraction, cannot,
+    refuse/decline) dismisses and any hedge (but/wait/haven't decided/
+    hold off/pause/delay/remember to...) or reported speech (she
+    wants me to..., he wrote...) leaves it unknown: a false dismiss
+    is recoverable, a false approve sends.
     """
     if kind not in SIGNAL_KINDS:
         raise ApprovalError(f"unknown signal kind: {kind!r}")
@@ -441,7 +480,12 @@ class ApprovalInbox:
             raise ApprovalError(
                 "recipient/channel/text/version no longer match the "
                 "approval; not sent")
-        key = f"{item['id']}:v{item['version']}:{item['text_sha256'][:16]}"
+        # The key carries the full action hash, not just the text: a
+        # changed recipient/channel is a different action and must
+        # never dedupe onto (inherit the receipt of) another action's
+        # send, even with identical text.
+        key = (f"{item['id']}:v{item['version']}:"
+               f"{item['text_sha256'][:16]}:{item['action_sha256']}")
         try:
             receipt = adapter.send(recipient=item["recipient"],
                                    channel=item["channel"],
