@@ -127,3 +127,137 @@ def render_plan(scenes, style_sheet):
                        and not isinstance(s.get("duration_s"), bool)),
         "execute": False,
     }
+
+# --- Dec 25 delta: always-on style rule pack + render receipt gates ---
+# Mechanisms only (folder contract, style.md rule, preview-then-render);
+# no creator look/assets/code. Local Piper/Whisper/FFmpeg; Edge-TTS and
+# cloud voices refused; HyperFrames optional only with telemetry off;
+# no agent-vendor dependence. Long-first, sound-always, EN+ES.
+
+WORKSPACE_CONTRACT = ("raw", "style-reference", "export")
+SOUND_KINDS = {"dialogue", "ambient", "foley", "music"}
+LOCAL_TOOLS = {"piper", "whisper", "ffmpeg", "kokoro", "own_voice"}
+
+
+def validate_workspace_contract(folders):
+    """raw/ + style-reference/ (alias style/) + export/ must all exist."""
+    have = {str(f).strip().lower().strip("/") for f in folders}
+    if "style" in have:
+        have.add("style-reference")
+    return [f"missing folder: {n}" for n in WORKSPACE_CONTRACT if n not in have]
+
+
+def style_rule_pack(sheet):
+    """Render an original style sheet as an always-on style.md rule pack.
+
+    Returns (markdown, problems); markdown is '' when problems exist, so a
+    cloned or incomplete sheet can never become a standing rule.
+    """
+    problems = validate_style_sheet(sheet)
+    for k in ("cuts", "motion", "sound"):
+        if not sheet.get(k):
+            problems.append(f"missing {k} rule")
+    if problems:
+        return "", problems
+    lines = [
+        f"# style.md — {sheet['name']} (always-on rule)",
+        "",
+        "Provenance: original style; mechanisms learned only, not a clone.",
+        "Apply to every render until the owner edits this file.",
+        "",
+        f"- Cuts: {sheet['cuts']}",
+        f"- Motion: {sheet['motion']}",
+        f"- Sound: {sheet['sound']} (every scene carries sound; silent = reject)",
+        f"- Captions: {sheet['caption_style']}",
+        f"- Palette: {sheet['palette']}",
+        f"- Type: {sheet['type']}",
+        f"- Transitions: {', '.join(map(str, sheet['transitions']))}",
+        "",
+        "Gates: long video first, Shorts cut from the long; EN + ES tracks;",
+        "neither the owner's face nor voice; dialogue scenes talk, other",
+        "scenes use ambient/foley with mouth closed and no invented",
+        "narration; preview approved before render; nothing uploads",
+        "without the owner's tap.",
+    ]
+    return "\n".join(lines) + "\n", []
+
+
+def render_receipt(project):
+    """Validate a render project; return receipt dict, never executes.
+
+    project keys: folders, style_sheet, format ('long'|'short'),
+    long_id/long_duration_s (shorts), source_range [start,end] (shorts),
+    scenes [{visual,duration_s,sound,tts?,mouth_closed?,narration?}],
+    tracks {en: bool, es: bool}, tools [..], telemetry_disabled,
+    owner_face, owner_voice, owner_tap, flow_credits_today.
+    """
+    p = []
+    p += validate_workspace_contract(project.get("folders") or [])
+    _, style_problems = style_rule_pack(project.get("style_sheet") or {})
+    p += style_problems
+    scenes = project.get("scenes") or []
+    board = validate_storyboard(scenes) if scenes else ["no scenes"]
+    if project.get("format") == "long":  # 180s cap is for reels/shorts
+        board = [x for x in board if "over 180s" not in x]
+    p += board
+    for i, s in enumerate(scenes):
+        sound = str(s.get("sound", "")).lower()
+        if sound not in SOUND_KINDS:
+            p.append(f"scene {i}: sound-always gate — sound must be one of "
+                     f"{sorted(SOUND_KINDS)}, silent is rejected")
+        if sound != "dialogue":
+            if not s.get("mouth_closed"):
+                p.append(f"scene {i}: non-dialogue scene needs mouth_closed")
+            if s.get("narration"):
+                p.append(f"scene {i}: no invented narration over "
+                         "ambient/foley scenes")
+    fmt = project.get("format")
+    if fmt == "short":
+        rng = project.get("source_range") or []
+        if not project.get("long_id"):
+            p.append("long-first gate: a Short must name its source long_id")
+        if len(rng) != 2 or not (0 <= rng[0] < rng[1]):
+            p.append("long-first gate: Short needs source_range [start,end]")
+        elif project.get("long_duration_s") and rng[1] > project["long_duration_s"]:
+            p.append("long-first gate: source_range exceeds the long video")
+    elif fmt != "long":
+        p.append("format must be 'long' or 'short' (long first)")
+    tracks = project.get("tracks") or {}
+    for lang in ("en", "es"):
+        if not tracks.get(lang):
+            p.append(f"missing {lang.upper()} track (EN+ES always)")
+    for tool in project.get("tools") or []:
+        t = re.sub(r"[^a-z]", "", str(tool).lower())
+        if "edgetts" in t or "microsoftedge" in t:
+            p.append("Edge-TTS refused: cloud voice, commercial rights "
+                     "not cleared; use local Piper/Kokoro")
+        elif t == "hyperframes" and not project.get("telemetry_disabled"):
+            p.append("HyperFrames only with telemetry disabled "
+                     "(HYPERFRAMES_NO_TELEMETRY=1) and local render")
+        elif t not in LOCAL_TOOLS and t != "hyperframes":
+            p.append(f"tool {tool} not in local render lane "
+                     f"{sorted(LOCAL_TOOLS)}")
+    if project.get("owner_face") or project.get("owner_voice"):
+        p.append("neither the owner's face nor voice may appear")
+    credits = project.get("flow_credits_today") or 0
+    if credits > 50:
+        p.append("Flow budget gate: over 50 credits/day")
+    return {
+        "problems": p,
+        "ready_to_render": not p,
+        "upload_ready": not p and bool(project.get("owner_tap")),
+        "execute": False,
+        "receipt": {
+            "folders": list(WORKSPACE_CONTRACT),
+            "format": fmt,
+            "scenes": len(scenes),
+            "total_s": sum(s["duration_s"] for s in scenes
+                           if isinstance(s.get("duration_s"), (int, float))
+                           and not isinstance(s.get("duration_s"), bool)),
+            "tracks": sorted(k for k, v in tracks.items() if v),
+            "tools": list(project.get("tools") or []),
+            "gates": ["long-first", "sound-always", "EN+ES",
+                      "no owner face/voice", "owner tap before upload",
+                      "local Piper/Whisper/FFmpeg", "preview before render"],
+        },
+    }
