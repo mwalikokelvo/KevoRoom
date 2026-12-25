@@ -23,6 +23,7 @@ import html
 import json
 import os
 import re
+import stat
 import sys
 from dataclasses import dataclass, field
 
@@ -39,6 +40,8 @@ _CONTEXT_DIRS = {"meta", "teams", "governance", "jobs", "processes",
 _CODE_DIRS = {"src", "tests", "test", "crates", "android", "windows",
               "app", "core", "lib", "packages"}
 _CATALOGS = {"MAP.md", "AGENTS.md", "CONTEXT.md", "CLAUDE.md", "README.md"}
+_SCAN_BYTES = 64 * 1024
+_TEMPLATE = re.compile(r"(?:^|[-_. ])templates?(?:$|[-_. ])", re.I)
 _CODE_EXT = {".py", ".js", ".ts", ".rs", ".kt", ".java", ".go", ".html"}
 
 
@@ -73,6 +76,48 @@ def _walk(root, max_depth=3):
         for f in filenames:
             files.append(os.path.relpath(os.path.join(dirpath, f), root))
     return dirs, files
+
+
+
+def _read_prefix(root, rel):
+    """Inspect at most one small prefix of a regular, non-symlink file."""
+    base = os.path.realpath(root)
+    path = os.path.join(base, rel)
+    if os.path.realpath(path) != path or not os.path.isfile(path):
+        return b""
+    try:
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+                     | getattr(os, "O_NONBLOCK", 0))
+        with os.fdopen(fd, "rb") as fh:
+            if not stat.S_ISREG(os.fstat(fh.fileno()).st_mode):
+                return b""
+            return fh.read(_SCAN_BYTES)
+    except OSError:
+        return b""
+
+
+def _is_node_card(root, rel):
+    lines = _read_prefix(root, rel).decode("utf-8-sig", errors="replace").splitlines()
+    if len(lines) < 2 or not lines[0].startswith("# Node: ") or not lines[0][8:].strip():
+        return False
+    if lines[1] not in ("Shape: context_map", "Shape: system_map"):
+        return False
+    headings = [i for i, line in enumerate(lines) if line.startswith("## ")]
+    if [lines[i].strip() for i in headings] != ["## In", "## Movement", "## Out", "## Edges"]:
+        return False
+    return all(any(line.startswith("- ") and line[2:].strip()
+                   for line in lines[start + 1:end])
+               for start, end in zip(headings, headings[1:] + [len(lines)]))
+
+
+def _is_record_template(root, rel):
+    parts = rel.split(os.sep)
+    # A template belongs to an actual record shelf, not an unrelated root folder.
+    for i, part in enumerate(parts[:-1]):
+        if part.lower() in _RECORD_DIRS:
+            if any(_TEMPLATE.search(name) for name in parts[i + 1:]):
+                return bool(_read_prefix(root, rel).strip())
+    return False
 
 
 def classify(root):
@@ -141,20 +186,9 @@ def classify(root):
         gaps.append("no catalog file (MAP.md/AGENTS.md) — a cold agent "
                     "cannot answer 'where am I, where do I go'")
     for c in catalogs:
-        path = os.path.join(root, c)
-        try:
-            if not os.path.isfile(path) or os.path.islink(path):
-                continue
-            lines = 0
-            with open(path, encoding="utf-8", errors="ignore") as fh:
-                for _ in fh:
-                    lines += 1
-                    if lines > 80:
-                        break
-        except OSError:
-            continue
-        if lines > 80:
-            gaps.append(f"catalog {c} is {lines} lines — routing files "
+        lines = _read_prefix(root, c).decode("utf-8", errors="replace").splitlines()
+        if len(lines) > 80:
+            gaps.append(f"catalog {c} exceeds 80 lines — routing files "
                         "should point, not carry content")
     root_md = [f for f in top_files if f.endswith(".md")]
     if len(root_md) > 20:
@@ -164,11 +198,11 @@ def classify(root):
             os.path.basename(d) == "output" for d in dirs):
         gaps.append("pipeline stages have no output/ handoff folder")
     if shape in ("context_map", "system_map") and not any(
-            "node" in f.lower() for f in files):
+            _is_node_card(root, f) for f in md_files):
         gaps.append("no node cards (In/Movement/Out/Edges) — edges live "
                     "in heads, not on disk")
     if shape == "record_library" and not any(
-            "template" in d for d in base_dirs):
+            _is_record_template(root, f) for f in files):
         gaps.append("record shelf has no template — records will drift "
                     "out of shape")
 

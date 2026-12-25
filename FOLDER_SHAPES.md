@@ -20,7 +20,12 @@ python -m kevoroom.folder_shapes <path> [--html report.html] [--json]
 It scores all five shapes from on-disk signals and names gaps: no
 catalog, a catalog carrying content, root markdown sprawl, pipeline
 stages without an `output/` handoff, maps without node cards, record
-shelves without a template.
+shelves without a template. Node evidence comes from the generated card
+structure in Markdown, regardless of filename. A record template is a
+nonblank file named for a template (or inside a template folder) within
+a record shelf. Empty folders alone do not count. File-content checks
+inspect only regular, non-symlink file prefixes up to 64 KiB; the catalog
+warning means the scan observed more than 80 lines, not an exact total.
 
 ## Node card template (context map / system map)
 

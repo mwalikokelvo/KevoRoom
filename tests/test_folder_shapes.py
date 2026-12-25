@@ -1,8 +1,10 @@
+import contextlib
+import io
 import os
 import tempfile
 import unittest
 
-from kevoroom.folder_shapes import ShapeReport, classify, node_card, render_html
+from kevoroom.folder_shapes import ShapeReport, classify, main, node_card, render_html
 
 
 def tree(spec):
@@ -73,6 +75,68 @@ class FolderShapesTest(unittest.TestCase):
         for needle in ("# Node: queue", "## In", "## Movement",
                        "## Out", "## Edges", "- evidence"):
             self.assertIn(needle, card)
+
+    def test_context_card_by_structure_not_filename(self):
+        root = tree({"MAP.md": "# map", "teams/ops.md": node_card(
+            "ops", "context_map", ["input"], ["work"], ["output"], ["next"])})
+        self.assertFalse(any("node cards" in g for g in classify(root).gaps))
+        for contents in ("# Node: ops\nShape: context_map\n## In\n- one\n",
+                         "# Ordinary note\n## In\n## Movement\n## Out\n## Edges\n"):
+            with open(os.path.join(root, "teams", "ops.md"), "w") as fh:
+                fh.write(contents)
+            with open(os.path.join(root, "node-version.txt"), "w") as fh:
+                fh.write("version 1")
+            self.assertTrue(any("node cards" in g for g in classify(root).gaps))
+
+    def test_system_card_by_structure(self):
+        root = tree({"AGENTS.md": "# map", "src/mod.py": "x=1",
+                     "src/module.md": node_card("module", "system_map", [], [], [], [])})
+        self.assertEqual(classify(root).shape, "system_map")
+        self.assertFalse(any("node cards" in g for g in classify(root).gaps))
+
+    def test_record_template_file_evidence(self):
+        root = tree({"AGENTS.md": "# map", "clients/a.md": "record",
+                     "clients/template.md": "   \n", "templates/example.md": "unrelated"})
+        os.makedirs(os.path.join(root, "clients", "templates"))
+        self.assertTrue(any("template" in g for g in classify(root).gaps))
+        with open(os.path.join(root, "clients", "template.md"), "w") as fh:
+            fh.write("# Record template")
+        self.assertFalse(any("template" in g for g in classify(root).gaps))
+        with open(os.path.join(root, "clients", "template.md"), "w") as fh:
+            fh.write("")
+        with open(os.path.join(root, "clients", "templates", "example.md"), "w") as fh:
+            fh.write("# Record template")
+        self.assertFalse(any("template" in g for g in classify(root).gaps))
+
+    def test_catalog_threshold_is_not_exact_count(self):
+        for count in (80, 81, 160):
+            root = tree({"MAP.md": "line\n" * count})
+            gaps = [g for g in classify(root).gaps if "catalog MAP.md" in g]
+            self.assertEqual(bool(gaps), count > 80)
+            if gaps:
+                self.assertIn("exceeds 80 lines", gaps[0])
+                self.assertNotIn(f"is {count} lines", gaps[0])
+
+    def test_content_scan_ignores_symlink_and_limits_prefix(self):
+        card = node_card("ops", "context_map", [], [], [], [])
+        root = tree({"MAP.md": "# map", "teams/card.txt": card,
+                     "teams/late.md": "x" * (64 * 1024) + "\n" + card})
+        self.assertTrue(any("node cards" in g for g in classify(root).gaps))
+        try:
+            os.symlink("card.txt", os.path.join(root, "teams", "link.md"))
+        except (OSError, NotImplementedError):
+            return  # Some platforms prohibit creating symlinks.
+        self.assertTrue(any("node cards" in g for g in classify(root).gaps))
+
+    def test_invalid_regular_file_root(self):
+        root = tree({"MAP.md": "# map"})
+        with self.assertRaises(ValueError):
+            classify(os.path.join(root, "MAP.md"))
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            self.assertEqual(main([os.path.join(root, "MAP.md"), "--json"]), 2)
+        self.assertFalse(out.getvalue())
+        self.assertIn("not a directory", err.getvalue())
 
     def test_render_html_escapes(self):
         # Hand-built report: "<" is illegal in Windows paths, so a real
