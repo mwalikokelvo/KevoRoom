@@ -401,7 +401,7 @@ async function askRoom(raw, announce = true, scroll = true) {
   const lower = q.toLowerCase();
   const jumps = {automation:"automation-h", catalogue:"catalogue-h",
                  marketplace:"catalogue-h", moderation:"moderation-h",
-                 public:"moderation-h", optimizer:"optimizer-h", emergency:"stop-h", stop:"stop-h"};
+                 public:"moderation-h", optimizer:"optimizer-h", doctor:"doctor-h", emergency:"stop-h", stop:"stop-h"};
   if (jumps[lower]) {
     activeView = "all"; askQuery = ""; activeAsk = "";
     renderViews(lastDashboard); applySearch(); scrollToId(jumps[lower]);
@@ -1616,7 +1616,7 @@ $("tb-check").addEventListener("click", async () => {
     work:["work-h","board-h","routines-h","notifications-h"],
     partners:["presence-h","offline-h","seats-h","integrations-h","digest-h"],
     code:["lanes-h","gate-h"],
-    more:["teachback-h","automation-h","bots-h","catalogue-h","moderation-h","optimizer-h","desk-h","stop-h"]};
+    more:["teachback-h","automation-h","bots-h","catalogue-h","moderation-h","optimizer-h","doctor-h","desk-h","stop-h"]};
   const owner={}; Object.entries(groups).forEach(([g,ids])=>ids.forEach(id=>owner[id]=g));
   function show(group){
     document.querySelectorAll("main section").forEach(s=>{
@@ -1911,3 +1911,25 @@ async function checkForUpdate() {
   } catch (e) { /* offline: silent, room unaffected */ }
 }
 setInterval(checkForUpdate, 21600000);  // every 6 hours
+
+// Room Doctor: read-only agent-setup health check (skills, unused
+// tools, memories vs chats, own export, roles). Unknown stays unknown.
+async function runDoctor() {
+  try {
+    const out = await api("room_doctor", {});
+    const host = $("doctor");
+    host.replaceChildren(el("p", "Overall: " + out.overall + ". " + out.rule, "meta"));
+    out.checks.forEach((c) => {
+      const card = el("article", "", "card");
+      card.append(el("h3", c.id + " — " + c.status));
+      card.append(el("p", c.headline));
+      card.append(el("p", c.detail, "meta"));
+      card.append(el("p", "Next: " + c.next_step, "meta"));
+      host.append(card);
+    });
+  } catch (e) { setStatus(e.message); }
+}
+document.addEventListener("DOMContentLoaded", () => {
+  const b = $("doctor-run");
+  if (b) b.addEventListener("click", runDoctor);
+});

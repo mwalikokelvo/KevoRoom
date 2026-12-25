@@ -80,7 +80,7 @@ TOOLS = ["whoami", "inbox", "post", "claim_task", "heartbeat_claim", "release_cl
          "runner_revoke", "runner_attest_transport", "runner_claim", "runner_acquire_locks",
          "runner_release_locks", "runner_start_run", "runner_run_heartbeat",
          "runner_finish_run", "registry_add", "registry_list", "registry_update",
-         "harvest_check", "registry_audit", "add_rule", "list_rules",
+         "harvest_check", "registry_audit", "room_doctor", "add_rule", "list_rules",
          "optimizer_run", "optimizer_proposals", "optimizer_decide",
          "optimizer_audit",
          "pill_snapshot", "pill_listen", "pill_stop_listening", "pill_submit",
@@ -413,6 +413,11 @@ def _dispatch(room, token, method, args):
             actor, args.get("source", ""), args.get("candidates", [])),
         "registry_audit": lambda: room.registry_audit(
             actor, args.get("stale_days", 7)),
+        "room_doctor": lambda: room.room_doctor(
+            actor, args.get("skills"), args.get("tools_available"),
+            args.get("tools_used"), args.get("memory_items", 0),
+            args.get("chat_items", 0), args.get("last_export_days"),
+            args.get("roles")),
         "add_rule": lambda: room.add_rule(
             actor, args["rule"], args.get("source", "")),
         "list_rules": lambda: room.list_rules(actor),
