@@ -2,7 +2,7 @@ import os
 import tempfile
 import unittest
 
-from kevoroom.folder_shapes import classify, node_card, render_html
+from kevoroom.folder_shapes import ShapeReport, classify, node_card, render_html
 
 
 def tree(spec):
@@ -75,14 +75,17 @@ class FolderShapesTest(unittest.TestCase):
             self.assertIn(needle, card)
 
     def test_render_html_escapes(self):
-        base = tempfile.mkdtemp()
-        root = os.path.join(base, "<b>shape")
-        os.makedirs(os.path.join(root, "clients"))
-        with open(os.path.join(root, "AGENTS.md"), "w") as fh:
-            fh.write("# map\n")
-        page = render_html(classify(root))
+        # Hand-built report: "<" is illegal in Windows paths, so a real
+        # tree cannot carry the payload on every platform.
+        report = ShapeReport(root="/tmp/<b>shape", shape="context_map",
+                             scores={"context_map": 4},
+                             signals={"context_map": ["<i>sig</i>"]},
+                             gaps=["<u>gap</u>"], counts={"files": 1})
+        page = render_html(report)
         self.assertIn("&lt;b&gt;shape", page)
         self.assertNotIn("<b>shape", page)
+        self.assertNotIn("<i>sig</i>", page)
+        self.assertNotIn("<u>gap</u>", page)
 
     def test_missing_path_raises(self):
         with self.assertRaises(ValueError):
