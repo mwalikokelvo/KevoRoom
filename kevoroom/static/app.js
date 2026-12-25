@@ -83,7 +83,7 @@ function fill(id, items, empty, total) {
 function clearDashboard() {
   generation += 1;
   $("update-dialog")?.remove();
-  ["needs", "flight", "blocked", "done", "presence", "recipes", "catalogue", "moderation", "activity", "partner-table", "counts", "work-view", "routines", "notifications", "git-repos", "lanes", "board", "seats", "integrations", "gate", "assists", "optimizer"].forEach((id) => $(id).replaceChildren());
+  ["needs", "flight", "blocked", "done", "presence", "recipes", "catalogue", "moderation", "activity", "partner-table", "counts", "work-view", "routines", "notifications", "git-repos", "lanes", "board", "seats", "integrations", "gate", "assists", "optimizer", "offline-presence", "offline-queue", "key-backup"].forEach((id) => $(id).replaceChildren());
   $("summary").textContent = "Sign in to see what needs you.";
   $("live-state").textContent = "Live updates off until sign-in.";
   $("digest").textContent = "No digest loaded yet.";
@@ -147,6 +147,108 @@ function presenceCard(p) {
   body.append(el("p", bits.join(" \u00b7 "), "meta"));
   c.append(body);
   return c;
+}
+// Offline relay: held messages, last-heard tiers, key-backup cards.
+// State words come from the server; the UI never upgrades an attempt
+// into a delivery claim.
+function offlineEntryCard(e, mine) {
+  const c = el("article", "", "card");
+  const who = mine ? "To " + e.recipient : "From " + e.sender;
+  c.append(el("h3", who + " — " + e.state +
+    (e.priority === "urgent" ? " · urgent" : "")));
+  c.append(el("p", e.body));
+  const bits = ["attempts " + e.attempts, "relay tries left " + e.hops_left];
+  if (e.next_try_in !== null && e.next_try_in !== undefined)
+    bits.push(e.next_try_in > 0 ? "next try in " + e.next_try_in + "s"
+                                : "ready to try");
+  c.append(el("p", bits.join(" · "), "meta"));
+  const row = el("div", "", "row");
+  if (!mine && e.state === "delivered") {
+    const ack = el("button", "Acknowledge receipt");
+    ack.type = "button";
+    ack.addEventListener("click", async () => {
+      try {
+        await api("offline_ack", {entry_id: e.id});
+        setStatus("Acknowledged. The sender's receipt chain is closed.");
+        await load(true);
+      } catch (err) { setStatus(err.message); }
+    });
+    row.append(ack);
+  }
+  const rec = el("button", "Receipts", "secondary");
+  rec.type = "button";
+  rec.addEventListener("click", async () => {
+    try {
+      const out = await api("offline_receipts", {entry_id: e.id});
+      const lines = out.receipts.map((r) =>
+        r.event + " by " + r.actor + " — " + r.detail);
+      setStatus("Receipt chain " + (out.chain_valid ? "valid" : "BROKEN") +
+        ": " + lines.join(" → "));
+    } catch (err) { setStatus(err.message); }
+  });
+  row.append(rec);
+  c.append(row);
+  return c;
+}
+function backupCard(card) {
+  const c = el("article", "", "card");
+  c.append(el("h3", card.label + " — " + card.status));
+  c.append(el("p", card.fingerprint, "meta"));
+  const labels = {written: "Written on paper",
+                  separate: "Stored away from this device",
+                  verified: "Verified from the paper copy"};
+  Object.entries(card.steps).forEach(([step, done]) => {
+    const row = el("div", "", "row");
+    row.append(el("span", (done ? "✓ " : "○ ") + labels[step]));
+    if (!done && card.next_step === step) {
+      const b = el("button", step === "verified" ? "Verify" : "Mark done",
+                   "secondary");
+      b.type = "button";
+      b.addEventListener("click", async () => {
+        const args = {card_id: card.id, step, done: true};
+        if (step === "verified") {
+          args.check_groups = prompt(
+            "Read the first and last fingerprint groups off the paper copy:") || "";
+          if (!args.check_groups.trim()) return;
+        }
+        try {
+          const out = await api("key_backup_update", args);
+          setStatus("Backup card " + out.label + ": " + out.status + ".");
+          await load(true);
+        } catch (err) { setStatus(err.message); }
+      });
+      row.append(b);
+    }
+    c.append(row);
+  });
+  return c;
+}
+async function loadOffline(gen) {
+  try {
+    const q = await api("offline_queue");
+    if (gen !== generation) return;
+    const pres = $("offline-presence"); pres.replaceChildren();
+    q.presence.forEach((p) => {
+      const chip = el("span", "", "count-chip");
+      chip.append(el("strong", p.name),
+        document.createTextNode(" " + p.label +
+          (p.paused ? " · paused" : "") + (p.revoked ? " · revoked" : "")));
+      pres.append(chip);
+    });
+    const box = $("offline-queue"); box.replaceChildren();
+    box.append(el("p", q.counts.waiting + " waiting to be collected · " +
+      q.counts.for_you + " waiting for you · " +
+      q.counts.acknowledged + " acknowledged", "meta"));
+    q.incoming.forEach((e) => box.append(offlineEntryCard(e, false)));
+    q.outgoing.forEach((e) => box.append(offlineEntryCard(e, true)));
+    if (!q.incoming.length && !q.outgoing.length)
+      box.append(el("p", "Nothing held. Queue a message and it waits " +
+        "here until the partner collects it.", "empty"));
+    const cards = await api("key_backup_list");
+    if (gen !== generation) return;
+    fill("key-backup", cards.cards.map(backupCard),
+         "No backup cards yet.");
+  } catch (e) { /* offline relay optional until sign-in */ }
 }
 function relativeTime(epoch) {
   if (!epoch) return "waiting";
@@ -377,6 +479,7 @@ async function load(quiet = false) {
       } catch (e) { activeAsk = ""; }
     }
     applySearch();
+    await loadOffline(gen);
     await loadRecipes(gen);
     await loadBots(gen);
     await loadOptimizer(gen);
@@ -1446,6 +1549,42 @@ $("assist-create").addEventListener("click", async () => {
 });
 
 
+// Offline relay actions.
+$("offline-send").addEventListener("click", async () => {
+  try {
+    const out = await api("offline_enqueue", {
+      recipient: $("offline-recipient").value.trim(),
+      body: $("offline-body").value.trim(),
+      priority: $("offline-priority").value,
+      client_id: "ui-" + Date.now()});
+    $("offline-body").value = "";
+    setStatus("Queued for " + out.recipient + " (" + out.state + "; " +
+      out.recipient_presence.label + "). It is delivered only when " +
+      "they collect it.");
+    await load(true);
+  } catch (e) { setStatus(e.message); }
+});
+$("offline-flush").addEventListener("click", async () => {
+  try {
+    const out = await api("offline_flush");
+    setStatus("Collected " + out.collected.length + " · attempted " +
+      out.attempted.length + " · dropped " + out.dropped.length +
+      " · still held " + out.still_held + ". Attempts never claim delivery.");
+    await load(true);
+  } catch (e) { setStatus(e.message); }
+});
+$("backup-create").addEventListener("click", async () => {
+  try {
+    const card = await api("key_backup_create", {
+      label: $("backup-label").value.trim(),
+      fingerprint: $("backup-fingerprint").value.trim()});
+    $("backup-fingerprint").value = "";
+    setStatus("Backup card " + card.label + " created. Next: write the " +
+      "fingerprint groups on paper.");
+    await load(true);
+  } catch (e) { setStatus(e.message); }
+});
+
 // Teach-back: user teaches, app asks about gaps (Dec 13 fluency illusion).
 $("tb-start").addEventListener("click", async () => {
   try {
@@ -1475,7 +1614,7 @@ $("tb-check").addEventListener("click", async () => {
 (function uiShell(){
   const groups={overview:["hero-h","views-h","signin-h","activity-h","needs-h","flight-h","blocked-h","done-h"],
     work:["work-h","board-h","routines-h","notifications-h"],
-    partners:["presence-h","seats-h","integrations-h","digest-h"],
+    partners:["presence-h","offline-h","seats-h","integrations-h","digest-h"],
     code:["lanes-h","gate-h"],
     more:["teachback-h","automation-h","bots-h","catalogue-h","moderation-h","optimizer-h","desk-h","stop-h"]};
   const owner={}; Object.entries(groups).forEach(([g,ids])=>ids.forEach(id=>owner[id]=g));
