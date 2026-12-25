@@ -216,7 +216,7 @@ def render_receipt(project):
         rng = project.get("source_range") or []
         if not project.get("long_id"):
             p.append("long-first gate: a Short must name its source long_id")
-        if len(rng) != 2 or not (0 <= rng[0] < rng[1]):
+        if len(rng) != 2 or not all(isinstance(x,(int,float)) and not isinstance(x,bool) for x in rng) or not (0 <= rng[0] < rng[1]):
             p.append("long-first gate: Short needs source_range [start,end]")
         elif project.get("long_duration_s") and rng[1] > project["long_duration_s"]:
             p.append("long-first gate: source_range exceeds the long video")
@@ -240,6 +240,8 @@ def render_receipt(project):
     if project.get("owner_face") or project.get("owner_voice"):
         p.append("neither the owner's face nor voice may appear")
     credits = project.get("flow_credits_today") or 0
+    if isinstance(credits, bool) or not isinstance(credits, (int, float)):
+        p.append("Flow budget gate: credits must be a number"); credits = 0
     if credits > 50:
         p.append("Flow budget gate: over 50 credits/day")
     return {
