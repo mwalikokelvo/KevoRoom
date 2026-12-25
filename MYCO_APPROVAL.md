@@ -42,9 +42,16 @@ approved again (approve-every-edit).
   `hold off / holdoff / pause / delay … send it`, `remember to send
   the invoice tomorrow`) and reported speech in any verb form (`she
   wants me to send it`, `he wrote send it`, `she's asking …`, `he
-  keeps saying send it`, `she is texting me send it`) leave the item
-  pending. A bare interior `yes` or `send` is
-  not an approval. Unrecognised signals leave it pending.
+  keeps saying send it`, `she is texting me send it`, `she is urging
+  / begging / requesting / insisting / messaging … send it`, `she
+  needs / would like me to send it`) leave the item pending.
+  Structurally, a voice strong phrase approves only as the whole
+  transcript in leading or first-person framing (`send it`, `go
+  ahead`, `please / yes / no problem, send it`, `I want / need /
+  would like you to send it`, `I approve`) — never as a substring of
+  reported or third-person framing, whatever verb carries it. A bare
+  interior `yes` or `send` is not an approval. Unrecognised signals
+  leave it pending.
 - **Expiry.** Drafts expire at `expires_at` (pending, approved, and
   send-failed alike) and can then neither be approved nor dispatched.
 - **Watchers are definitions**: name, cadence (15 min–7 days), source,
