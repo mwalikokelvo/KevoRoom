@@ -53,8 +53,8 @@ def _proof_reasons(proof, today, stale_days):
     shots = proof.get("screenshots")
     if isinstance(shots, dict):
         for view in ("desktop", "mobile"):
-            if not _truthy(shots.get(view)):
-                missing.append(f"screenshots.{view}")
+            if not (isinstance(shots.get(view), str) and _truthy(shots.get(view))):
+                missing.append(f"screenshots.{view} (path required)")
     else:
         missing.append("screenshots.desktop")
         missing.append("screenshots.mobile")
@@ -158,6 +158,8 @@ def route_decision(item):
     kind = str(item.get("kind") or item.get("category") or "").strip().lower()
     flagged = {k for k in OWNER_ONLY if item.get(k) is True}
     owner_kinds = ({kind} & OWNER_ONLY) | flagged
+    if item.get("reversible") is False:
+        owner_kinds = owner_kinds | {"irreversible"}
     if owner_kinds:
         return {
             "decision": "owner_packet",
