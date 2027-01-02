@@ -22,6 +22,7 @@ blueprint that smuggles content fields is refused. The incident
 preset is a blueprint that focuses approval/tool lanes around the
 first blocked/failed/rejected event or reviewer flag.
 """
+from functools import wraps
 import re
 import time
 import uuid
@@ -44,6 +45,15 @@ _BLUEPRINT_KEYS = {"kind", "version", "timeline", "lanes", "states",
 INCIDENT_PRESET = {"name": "incident", "kinds": ["approval", "tool", "task"],
                    "states": ["blocked", "failed", "rejected", "waiting"],
                    "window": 5}
+
+
+def _serialized(operation):
+    """Keep schema, access checks, reads and commits under the room RLock."""
+    @wraps(operation)
+    def locked(room, *args, **kwargs):
+        with room.lock:
+            return operation(room, *args, **kwargs)
+    return locked
 
 
 def _ensure(room):
@@ -82,6 +92,7 @@ def _recording(room, actor, recording_id):
     return row
 
 
+@_serialized
 def start_recording(room, actor, title):
     _ensure(room)
     rid = uuid.uuid4().hex[:16]
@@ -92,6 +103,7 @@ def start_recording(room, actor, title):
     return {"recording_id": rid, "local_only": True, "sealed": False}
 
 
+@_serialized
 def record_event(room, actor, recording_id, entity_path, state,
                  label="", detail="", wall_ms=None):
     row = _recording(room, actor, recording_id)
@@ -123,6 +135,7 @@ def record_event(room, actor, recording_id, entity_path, state,
             "entity_path": entity_path, "state": state}
 
 
+@_serialized
 def seal_recording(room, actor, recording_id):
     _recording(room, actor, recording_id)
     room.db.execute("UPDATE replay_recordings SET sealed=1 WHERE id=?",
@@ -131,6 +144,7 @@ def seal_recording(room, actor, recording_id):
     return {"recording_id": recording_id, "sealed": True}
 
 
+@_serialized
 def list_recordings(room, actor):
     _ensure(room)
     where, params = ("", ()) if actor["role"] == "owner" else (
@@ -159,6 +173,7 @@ def _notes(room, recording_id):
                 "ORDER BY seq, created", (recording_id,))]
 
 
+@_serialized
 def add_note(room, actor, recording_id, seq, verdict, text):
     """Reviewer layer: append-only, pinned to a seq, never edits events."""
     _recording(room, actor, recording_id)
@@ -198,6 +213,7 @@ def _lanes(events):
     return out
 
 
+@_serialized
 def view(room, actor, recording_id, timeline="seq", start=None, end=None,
          at=None, prefix=None, kinds=None, states=None, depths=None):
     """Replay view: lanes + range events + latest-at snapshot + notes.
@@ -258,6 +274,7 @@ def view(room, actor, recording_id, timeline="seq", start=None, end=None,
         "notes": _notes(room, recording_id)}
 
 
+@_serialized
 def blueprint(room, actor, recording_id=None, timeline="seq", preset=None):
     """Shareable layout only: kinds/depths/states, never ids or labels."""
     if timeline not in TIMELINES:
@@ -319,6 +336,7 @@ def validate_blueprint(bp):
     return bp
 
 
+@_serialized
 def apply_blueprint(room, actor, recording_id, bp):
     """Apply means apply: kinds, lane depths and states all filter.
 
@@ -334,6 +352,7 @@ def apply_blueprint(room, actor, recording_id, bp):
                 depths=depths)
 
 
+@_serialized
 def incident_view(room, actor, recording_id):
     """Incident preset: window around the first trouble event or flag."""
     _recording(room, actor, recording_id)
@@ -354,6 +373,7 @@ def incident_view(room, actor, recording_id):
     return {"incident_seq": center, "blueprint": bp, "view": out}
 
 
+@_serialized
 def export_recording(room, actor, recording_id):
     """The E2EE boundary, stated as code: content never exports."""
     _recording(room, actor, recording_id)
@@ -375,6 +395,7 @@ def _safe_label(text):
     return "[redacted label]" if _SECRETISH.search(text) else text
 
 
+@_serialized
 def capture(room, actor, title="Room snapshot"):
     """Record current non-public room state as a replayable run.
 
