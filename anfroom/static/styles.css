@@ -17,7 +17,7 @@ code,kbd,samp,pre,.lane-dots,.diff-view{font-family:"Always Forever Mono",ui-mon
 html{scroll-behavior:smooth}
 body{
   margin:0;min-height:100vh;padding:0 1rem 3rem;
-  font:400 1.125rem/1.55 "Always Forever Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  font:400 1.125rem/1.55 var(--font-read);
   color:var(--ink);
 }
 body.large{font-size:1.35rem}
@@ -179,7 +179,7 @@ button.ghost:hover{color:var(--ink);background:var(--surface-2)}
   --accent:var(--green);--accent2:var(--green-2);--on-accent:#f7f1e3;
   --line:rgba(184,134,11,.45);--line2:rgba(11,61,46,.16);
   --surface:var(--paper);--surface-2:rgba(11,61,46,.05);--focus:#8a6408;
-  --serif:"Always Forever Sans Display","Always Forever Sans",Georgia,serif}
+  --font-read:system-ui,-apple-system,"Segoe UI",sans-serif;--font-display:"Always Forever Sans Display","Always Forever Sans",Georgia,serif;--serif:var(--font-display)}
 body{background:linear-gradient(180deg,#efe6d0,var(--cream) 340px);color:var(--ink)}
 .topbar{background:var(--green);border-color:rgba(232,207,138,.4);box-shadow:0 12px 32px rgba(11,61,46,.28)}
 .brand{color:var(--cream);font-family:var(--serif);letter-spacing:.01em}
@@ -220,8 +220,8 @@ h1,h2{font-family:var(--serif);font-weight:600;color:var(--green)}
   border:1.5px solid var(--gold-soft);color:var(--gold-soft);font-family:var(--serif);font-weight:700}
 .seat-name{font-size:.84rem;font-weight:700;line-height:1.15}
 .seat-state{font-size:.68rem;letter-spacing:.08em;text-transform:uppercase;color:#cfd8c9}
-.table-note{color:#cfd8c9;font-size:.86rem;font-style:italic;font-family:var(--serif);margin-top:.8rem}
-button,.button-link{background:var(--green);border-color:var(--green);color:var(--cream)}
+.table-note{color:#cfd8c9;font-size:.86rem;font-style:italic;margin-top:.8rem}
+button,.button-link{background:var(--green);border-color:var(--green);color:var(--cream);font-family:"Always Forever Sans",sans-serif}
 button.secondary,.button-link.secondary-link{background:transparent;color:var(--green);border-color:var(--line)}
 .view-chip{background:transparent;color:var(--green);border-color:var(--line)}
 .view-chip[aria-pressed="true"]{background:var(--green);color:var(--cream)}
@@ -525,7 +525,7 @@ input[type="checkbox"],input[type="radio"]{
 body.contrast .segmented label:has(>input:checked){
   background:#ffff00;color:#000;border-color:#ffff00}
 /* Plain error directly under the box it belongs to. */
-.field-error{flex:1 1 100%;margin:.35rem 0 .6rem;color:#b3261e;font-weight:700}
+.field-error{flex:1 1 100%;margin:.35rem 0 .6rem;color:#b3261e;font-weight:700;font-family:var(--font-read)}
 .ask{flex-wrap:wrap}
 .row>label{display:inline-flex;align-items:center;margin:0}
 input[aria-invalid="true"],select[aria-invalid="true"],
