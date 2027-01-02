@@ -1,0 +1,28 @@
+name: Factory gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  factory-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Gate selftest (seeded broken claimed-working must be caught)
+        run: python tools/factory_gate.py --selftest
+      - name: Validate claims (honest labels pass, overclaims fail)
+        run: python tools/factory_gate.py validate claims.json

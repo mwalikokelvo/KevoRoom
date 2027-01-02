@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "stale_days": 30,
+  "quarantine_rule": "Quarantine rule: a feature whose core journey fails, or whose seeded-bad case escapes the checks, is quarantined - labelled as such, never claimed working - until a fresh full proof pack passes. Missing or stale proof downgrades a working claim to unverified. Honest unverified/quarantined labels always pass the gate.",
+  "note": "Seeded honestly: device proof is owed, so every headline feature starts unverified. No proof is invented. UNVERIFIED is worked by the loop itself first; the owner is first user, never QA.",
+  "claims": [
+    {
+      "id": "private-rooms-e2ee",
+      "feature": "Private rooms with end-to-end encryption",
+      "status": "unverified",
+      "self_test_route": "synthetic two-client room round-trip + partner prover on a second device profile",
+      "owner_role": "first-user",
+      "proof": {},
+      "note": "Real-device E2EE proof owed."
+    },
+    {
+      "id": "partner-brief-ack",
+      "feature": "Partner adapters and brief ACK tracking",
+      "status": "unverified",
+      "self_test_route": "synthetic brief send/ACK round-trip + screenshot analysis (desktop and mobile)",
+      "owner_role": "first-user",
+      "proof": {},
+      "note": "Partner-device proof owed."
+    },
+    {
+      "id": "native-window-update",
+      "feature": "Native app window and in-app update",
+      "status": "unverified",
+      "self_test_route": "emulated/native launch check that no browser tab opens + update popup screenshot analysis",
+      "owner_role": "first-user",
+      "proof": {},
+      "note": "Real-device install-over proof owed."
+    },
+    {
+      "id": "automation-builder",
+      "feature": "Automation builder and routine next-run proof",
+      "status": "unverified",
+      "self_test_route": "synthetic routine create/run + receipt check that the run actually executed",
+      "owner_role": "first-user",
+      "proof": {},
+      "note": "Device proof owed; planner-only surfaces must be labelled as such."
+    }
+  ]
+}
