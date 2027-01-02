@@ -6,6 +6,7 @@ from .account_sync import default_store, is_account_path
 from .core import Room
 from .hardening import RateLimiter, WebPolicy, verify_github_signature
 from .imports import loads_bounded
+from .mass_assignment import strip_privileged
 from .downloads import DownloadManager
 from . import __version__
 from .update_check import UpdateChecker
@@ -357,6 +358,13 @@ def _check_bootstrap_code(room, presented):
 def dispatch(room, token, method, args, limiter=None, client_key="local"):
     if args is not None and not isinstance(args, dict):
         raise ValueError("args must be an object")
+    # Mass-assignment guard: privileged record fields a client
+    # supplies (isAdmin, role, owner_id, id, ...) are dropped here,
+    # before any handler runs; role/owner are set server-side.
+    # Legitimate validated parameters keep their name (see
+    # mass_assignment.METHOD_EXCEPTIONS).
+    if isinstance(args, dict):
+        args, _dropped = strip_privileged(method, args)
     if limiter is not None:
         category = method if method in ("register_agent", "github_event") \
             else "intake" if isinstance(method, str) \
@@ -1536,7 +1544,8 @@ def make_handler(room, limiter=None, policy=None, update_checker=None,
                     raise ValueError("request body must be application/json")
                 body = loads_bounded(raw or b"{}")
                 if not isinstance(body, dict): raise ValueError("body must be an object")
-                status, obj = accounts.handle(method, path, self.headers, body)
+                status, obj = accounts.handle(method, path, self.headers,
+                                              strip_privileged('account', body)[0])
                 if status == 401:
                     limiter.check(client, "auth_failure")
                 self._send(status, obj)
@@ -1642,8 +1651,9 @@ def make_handler(room, limiter=None, policy=None, update_checker=None,
                 token = bearer or body.get("token")
                 account_path = self.path.split("?", 1)[0]
                 if is_account_path(account_path):
-                    status, obj = accounts.handle("POST", account_path,
-                                                  self.headers, body)
+                    status, obj = accounts.handle(
+                        "POST", account_path, self.headers,
+                        strip_privileged("account", body)[0])
                     if status == 401:
                         limiter.check(client, "auth_failure")
                     self._send(status, obj); return
