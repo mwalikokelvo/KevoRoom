@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 import unittest
 
-from anfroom.reel_render import render_project, synthetic_project
+from anfroom.reel_render import render_project, synthetic_project, _audio_receipt
 
 FFMPEG = shutil.which("ffmpeg")
 FFPROBE = shutil.which("ffprobe")
@@ -235,6 +235,32 @@ class ReelRenderRefuses(unittest.TestCase):
         p = copy.deepcopy(synthetic_project())
         p["owner_voice"] = True
         self.assert_refused(self.render(p), "gate:")
+
+
+class ReelAudioEvidence(unittest.TestCase):
+    def test_loud_output_does_not_prove_multiple_scenes(self):
+        r = _audio_receipt(2, -12.0)
+        self.assertEqual(r["output_peak_status"], "PEAK_DETECTED")
+        self.assertEqual(r["scene_audio"], [
+            {"scene": 1, "status": "UNVERIFIED", "max_volume_db": None},
+            {"scene": 2, "status": "UNVERIFIED", "max_volume_db": None}])
+        self.assertEqual(r["sound_always"], "UNVERIFIED")
+
+    def test_single_scene_exact_whole_interval_not_continuous(self):
+        r = _audio_receipt(1, -12.0)
+        self.assertEqual(r["scene_audio"], [
+            {"scene": 1, "status": "PEAK_DETECTED", "max_volume_db": -12.0}])
+        self.assertEqual(r["sound_always"], "UNVERIFIED")
+
+    def test_missing_and_silent_peaks_distinct(self):
+        for peak, status in ((None, "UNVERIFIED"), (-50.0, "SILENT"),
+                             (float("-inf"), "SILENT"),
+                             (float("nan"), "UNVERIFIED"),
+                             (float("inf"), "UNVERIFIED")):
+            r = _audio_receipt(1, peak)
+            self.assertEqual(r["output_peak_status"], status)
+            self.assertEqual(r["scene_audio"][0]["status"], status)
+            self.assertEqual(r["sound_always"], "UNVERIFIED")
 
 
 if __name__ == "__main__":

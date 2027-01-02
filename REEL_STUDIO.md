@@ -28,17 +28,15 @@ cleared); HyperFrames (Apache-2.0) only local with telemetry disabled.
 No agent-vendor dependence.
 
 Dec 27 render execution (`anfroom/reel_render.py`): the gates above
-now execute. `render_project(project, output.mp4)` refuses unless
+now execute; the in-app invocation remains UNVERIFIED.
+`render_project(project, output.mp4)` refuses unless
 `render_receipt` passes (long-first, sound-always, preview approved),
 then runs FFmpeg (argv list, no shell, local files only) over the
 storyboard scenes — each scene needs one visual source (color / image
-/ video file) and one real sound source (audio file, probed
-non-silent, or a labelled synthetic tone_hz); a declared sound kind
-alone renders silent and is rejected. Optional caption burn-in from
+/ video file) and one declared sound source (audio file with source preflight peak, or a labelled synthetic tone_hz); the source test is not output scene evidence. Optional caption burn-in from
 scene caption text. The written file is verified with ffprobe
-(duration, video+audio streams) and volumedetect (non-silent) before
-the receipt claims `executed: True` with sha256/bytes/duration;
-failures delete the partial and name the problem. Missing ffmpeg is
+(duration, video+audio streams) and volumedetect (whole-file non-silent peak) before the standalone receipt claims `executed: True` with sha256/bytes/duration; per-scene sound and continuous audibility stay UNVERIFIED absent measured output boundaries.
+Failures remove the generated partial and name the problem. Missing ffmpeg is
 a named blocker, never a faked success. Upload: never — receipt
 `upload: False`, owner's tap only. EN+ES tracks remain
 caller-declared gate metadata; one audio stream is written and the

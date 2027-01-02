@@ -14,9 +14,10 @@ Scene shape (in project["scenes"], same dicts render_receipt gates):
     color: "#rrggbb" solid scene (synthetic, labelled in receipt)
     image: path to a still image file
     video: path to a video file (its own audio is NOT used)
-  exactly one sound source, so "sound-always" is real, not metadata:
-    audio: path to an audio file (probed: must have an audio stream
-           and must not be silent)
+  exactly one sound source (source preflight only; scene evidence
+  reported separately in the output receipt):
+    audio: path to an audio file (preflight: audio stream and
+           non-silent whole-source peak)
     tone_hz: 40..12000 generated sine (synthetic, labelled; for
              fixtures/placeholders, never claimed as dialogue/music)
   caption: optional text, burned in when burn_captions=True
@@ -41,6 +42,28 @@ IMAGE_EXT = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
 VIDEO_EXT = {".mp4", ".mov", ".mkv", ".webm"}
 AUDIO_EXT = {".wav", ".mp3", ".m4a", ".aac", ".ogg", ".flac"}
 SILENT_DB = -50.0  # max_volume at/below this counts as silent
+
+
+def _audio_receipt(scene_count, peak):
+    """Whole-file peak is evidence only for the whole-file interval."""
+    single = scene_count == 1
+    status = ("PEAK_DETECTED" if _num(peak) and peak > SILENT_DB
+              else "SILENT" if (_num(peak) and peak <= SILENT_DB) or peak == float("-inf")
+              else "UNVERIFIED")
+    return {
+        "output_peak_status": status,
+        "scene_audio": [
+            {"scene": i + 1, "status": status if single else "UNVERIFIED",
+             "max_volume_db": peak if single and _num(peak) else None}
+            for i in range(scene_count)
+        ],
+        "scene_audio_note": (
+            "One scene spans the whole file; peak is not continuous audibility."
+            if single else
+            "The concatenated output has no independently measured scene boundaries; whole-file peak cannot prove individual scenes."
+        ),
+        "sound_always": "UNVERIFIED",
+    }
 
 
 def _num(v):
@@ -69,6 +92,8 @@ def _max_volume_db(ffmpeg, path, timeout=120):
     """Peak volume via volumedetect; None if unmeasurable, -inf if silent."""
     r = _run([ffmpeg, "-nostdin", "-i", str(path), "-vn", "-af",
               "volumedetect", "-f", "null", "-"], timeout)
+    if r.returncode != 0:
+        return None
     m = re.search(r"max_volume:\s*(-?inf|-?[\d.]+) dB", r.stderr or "")
     if not m:
         return None
@@ -181,12 +206,15 @@ def render_project(project, output_path, width=1080, height=1920, fps=30,
 
     Returns a receipt dict. executed is True only after FFmpeg ran and
     ffprobe + volumedetect verified duration, video+audio streams and
-    non-silent audio in the written file. Any failure deletes the
-    partial file and names the problem; nothing is faked.
+    a non-silent whole-file peak. Per-scene audio and continuous
+    audibility are not inferred from that peak. Any failure removes only
+    the generated partial and names the problem; nothing is faked.
     """
     receipt = {"executed": False, "upload": False,
                "upload_note": "never uploads; upload is the owner's tap",
-               "output": None, "problems": []}
+               "output": None, "problems": [],
+               "execution_scope": "standalone renderer helper; in-app execution UNVERIFIED",
+               "sound_always": "UNVERIFIED"}
     ffmpeg = ffmpeg_bin or shutil.which("ffmpeg")
     ffprobe = ffprobe_bin or shutil.which("ffprobe")
     if not ffmpeg or not os.path.isfile(str(ffmpeg)):
@@ -251,7 +279,7 @@ def render_project(project, output_path, width=1080, height=1920, fps=30,
     if receipt["problems"]:
         return receipt
 
-    # Sound-always, verified on the actual audio files before rendering.
+    # Source preflight only; not evidence of sound in the rendered scene.
     for i, s in enumerate(scenes):
         if s["sound_kind"] != "audio":
             continue
@@ -262,10 +290,13 @@ def render_project(project, output_path, width=1080, height=1920, fps=30,
                 f"scene {i}: audio file has no audio stream")
             continue
         peak = _max_volume_db(ffmpeg, s["audio_path"])
-        if peak is None or peak <= SILENT_DB:
+        status = _audio_receipt(1, peak)["output_peak_status"]
+        if status == "SILENT":
             receipt["problems"].append(
                 f"scene {i}: audio file is silent "
                 f"(max_volume {peak} dB); silent is rejected")
+        elif status != "PEAK_DETECTED":
+            receipt["problems"].append(f"scene {i}: source audio peak UNVERIFIED")
     if receipt["problems"]:
         return receipt
 
@@ -364,10 +395,14 @@ def render_project(project, output_path, width=1080, height=1920, fps=30,
                 f"storyboard {total}s")
             return receipt
         peak = _max_volume_db(ffmpeg, tmp_path)
-        if peak is None or peak <= SILENT_DB:
-            receipt["problems"].append(
-                f"verification failed: rendered audio is silent "
-                f"(max_volume {peak} dB)")
+        receipt.update(_audio_receipt(len(scenes), peak))
+        if receipt["output_peak_status"] != "PEAK_DETECTED":
+            if receipt["output_peak_status"] == "SILENT":
+                receipt["problems"].append(
+                    f"verification failed: rendered audio is silent "
+                    f"(max_volume {peak} dB)")
+            else:
+                receipt["problems"].append("verification failed: rendered audio peak UNVERIFIED")
             return receipt
 
         os.replace(tmp_path, out_abs)
